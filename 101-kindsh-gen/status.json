@@ -1,9 +1,12 @@
 {
  "job": "101-kindsh-gen",
- "state": "running",
+ "state": "done",
  "commit": "617699985281adeead416dede86a3fa3b1230491",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-02T23:22:05",
- "note": "Maps for matrix_kindsh.json (islands with 2-8 players, land with 4) - made only where they are missing."
+ "note": "Maps for matrix_kindsh.json (islands with 2-8 players, land with 4) - made only where they are missing.",
+ "returncode": 0,
+ "finished": "2026-12-02T23:23:05",
+ "minutes": 1.0
 }

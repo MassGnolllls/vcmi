@@ -1,0 +1,5 @@
+l-islands-8p: 6/6 maps ready in /home/alex/.local/share/vcmi/Maps/mixh1-l-islands-8p
+l-islands-6p: 6/6 maps ready in /home/alex/.local/share/vcmi/Maps/mixh1-l-islands-6p
+m-islands-4p: 6/6 maps ready in /home/alex/.local/share/vcmi/Maps/mixh1-m-islands-4p
+m-islands-2p: 6/6 maps ready in /home/alex/.local/share/vcmi/Maps/mixh1-m-islands-2p
+m-ffa-4p: 6/6 maps ready in /home/alex/.local/share/vcmi/Maps/mixh1-m-ffa-4p
