@@ -1,0 +1,9 @@
+{
+ "job": "092-twin-nk2-battleai-splearn-s25",
+ "state": "running",
+ "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-02T16:40:28",
+ "note": "statPlaces + spells and points in towns, cheap guards and garrisons count what they hold, early dwellings and short detours. Seed 25. Owner's word of 30.11.2026: back to the strongest version, add what proves itself."
+}
