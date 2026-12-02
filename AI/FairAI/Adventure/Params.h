@@ -15,8 +15,8 @@ namespace FAI
 {
 
 // PLAY BUILD (branch fairai-play). Owner's word of 30.11.2026: back to the strongest version measured -
-// statPlaces alone (58 won, 9 lost, 5 open in 72 games against Nullkiller2 + BattleAI on the four-town maps,
-// jobs 042/052/056). Everything else as on branch fairai (off); the bundles on top of it are tested in jobs 080-094.
+// statPlaces alone (58 won, 9 lost, 5 open in 72 games against Nullkiller2 + BattleAI, jobs 042/052/056).
+// Everything else as on branch fairai (off). heroShare (owner's word of 2.12.2026) is in, off; his start file turns it on.
 struct Params
 {
 	// --- currency: everything is rated in gold equivalents
@@ -91,6 +91,10 @@ struct Params
 	double townSpellValue = 300;       ///< see townLearning
 	int ownerPlan = 0;                 ///< 1: owner's word of 27.11.2026 19:27 - the main hero beats everything it beats losing at most 2 % of its army and visits everything on the map once, nearest to our main castle first (by the march from there), a town of ours only for spells or points; three heroes: the main hero, a scout, a supporting hero (supply, weekly buildings); enemy land seen keeps the main hero within that distance of home
 	double ownerLoss = 0.02;           ///< see ownerPlan: the largest forecast loss, as a share of the army, of a fight the main hero takes
+	int heroShare = 0;                 ///< 1: owner's word of 2.12.2026 - every hero judges every target for itself after every step: what lies within nearDays (secondary heroes: nearDaysSecondary for resource piles) is taken now, only an emergency outbids it; the main hero takes a place that gives experience or a point within lessonDetour; sawmills and ore pits count double in week one; what another hero of ours that can take it reaches half a day sooner is left to it (the main hero's day counts twice for piles)
+	double nearDays = 0.12;            ///< see heroShare
+	double nearDaysSecondary = 0.25;   ///< see heroShare
+	double lessonDetour = 0.35;        ///< see heroShare
 	int raceBind = 0;                  ///< 1: a race holds the main hero at home for raceBindDays at most (owner's word of 26.11.2026 21:23): when the enemy's main army has been in the race for a town of ours that many days in a row - the main hero behind the walls, or meeting it short of raceFree - and has not come, the main hero goes out for raceBindRest days as if no race were on (no leash, no round trips from a needy town), then the count starts again. Not while we hold only one town (the last town is not left - lastStand). Before: in a game on the Castle map the main hero sat at home on 35 of the 38 days from day 41 to 78 while the enemy's army waited a day or two away, stayed at level 7 (the enemy's hero reached 23), lost the second town all the same and the game on day 114
 	double raceBindDays = 3;           ///< see raceBind
 	double raceBindRest = 4;           ///< see raceBind
