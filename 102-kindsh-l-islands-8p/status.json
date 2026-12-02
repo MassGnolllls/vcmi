@@ -1,0 +1,9 @@
+{
+ "job": "102-kindsh-l-islands-8p",
+ "state": "running",
+ "commit": "617699985281adeead416dede86a3fa3b1230491",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-02T23:23:09",
+ "note": "l-islands-8p (matrix_kindsh.json): the play package (sp = statPlaces) against the bundles from the mirror maps - spfix, spsupply, both together, heroShare - on one pool of games, FairAI adventure+combat against Nullkiller2+BattleAI, HotA. Seed 61. Owner's word of 30.11.2026: back to the strongest version, add what proves itself; of 2.12.2026: test everything. Evaluate: arena/matrix.py play --summary-only ... or ab_test.game_scores per config."
+}
