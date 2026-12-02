@@ -1,0 +1,9 @@
+{
+ "job": "088-twin-nk2-battleai-spbattle-s27",
+ "state": "running",
+ "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-02T14:23:28",
+ "note": "statPlaces + aimed area shots, singles where losses cannot be avoided, formation, tactics phase. Seed 27. Owner's word of 30.11.2026: back to the strongest version, add what proves itself."
+}
