@@ -1,0 +1,9 @@
+{
+ "job": "085-twin-nk2-battleai-spfix-s27",
+ "state": "running",
+ "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-02T12:27:24",
+ "note": "statPlaces + the fixes from the owner's first Back For Revenge game (on all3scout: 52/4/15 against 55/10/7). Seed 27. Owner's word of 30.11.2026: back to the strongest version, add what proves itself."
+}
