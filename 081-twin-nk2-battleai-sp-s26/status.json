@@ -1,9 +1,12 @@
 {
  "job": "081-twin-nk2-battleai-sp-s26",
- "state": "running",
+ "state": "done",
  "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-02T10:10:29",
- "note": "statPlaces alone on today's code (the strongest measured: 58/9/5 in jobs 042/052/056) - the base for the tests below. Seed 26. Owner's word of 30.11.2026: back to the strongest version, add what proves itself."
+ "note": "statPlaces alone on today's code (the strongest measured: 58/9/5 in jobs 042/052/056) - the base for the tests below. Seed 26. Owner's word of 30.11.2026: back to the strongest version, add what proves itself.",
+ "returncode": 0,
+ "finished": "2026-12-02T10:43:22",
+ "minutes": 32.8
 }
