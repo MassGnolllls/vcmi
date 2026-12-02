@@ -1,0 +1,9 @@
+{
+ "job": "090-twin-nk2-battleai-spsupply-s26",
+ "state": "running",
+ "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-02T15:32:31",
+ "note": "statPlaces + explored land for the secondary heroes, one keeps home and brings the troops each week, own dwellings, a scout. Seed 26. Owner's word of 30.11.2026: back to the strongest version, add what proves itself."
+}
