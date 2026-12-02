@@ -16,7 +16,8 @@ namespace FAI
 
 // PLAY BUILD (branch fairai-play). Owner's word of 30.11.2026: back to the strongest version measured -
 // statPlaces alone (58 won, 9 lost, 5 open in 72 games against Nullkiller2 + BattleAI, jobs 042/052/056).
-// Everything else as on branch fairai (off). heroShare (owner's word of 2.12.2026) is in, off; his start file turns it on.
+// Everything else as on branch fairai (off). heroShare is in, off (his start file turns it on); the weekly report
+// is written in the FairAI log (owner's word of 2.12.2026).
 struct Params
 {
 	// --- currency: everything is rated in gold equivalents
