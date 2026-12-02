@@ -1,0 +1,9 @@
+{
+ "job": "100-twin-nk2-battleai-spboth-s27",
+ "state": "running",
+ "commit": "617699985281adeead416dede86a3fa3b1230491",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-02T22:46:06",
+ "note": "statPlaces + both bundles that gained on the mirror maps (083-085 spfix +0.092 +- 0.097, 089-091 spsupply +0.090 +- 0.096 against 080-082 sp): BFR fixes and the weekly supply together. Seed 27. Owner's word of 30.11.2026: back to the strongest version, add what proves itself; of 2.12.2026: test everything."
+}
