@@ -1,0 +1,9 @@
+{
+ "job": "082-twin-nk2-battleai-sp-s27",
+ "state": "running",
+ "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-02T10:43:27",
+ "note": "statPlaces alone on today's code (the strongest measured: 58/9/5 in jobs 042/052/056) - the base for the tests below. Seed 27. Owner's word of 30.11.2026: back to the strongest version, add what proves itself."
+}
