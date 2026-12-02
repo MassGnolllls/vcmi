@@ -238,6 +238,11 @@ private:
 	ObjectInstanceID homeKeeper() const; ///< (collectorRing 2) the secondary hero that stays near home
 	/// (ownerPlan) the owner's order of things for the main hero
 	void applyOwnerPlan(const CGHeroInstance * hero, std::vector<Target> & targets, const CPathsInfo & paths);
+	/// (heroShare) each hero's own view of every target: beside it now, lessons on the way, who is there first
+	void applyHeroShare(const CGHeroInstance * hero, std::vector<Target> & targets);
+	int shareDay = -1;
+	ObjectInstanceID shareHero;
+	std::vector<std::pair<ObjectInstanceID, std::shared_ptr<CPathsInfo>>> sharePaths;
 	double townLearningValue(const CGHeroInstance * hero, const CGTownInstance * town) const;
 	int townSignature(const CGTownInstance * town) const; ///< guild level and buildings: what a town can teach changes with them
 	std::map<std::pair<ObjectInstanceID, ObjectInstanceID>, int> townLearnSeen; ///< (hero, town) -> the town's signature when the hero was last inside

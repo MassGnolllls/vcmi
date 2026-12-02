@@ -423,6 +423,10 @@ void Params::loadOverrides(int playerIndex)
 	read("townSpellValue", townSpellValue);
 	read("ownerPlan", ownerPlan);
 	read("ownerLoss", ownerLoss);
+	read("heroShare", heroShare);
+	read("nearDays", nearDays);
+	read("nearDaysSecondary", nearDaysSecondary);
+	read("lessonDetour", lessonDetour);
 	read("cheapClearShare", cheapClearShare);
 	read("raceBindDays", raceBindDays);
 	read("raceBindRest", raceBindRest);
@@ -1570,6 +1574,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		auto freePaths = computePaths(hero, true);
 		auto targets = supply && supply->courier == heroId ? supplyTargets(hero, *paths) : collectTargets(hero, *paths, *freePaths);
 		applyOwnerPlan(hero, targets, *paths);
+		applyHeroShare(hero, targets);
 		// (muster) More waits in the town than the main hero leads: while that town is among its
 		// targets, nothing else is worth more than half a day - a town next door that changed hands
 		// every other day kept a leader of 130,000 from the 380,000 waiting four days away.
@@ -11389,6 +11394,79 @@ double AdventureAI::townLearningValue(const CGHeroInstance * hero, const CGTownI
 				}
 				}
 	return value;
+}
+
+void AdventureAI::applyHeroShare(const CGHeroInstance * hero, std::vector<Target> & targets)
+{
+	// (heroShare) Owner's word of 2.12.2026: every hero judges every target for itself, after every step.
+	// What lies right beside it is taken now - only an emergency outbids that; the secondary heroes reach
+	// further for piles of resources. The main hero does not ride past a place that gives experience or a
+	// point when it is hardly a detour. In week one sawmills and ore pits count double. And what another
+	// hero of ours - one that can take it - reaches clearly sooner is left to that hero; the main hero's
+	// day counts twice for small things.
+	if(!params.heroShare || !hero || targets.empty() || perception.ownTowns().empty())
+		return;
+	for(const auto & t : targets)
+	{
+		const std::string & d = t.description;
+		if(d == "evacuate" || d == "relocate" || d == "retreat" || d == "flee" || d == "way out" || d == "fortress")
+			return; // an emergency: nothing else counts
+	}
+	const bool main = leads(hero);
+	if(shareDay != today || shareHero != hero->id)
+	{
+		// the others stand still while this hero moves: their ways from where they stand
+		shareDay = today;
+		shareHero = hero->id;
+		sharePaths.clear();
+		for(const auto * other : perception.ownHeroes())
+			if(other && other->id != hero->id && !other->isGarrisoned())
+				sharePaths.emplace_back(other->id, computePaths(other, false));
+	}
+	const auto known = perception.knownObjects();
+	double top = 0;
+	for(const auto & t : targets)
+		top = std::max(top, t.score);
+	for(auto & t : targets)
+	{
+		if(!t.object.hasValue() || t.value <= 0)
+			continue;
+		const auto it = known.find(t.object);
+		if(it == known.end())
+			continue;
+		const auto type = it->second.type;
+		const bool fight = t.loss > 0 || type == Obj::MONSTER || type == Obj::CREATURE_BANK || t.description.rfind("bank ", 0) == 0
+			|| ((type == Obj::TOWN || type == Obj::HERO || type == Obj::GARRISON || type == Obj::GARRISON2) && it->second.owner != me);
+		const bool pile = type == Obj::RESOURCE || type == Obj::TREASURE_CHEST || type == Obj::CAMPFIRE || type == Obj::FLOTSAM
+			|| type == Obj::SEA_CHEST || type == Obj::WAGON || type == Obj::LEAN_TO;
+		const bool lesson = type == Obj::LEARNING_STONE || type == Obj::TREE_OF_KNOWLEDGE || type == Obj::STAR_AXIS || type == Obj::GARDEN_OF_REVELATION
+			|| type == Obj::MARLETTO_TOWER || type == Obj::MERCENARY_CAMP || type == Obj::ARENA || type == Obj::SCHOOL_OF_WAR || type == Obj::SCHOOL_OF_MAGIC
+			|| type == Obj::LIBRARY_OF_ENLIGHTENMENT;
+		// week one: sawmills and ore pits
+		if(type == Obj::MINE && today <= 7 && it->second.owner != me && (it->second.subtype.getNum() == 0 || it->second.subtype.getNum() == 2))
+			t.score *= 2.0;
+		// right beside the hero: now (the order among such things by their own score)
+		const double near = pile && !main ? params.nearDaysSecondary : params.nearDays;
+		if(!fight && t.travel <= near)
+			t.score += 1.5 * top;
+		else if(main && lesson && !fight && t.travel <= params.lessonDetour)
+			t.score += 1.2 * top;
+		// who is there first: another hero of ours that can take it, clearly sooner, gets it
+		double others = 1e9;
+		for(const auto & [id, ways] : sharePaths)
+		{
+			const CGHeroInstance * other = ownHero(id);
+			if(!other || !ways || (fight && !leads(other)))
+				continue;
+			if(const CGPathNode * n = ways->getPathInfo(t.tile); n && n->reachable())
+				others = std::min(others, static_cast<double>(n->cost));
+		}
+		const double mine = main && pile ? 2.0 * t.travel : t.travel;
+		if(others + 0.5 < mine)
+			t.score *= 0.3;
+		else if(others > mine + 0.5)
+			t.score *= 1.2;
+	}
 }
 
 void AdventureAI::applyOwnerPlan(const CGHeroInstance * hero, std::vector<Target> & targets, const CPathsInfo & paths)
