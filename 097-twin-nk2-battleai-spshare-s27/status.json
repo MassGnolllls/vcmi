@@ -1,0 +1,9 @@
+{
+ "job": "097-twin-nk2-battleai-spshare-s27",
+ "state": "running",
+ "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-02T19:48:22",
+ "note": "statPlaces + heroShare (owner's word of 2.12.2026: every hero judges every target for itself - beside it now, lessons on the way, week-one sawmills and ore pits, who is there first). Seed 27."
+}
