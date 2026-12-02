@@ -1,0 +1,72 @@
+{
+ "pool": "mixh1",
+ "mods": "hota",
+ "note": "Other kinds of map than the mirror maps (owner's word of 2.12.2026: test everything): islands with two to eight players (the owner plays an eight-player islands map) and four players on land. m-islands-2p and m-ffa-4p are the maps of matrix_hota.json (same pool and seeds); the island maps with four to eight players are new. Two-player games to the end, more players to a day limit (score = army share at the limit).",
+ "categories": [
+  {
+   "name": "l-islands-8p",
+   "template": "8SM0c",
+   "size": "l",
+   "levels": 1,
+   "water": "islands",
+   "players": 8,
+   "count": 6,
+   "seed": 52000,
+   "days": 84,
+   "timeout": 10800,
+   "stall": 300
+  },
+  {
+   "name": "l-islands-6p",
+   "template": "2SM4d(3)",
+   "size": "l",
+   "levels": 1,
+   "water": "islands",
+   "players": 6,
+   "count": 6,
+   "seed": 52100,
+   "days": 84,
+   "timeout": 10800,
+   "stall": 300
+  },
+  {
+   "name": "m-islands-4p",
+   "template": "2SM4d(2)",
+   "size": "m",
+   "levels": 1,
+   "water": "islands",
+   "players": 4,
+   "count": 6,
+   "seed": 52200,
+   "days": 120,
+   "timeout": 9000,
+   "stall": 300
+  },
+  {
+   "name": "m-islands-2p",
+   "template": "2SM4d",
+   "size": "m",
+   "levels": 1,
+   "water": "islands",
+   "players": 2,
+   "count": 6,
+   "seed": 31400,
+   "days": 300,
+   "timeout": 7200,
+   "stall": 300
+  },
+  {
+   "name": "m-ffa-4p",
+   "template": "2SM4d(2)",
+   "size": "m",
+   "levels": 1,
+   "water": "none",
+   "players": 4,
+   "count": 6,
+   "seed": 31500,
+   "days": 120,
+   "timeout": 9000,
+   "stall": 300
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+{
+ "note": "m-ffa-4p (matrix_kindsh.json): the play package (sp = statPlaces) against the bundles from the mirror maps - spfix, spsupply, both together, heroShare - on one pool of games, FairAI adventure+combat against Nullkiller2+BattleAI, HotA. Seed 61. Owner's word of 30.11.2026: back to the strongest version, add what proves itself; of 2.12.2026: test everything. Evaluate: arena/matrix.py play --summary-only ... or ab_test.game_scores per config.",
+ "script": "matrix.py",
+ "args": [
+  "play",
+  "--client",
+  "{client}",
+  "--spec",
+  "matrix_kindsh.json",
+  "--only",
+  "m-ffa-4p",
+  "--out",
+  "{out}",
+  "--jobs",
+  "{jobs}",
+  "--seeds",
+  "61",
+  "--configs",
+  "{\"sp\": {\"statPlaces\": 1}, \"spfix\": {\"statPlaces\": 1, \"areaAim\": 1, \"heroMerge\": 1, \"armyFit\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 1, \"sites\": 1, \"buyWarMachines\": 1, \"seaAccess\": 1, \"scouts\": -2}, \"spsupply\": {\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2}, \"spboth\": {\"statPlaces\": 1, \"areaAim\": 1, \"heroMerge\": 1, \"armyFit\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"sites\": 1, \"buyWarMachines\": 1, \"seaAccess\": 1, \"scouts\": -2, \"supplyShare\": 0.1, \"supplyWeek\": 1}, \"spshare\": {\"statPlaces\": 1, \"heroShare\": 1}}",
+  "--ai",
+  "FairAI+FairAI",
+  "--opponent",
+  "Nullkiller2+BattleAI",
+  "--shared-pool"
+ ],
+ "jobs": 8
+}

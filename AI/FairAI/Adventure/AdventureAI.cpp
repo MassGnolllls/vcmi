@@ -1414,6 +1414,17 @@ void AdventureAI::closeStatsDay()
 		text += "]";
 	}
 	text += "]";
+	// (owner's question of 2.12.2026) the weekly reports: week; taken by the main hero resources, chests,
+	// artifacts, boxes; the same by the others; lessons main / others / open; still lying by kind; unseen %
+	text += ",\"weeks\":[";
+	for(size_t i = 0; i < weekNotes.size(); ++i)
+	{
+		text += i ? ",[" : "[";
+		for(size_t k = 0; k < weekNotes[i].size(); ++k)
+			text += (k ? "," : "") + std::to_string(weekNotes[i][k]);
+		text += "]";
+	}
+	text += "]";
 	text += "}";
 	const std::string path = std::string(statsFile) + "-" + me.toString() + ".json";
 	const std::string tmp = path + ".tmp";
@@ -11485,6 +11496,26 @@ void AdventureAI::weeklyReport()
 			}
 	logAi->info("FairAI %s week %d report: taken (main/others):%s; lessons visited by the main hero %d, by others %d, known not visited by the main hero %d; known still lying:%s; unseen %.0f%%",
 		me.toString(), week, taken.empty() ? " nothing" : taken, lessonsMain, lessonsOthers, lessonsOpen, still.empty() ? " nothing" : still, 100.0 * unseen / std::max(1, all));
+	if(statsFile)
+	{
+		// the same figures for the test bench (kept with the result when the logs are not)
+		static const char * kinds[] = {"resources", "chests", "artifacts", "boxes"};
+		std::array<int, 17> note{};
+		note[0] = week;
+		for(int k = 0; k < 4; ++k)
+		{
+			const auto it = picked.find(kinds[k]);
+			note[1 + k] = it == picked.end() ? 0 : it->second[0];
+			note[5 + k] = it == picked.end() ? 0 : it->second[1];
+			const auto left = lying.find(kinds[k]);
+			note[12 + k] = left == lying.end() ? 0 : left->second;
+		}
+		note[9] = lessonsMain;
+		note[10] = lessonsOthers;
+		note[11] = lessonsOpen;
+		note[16] = static_cast<int>(std::lround(100.0 * unseen / std::max(1, all)));
+		weekNotes.push_back(note);
+	}
 }
 
 void AdventureAI::applyHeroShare(const CGHeroInstance * hero, std::vector<Target> & targets)

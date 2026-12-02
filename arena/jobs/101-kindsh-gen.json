@@ -1,0 +1,12 @@
+{
+ "note": "Maps for matrix_kindsh.json (islands with 2-8 players, land with 4) - made only where they are missing.",
+ "script": "matrix.py",
+ "args": [
+  "gen",
+  "--client",
+  "{client}",
+  "--spec",
+  "matrix_kindsh.json"
+ ],
+ "jobs": 1
+}
