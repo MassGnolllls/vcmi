@@ -554,6 +554,8 @@ void FairAIGateway::tileHidden(const FowTilesType & pos)
 
 void FairAIGateway::objectRemoved(const CGObjectInstance * obj, const PlayerColor & initiator)
 {
+	if(adventure && obj && initiator == playerID)
+		adventure->notePickup(obj); // (weekly report) what our heroes picked up
 	if(perception && obj)
 		perception->onObjectRemoved(obj->id);
 }

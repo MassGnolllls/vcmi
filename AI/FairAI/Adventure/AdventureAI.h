@@ -117,6 +117,8 @@ struct Target
 class AdventureAI
 {
 public:
+	/// (weekly report) what our heroes picked up (called from the network thread)
+	void notePickup(const CGObjectInstance * obj);
 	AdventureAI(FairAIGateway & gateway, std::shared_ptr<CCallback> cb, Perception & perception, PlayerColor me);
 	~AdventureAI();
 
@@ -185,6 +187,12 @@ private:
 	Params params;
 
 	ObjectInstanceID mainHero;
+	/// (weekly report) owner's question of 2.12.2026: what was picked up each week, what the main hero has
+	/// visited of the places that teach, what is still lying about - written down each new week
+	void weeklyReport();
+	std::mutex reportMutex;
+	std::map<std::string, std::array<int, 2>> weekPickups; ///< kind -> {main hero, other heroes}
+	int reportWeek = 0;
 	std::atomic<int> activeHero{-1};                         ///< hero currently moving (for dialogs)
 	std::atomic<int> exchanges{0};                           ///< meetings of two of our heroes so far (to tell a meeting from standing next to each other)
 	std::map<ObjectInstanceID, ObjectInstanceID> reservedBy; ///< target object -> hero (this turn)

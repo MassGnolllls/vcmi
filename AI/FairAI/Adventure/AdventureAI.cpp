@@ -872,6 +872,7 @@ bool AdventureAI::campaign(const CGHeroInstance * hero) const
 
 void AdventureAI::playTurn()
 {
+	weeklyReport();
 	const auto turnStart = std::chrono::steady_clock::now();
 	today = cb->getDate(Date::DAY);
 	if(params.scouts < 0)
@@ -11394,6 +11395,96 @@ double AdventureAI::townLearningValue(const CGHeroInstance * hero, const CGTownI
 				}
 				}
 	return value;
+}
+
+static const char * reportKind(MapObjectID type)
+{
+	switch(type.toEnum())
+	{
+		case Obj::RESOURCE: return "resources";
+		case Obj::TREASURE_CHEST: case Obj::CAMPFIRE: case Obj::FLOTSAM: case Obj::SEA_CHEST: case Obj::LEAN_TO: case Obj::WAGON:
+		case Obj::SHIPWRECK_SURVIVOR: case Obj::OCEAN_BOTTLE: return "chests";
+		case Obj::ARTIFACT: case Obj::SPELL_SCROLL: return "artifacts";
+		case Obj::PANDORAS_BOX: return "boxes";
+		default: return nullptr;
+	}
+}
+
+static bool lessonPlace(MapObjectID type)
+{
+	switch(type.toEnum())
+	{
+		case Obj::LEARNING_STONE: case Obj::TREE_OF_KNOWLEDGE: case Obj::STAR_AXIS: case Obj::GARDEN_OF_REVELATION:
+		case Obj::MARLETTO_TOWER: case Obj::MERCENARY_CAMP: case Obj::ARENA: case Obj::SCHOOL_OF_WAR: case Obj::SCHOOL_OF_MAGIC:
+		case Obj::LIBRARY_OF_ENLIGHTENMENT:
+			return true;
+		default:
+			return false;
+	}
+}
+
+void AdventureAI::notePickup(const CGObjectInstance * obj)
+{
+	const char * kind = obj ? reportKind(obj->ID) : nullptr;
+	if(!kind)
+		return;
+	std::lock_guard<std::mutex> lock(reportMutex);
+	weekPickups[kind][activeHero.load() == mainHero.getNum() ? 0 : 1]++;
+}
+
+void AdventureAI::weeklyReport()
+{
+	// once a week (owner's question of 2.12.2026): picked up that week (main hero / others), the places
+	// that teach which the main hero has visited (all told) and those known it has not, what is known to
+	// lie about still, and how much of the map we have not seen
+	const int week = (today - 1) / 7; // the week that has just ended
+	if(week < 1 || week == reportWeek)
+		return;
+	reportWeek = week;
+	std::map<std::string, std::array<int, 2>> picked;
+	{
+		std::lock_guard<std::mutex> lock(reportMutex);
+		picked.swap(weekPickups);
+	}
+	std::string taken;
+	for(const auto & [kind, count] : picked)
+		taken += " " + kind + " " + std::to_string(count[0]) + "/" + std::to_string(count[1]);
+	const CGHeroInstance * leader = ownHero(mainHero);
+	int lessonsMain = 0;
+	int lessonsOthers = 0;
+	int lessonsOpen = 0;
+	std::map<std::string, int> lying;
+	for(const auto & [id, object] : perception.knownObjects())
+	{
+		if(const char * kind = reportKind(object.type))
+			lying[kind]++;
+		if(!lessonPlace(object.type))
+			continue;
+		bool byOthers = false;
+		for(const auto * hero : perception.ownHeroes())
+			if(hero && hero != leader && hero->visitedObjects.count(id))
+				byOthers = true;
+		if(leader && leader->visitedObjects.count(id))
+			++lessonsMain;
+		else
+			++lessonsOpen;
+		lessonsOthers += byOthers ? 1 : 0;
+	}
+	std::string still;
+	for(const auto & [kind, count] : lying)
+		still += " " + kind + " " + std::to_string(count);
+	const int3 size = cb->getMapSize();
+	int unseen = 0;
+	int all = 0;
+	for(int z = 0; z < size.z; ++z)
+		for(int y = 0; y < size.y; ++y)
+			for(int x = 0; x < size.x; ++x)
+			{
+				++all;
+				unseen += cb->isVisible(int3(x, y, z)) ? 0 : 1;
+			}
+	logAi->info("FairAI %s week %d report: taken (main/others):%s; lessons visited by the main hero %d, by others %d, known not visited by the main hero %d; known still lying:%s; unseen %.0f%%",
+		me.toString(), week, taken.empty() ? " nothing" : taken, lessonsMain, lessonsOthers, lessonsOpen, still.empty() ? " nothing" : still, 100.0 * unseen / std::max(1, all));
 }
 
 void AdventureAI::applyHeroShare(const CGHeroInstance * hero, std::vector<Target> & targets)
