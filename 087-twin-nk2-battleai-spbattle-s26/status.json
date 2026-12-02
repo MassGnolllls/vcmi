@@ -1,9 +1,12 @@
 {
  "job": "087-twin-nk2-battleai-spbattle-s26",
- "state": "running",
+ "state": "done",
  "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-02T13:39:22",
- "note": "statPlaces + aimed area shots, singles where losses cannot be avoided, formation, tactics phase. Seed 26. Owner's word of 30.11.2026: back to the strongest version, add what proves itself."
+ "note": "statPlaces + aimed area shots, singles where losses cannot be avoided, formation, tactics phase. Seed 26. Owner's word of 30.11.2026: back to the strongest version, add what proves itself.",
+ "returncode": 0,
+ "finished": "2026-12-02T14:23:21",
+ "minutes": 43.9
 }
