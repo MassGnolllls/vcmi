@@ -1,9 +1,12 @@
 {
  "job": "083-twin-nk2-battleai-spfix-s25",
- "state": "running",
+ "state": "done",
  "commit": "fd371a50085fabb2b275861ca96bb25ff14c0ede",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-02T11:25:01",
- "note": "statPlaces + the fixes from the owner's first Back For Revenge game (on all3scout: 52/4/15 against 55/10/7). Seed 25. Owner's word of 30.11.2026: back to the strongest version, add what proves itself."
+ "note": "statPlaces + the fixes from the owner's first Back For Revenge game (on all3scout: 52/4/15 against 55/10/7). Seed 25. Owner's word of 30.11.2026: back to the strongest version, add what proves itself.",
+ "returncode": 0,
+ "finished": "2026-12-02T11:49:16",
+ "minutes": 24.2
 }
