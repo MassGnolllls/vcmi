@@ -193,6 +193,7 @@ private:
 	std::mutex reportMutex;
 	std::map<std::string, std::array<int, 2>> weekPickups; ///< kind -> {main hero, other heroes}
 	int reportWeek = 0;
+	std::vector<std::array<int, 17>> weekNotes; ///< (test bench) the weekly reports: week, taken main/others by kind, lessons, still lying, unseen %
 	std::atomic<int> activeHero{-1};                         ///< hero currently moving (for dialogs)
 	std::atomic<int> exchanges{0};                           ///< meetings of two of our heroes so far (to tell a meeting from standing next to each other)
 	std::map<ObjectInstanceID, ObjectInstanceID> reservedBy; ///< target object -> hero (this turn)
