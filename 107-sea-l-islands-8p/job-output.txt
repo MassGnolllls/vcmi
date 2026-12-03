@@ -43,3 +43,29 @@ spsupply: match    5 FairAI+FairAI as blue,green,purple,pink of 8: timeout winne
 spsupply: match    6 FairAI+FairAI as red,tan,orange,teal of 8: timeout winner= day=85 score=0.90 [582.4s]
 spsea: match    7 FairAI+FairAI as blue,green,purple,pink of 8: timeout winner= day=85 score=0.72 [566.8s]
 spsea: match    6 FairAI+FairAI as red,tan,orange,teal of 8: timeout winner= day=85 score=0.72 [628.1s]
+spsupply: match    8 FairAI+FairAI as red,tan,orange,teal of 8: timeout winner= day=85 score=0.78 [466.6s]
+spsupply: match    9 FairAI+FairAI as blue,green,purple,pink of 8: timeout winner= day=85 score=1.00 [462.0s]
+spsea: match    8 FairAI+FairAI as red,tan,orange,teal of 8: timeout winner= day=85 score=0.78 [538.6s]
+spsea: match    9 FairAI+FairAI as blue,green,purple,pink of 8: timeout winner= day=85 score=0.85 [542.5s]
+spsupply: match   10 FairAI+FairAI as red,tan,orange,teal of 8: timeout winner= day=85 score=0.87 [530.3s]
+spsea: match   10 FairAI+FairAI as red,tan,orange,teal of 8: timeout winner= day=85 score=0.82 [539.8s]
+spsupply: match   11 FairAI+FairAI as blue,green,purple,pink of 8: timeout winner= day=85 score=0.88 [553.0s]
+spsea: match   11 FairAI+FairAI as blue,green,purple,pink of 8: timeout winner= day=85 score=0.70 [679.3s]
+# A/B test (2 configs, seeds 62, 63)
+
+Paired against `spsupply`: mean difference over the games both played (95% CI). score = army share at the day limit, towns = share of the towns held; both 1 for a win and 0 for a loss.
+
+| config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
+|---|---|---|---|---|---|---|---|---|---|
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 24 | 0 | 0 | 0.808 ± 0.046 | - | 0.750 ± 0.051 | - | 24 |
+| spsea | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "seaScouts": 1}` | 24 | 0 | 0 | 0.798 ± 0.047 | -0.010 ± 0.061 | 0.740 ± 0.059 | -0.010 ± 0.074 | 24 |
+
+# Matrix test: 5 map categories, configs spsupply, spsea, seeds 62, 63
+
+Score: 1 = win, 0 = loss, otherwise army share per seat at the day limit (0.5 = parity). ± = 95 % interval. Won and lost count the games decided before the day limit.
+
+| category | spsupply (games, score, decided) | spsea (games, score, decided) | spsea − spsupply |
+|---|---|---|---|
+| l-islands-8p | 24, 0.808 ± 0.046, 0 won 0 lost | 24, 0.798 ± 0.047, 0 won 0 lost | -0.010 ± 0.061 (24) |
+| **mean of categories** | 0.808 | 0.798 | -0.010 (all games: -0.010 ± 0.061) |
+
