@@ -196,6 +196,7 @@ private:
 	int reportWeek = 0;
 	int reportFrom = -1; ///< (weekly report) the first day this FairAI played the seat
 	int hireLog = -1; ///< (heroesByWork 2) the day a hire was left out, written down
+	ObjectInstanceID firstShooterTown; ///< (firstShooter) the town that builds the first shooters of its faction first (none once they are built)
 	std::set<ObjectInstanceID> pickupsCounted; ///< (weekly report) what was counted already
 	std::vector<uint8_t> homeNear; ///< (homeFirst) tiles within a day of our towns
 	int homeNearDay = -1;
@@ -833,6 +834,16 @@ private:
 
 	// ---- towns and armies
 	void buildInTown(const CGTownInstance * town);
+	/// (firstShooter) the level (0-based) of the first creature of the town's faction that shoots, -1 if none
+	int firstShooterLevel(const CGTownInstance * town) const;
+	/// (firstShooter) they wait in the town's garrison and the main hero has none of them
+	bool firstShootersWaiting(const CGTownInstance * town, const CGHeroInstance * leader) const;
+	/// (firstShooter) the main hero has them in their upgraded form
+	bool leaderHasFirstShooters(const CGTownInstance * town, const CGHeroInstance * leader) const;
+	/// (firstShooter) the dwelling of that creature in its upgraded form
+	BuildingID firstShooterGoal(const CGTownInstance * town) const;
+	/// (firstShooter) the next building on the way to a goal, and how many steps the way has
+	std::pair<BuildingID, int> nextStepTo(const CGTownInstance * town, BuildingID goal) const;
 	double buildingValue(const CGTownInstance * town, BuildingID building) const;
 	/// Buys the resources missing for `cost` with gold at a marketplace. True if `cost` is affordable now.
 	bool buyResourcesFor(const CGTownInstance * town, const ResourceSet & cost, bool forEarmark = false, const ResourceSet * keep = nullptr);

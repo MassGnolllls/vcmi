@@ -426,6 +426,10 @@ void Params::loadOverrides(int playerIndex)
 	read("homeFirst", homeFirst);
 	read("approachGuards", approachGuards);
 	read("closeIn", closeIn);
+	read("shooterStay", shooterStay);
+	read("obeliskValue", obeliskValue);
+	read("firstShooter", firstShooter);
+	read("spellCharge", spellCharge);
 	read("seerAsk", seerAsk);
 	if(artCarry)
 		artifactCare = 1; // (artCarry) heroes wear the best and hand artifacts on when they meet
@@ -3673,7 +3677,7 @@ double AdventureAI::siteValue(const CGHeroInstance * hero, const ObservedObject 
 	case Obj::OBELISK:
 		// a piece of the puzzle that shows where the grail lies ((expPlaces) owner's game of 3.12.2026: an
 		// obelisk next to idle secondary heroes stayed unvisited - 200 lost against every crumb)
-		return instance->wasVisited(me) ? 0 : (params.expPlaces ? 600 : 200);
+		return instance->wasVisited(me) ? 0 : (params.obeliskValue > 0 ? params.obeliskValue : params.expPlaces ? 600 : 200);
 	case Obj::KEYMASTER:
 		// the password opens every border guard and gate of this colour
 		return instance->wasVisited(me) ? 0 : 2000;
@@ -6465,8 +6469,12 @@ void AdventureAI::planSupplyRun()
 			continue;
 		if(carrier)
 			supplyPossible = true;
-		const double stock = townTroops(town, leader);
+		double stock = townTroops(town, leader);
 		allStock += stock;
+		// (firstShooter) the first shooters of the faction wait here and the main hero has none of them:
+		// they go to it at once (owner's word of 3.12.2026)
+		if(params.firstShooter && firstShootersWaiting(town, leader))
+			stock = std::max(stock, std::max(carrier ? 1500.0 : 3000.0, params.supplyShare * army) + 1.0);
 		if(stock < std::max(carrier ? 1500.0 : 3000.0, params.supplyShare * army) || stock <= bestStock)
 			continue;
 		bestTown = town;
@@ -11797,9 +11805,29 @@ int64_t AdventureAI::recruitableValue(const CGTownInstance * town, int64_t gold)
 
 void AdventureAI::recruitInTown(const CGTownInstance * town, const CArmedInstance * destination, int64_t goldReserve)
 {
+	// highest level first; (firstShooter) the first shooters of the faction before everything else while
+	// the main hero has none of them (owner's word of 3.12.2026)
+	std::vector<int> order;
 	for(int level = static_cast<int>(town->creatures.size()) - 1; level >= 0; --level)
+		order.push_back(level);
+	if(params.firstShooter)
+	{
+		const int first = firstShooterLevel(town);
+		const bool leaderHas = leaderHasFirstShooters(town, ownHero(mainHero));
+		if(first >= 0 && first < static_cast<int>(town->creatures.size()) && !leaderHas)
+		{
+			std::erase(order, first);
+			order.insert(order.begin(), first);
+		}
+	}
+	// (firstShooter) while this town builds their upgrade, the first shooters wait in the dwelling: bought
+	// tomorrow they come upgraded (the dwelling keeps them until they are bought)
+	const int waitForUpgrade = params.firstShooter && firstShooterTown == town->id && !town->hasBuilt(firstShooterGoal(town)) ? firstShooterLevel(town) : -1;
+	for(int level : order)
 	{
 		gateway.checkInterruption();
+		if(level == waitForUpgrade)
+			continue;
 		const auto & entry = town->creatures[level];
 		if(entry.first == 0 || entry.second.empty())
 			continue;
@@ -13121,6 +13149,85 @@ double AdventureAI::buildingValue(const CGTownInstance * town, BuildingID id) co
 	return value;
 }
 
+bool AdventureAI::leaderHasFirstShooters(const CGTownInstance * town, const CGHeroInstance * leader) const
+{
+	// the upgraded form counts (archers with the main hero still want the marksmen)
+	const int level = firstShooterLevel(town);
+	if(level < 0 || !leader)
+		return false;
+	const auto & kinds = town->getTown()->creatures[level];
+	for(const auto & [slot, stack] : leader->Slots())
+	{
+		if(!stack)
+			continue;
+		const auto it = std::find(kinds.begin(), kinds.end(), stack->getCreatureID());
+		if(it != kinds.end() && (kinds.size() == 1 || it != kinds.begin()))
+			return true;
+	}
+	return false;
+}
+
+bool AdventureAI::firstShootersWaiting(const CGTownInstance * town, const CGHeroInstance * leader) const
+{
+	const int level = firstShooterLevel(town);
+	if(level < 0 || !leader)
+		return false;
+	const auto & kinds = town->getTown()->creatures[level];
+	if(leaderHasFirstShooters(town, leader))
+		return false;
+	for(const auto & [slot, stack] : town->getUpperArmy()->Slots())
+		if(stack && vstd::contains(kinds, stack->getCreatureID()))
+			return true;
+	return false;
+}
+
+int AdventureAI::firstShooterLevel(const CGTownInstance * town) const
+{
+	if(!town || !town->getTown())
+		return -1;
+	const auto & levels = town->getTown()->creatures;
+	for(size_t level = 0; level < levels.size(); ++level)
+		for(const auto & kind : levels[level])
+			if(kind.toCreature()->hasBonusOfType(BonusType::SHOOTER))
+				return static_cast<int>(level);
+	return -1;
+}
+
+BuildingID AdventureAI::firstShooterGoal(const CGTownInstance * town) const
+{
+	const int level = firstShooterLevel(town);
+	if(level < 0)
+		return BuildingID::NONE;
+	const CTown * info = town->getTown();
+	// the upgraded form (the first upgrade; Conflux: the storm elementals - the air elementals do not shoot)
+	BuildingID goal = info->creatures[level].size() > 1 ? BuildingID::getDwellingFromLevel(level, 1) : BuildingID::getDwellingFromLevel(level, 0);
+	if(goal == BuildingID::NONE || !info->buildings.count(goal))
+		goal = BuildingID::getDwellingFromLevel(level, 0);
+	if(goal == BuildingID::NONE || !info->buildings.count(goal))
+		return BuildingID::NONE;
+	return goal;
+}
+
+std::pair<BuildingID, int> AdventureAI::nextStepTo(const CGTownInstance * town, BuildingID goal) const
+{
+	BuildingID candidate = goal;
+	int steps = 1;
+	EBuildingState state = cb->canBuildStructure(town, candidate);
+	for(int depth = 0; depth < 12 && state == EBuildingState::PREREQUIRES; ++depth)
+	{
+		auto missing = town->genBuildingRequirements(candidate, false).getFulfillmentCandidates([town](const BuildingID & b)
+		{
+			return town->hasBuilt(b);
+		});
+		if(missing.empty() || missing.front() == candidate)
+			break;
+		candidate = missing.front();
+		++steps;
+		state = cb->canBuildStructure(town, candidate);
+	}
+	return {candidate, steps};
+}
+
 void AdventureAI::buildInTown(const CGTownInstance * town)
 {
 	const CTown * info = town->getTown();
@@ -13223,6 +13330,25 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 		if(existing == options.end() || existing->second.score < score)
 			options[candidate] = Option{candidate, state, score, info->buildings.at(goal)->getNameTranslated(), income};
 		options[candidate].income = options[candidate].income || income || incomeBefore;
+	}
+
+	// (firstShooter) owner's word of 3.12.2026: the first creature of the faction that shoots, in its
+	// upgraded form, comes before anything else - its dwelling, the upgrade and what they need
+	if(params.firstShooter && firstShooterTown == town->id)
+	{
+		const BuildingID goal = firstShooterGoal(town);
+		if(goal != BuildingID::NONE && !town->hasBuilt(goal))
+		{
+			const auto [step, steps] = nextStepTo(town, goal);
+			const EBuildingState state = cb->canBuildStructure(town, step);
+			if((state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES) && info->buildings.count(step) && step != BuildingID::GRAIL)
+			{
+				double top = 0;
+				for(const auto & entry : options)
+					top = std::max(top, entry.second.score);
+				options[step] = Option{step, state, 2.0 * top + 1.0, info->buildings.at(goal)->getNameTranslated() + ", the first shooters, " + std::to_string(steps) + " step(s)"};
+			}
+		}
 	}
 
 	std::vector<Option> ranked;
@@ -14206,6 +14332,33 @@ bool AdventureAI::buyResourcesFor(const CGTownInstance * town, const ResourceSet
 
 void AdventureAI::manageTowns(bool endOfTurn)
 {
+	// (firstShooter) the town nearest to its faction's first shooters (fewest buildings missing; the
+	// first of our towns when equal) builds them first - until one of our towns has them
+	firstShooterTown = ObjectInstanceID();
+	if(params.firstShooter)
+	{
+		int fewest = 1000;
+		bool done = false;
+		for(const auto * town : perception.ownTowns())
+		{
+			const BuildingID goal = firstShooterGoal(town);
+			if(goal == BuildingID::NONE)
+				continue;
+			if(town->hasBuilt(goal))
+			{
+				done = true;
+				break;
+			}
+			const int steps = nextStepTo(town, goal).second;
+			if(steps < fewest)
+			{
+				fewest = steps;
+				firstShooterTown = town->id;
+			}
+		}
+		if(done)
+			firstShooterTown = ObjectInstanceID();
+	}
 	for(const auto * town : perception.ownTowns())
 	{
 		gateway.checkInterruption();

@@ -828,6 +828,8 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	ownCasters = params.ownCasters != 0;
 	planVsPlayers = params.planVsPlayers != 0;
 	closeIn = params.closeIn != 0;
+	shooterStay = params.shooterStay != 0;
+	spellCharge = params.spellCharge != 0;
 	modelSearch = params.modelSearch != 0;
 	kitePlan = params.kitePlan;
 	freeKite = params.freeKite;
@@ -957,10 +959,36 @@ void FairBattleAI::yourTacticPhase(const BattleID & battleID, int distance)
 				taken.insert(around);
 			}
 		}
+		// The moves are sent at once and carried out one after the other: a hex free at the start of the
+		// phase may no longer be reachable once the units before have moved (the server refused such moves:
+		// "Stack failed movement", owner's evening game of 3.12.2026). Each move is checked on a copy of the
+		// field where the moves before it were made.
+		auto state = std::make_shared<HypotheticBattle>(env.get(), battle);
+		int sent = 0;
+		int dropped = 0;
 		for(const auto & move : moves)
+		{
+			const battle::Unit * unit = state->battleGetUnitByID(move.stackNumber);
+			const auto targets = move.getTarget(battle.get());
+			const BattleHex dest = targets.empty() ? BattleHex() : targets.front().hexValue;
+			if(!unit || !dest.isValid())
+			{
+				++dropped;
+				continue;
+			}
+			const auto reach = state->getReachability(unit);
+			if(!state->battleGetAvailableHexes(reach, unit, false).contains(dest))
+			{
+				++dropped;
+				continue;
+			}
+			state->moveUnit(move.stackNumber, dest);
 			cb->battleMakeTacticAction(battleID, move);
-		if(!moves.empty())
-			logAi->info("FairAI battle: tactics phase - %d moves (shooters to the corners, their shell beside them)", static_cast<int>(moves.size()));
+			++sent;
+		}
+		if(sent || dropped)
+			logAi->info("FairAI battle: tactics phase - %d moves (shooters to the corners, their shell beside them)%s", sent,
+				dropped ? " - " + std::to_string(dropped) + " left out, the hex was no longer reachable" : std::string());
 	}
 	cb->battleMakeTacticAction(battleID, BattleAction::makeEndOFTacticPhase(battle ? battle->battleGetTacticsSide() : BattleSide::ATTACKER));
 }
@@ -1067,10 +1095,15 @@ double FairBattleAI::outcomeScore(const std::shared_ptr<HypotheticBattle> & batt
 	const int ownSide = side == BattleSide::ATTACKER ? 0 : 1;
 	const int enemySide = 1 - ownSide;
 	double best = -std::numeric_limits<double>::max();
+	// (spellCharge) guards are played by the game's battle AI: they come at us - waiting for us is not
+	// their way, and judged by it a Slow on walkers that must cross the field looked worthless
+	std::vector<Stance> enemyStances = {Stance::CHARGE, Stance::STALK};
+	if(spellCharge && battle->sideToPlayer(side == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER) == PlayerColor::NEUTRAL)
+		enemyStances = {Stance::CHARGE};
 	for(Stance ownStance : {Stance::CHARGE, Stance::HOLD})
 	{
 		double worst = std::numeric_limits<double>::max();
-		for(Stance enemyStance : {Stance::CHARGE, Stance::STALK})
+		for(Stance enemyStance : enemyStances)
 		{
 			SimState sim = base;
 			sim.stance[ownSide] = ownStance;
@@ -1577,17 +1610,28 @@ bool FairBattleAI::shotDuelLost(const BattleID & battleID) const
 		return false; // (walls and towers: another battle)
 	double ours = 0;
 	double theirs = 0;
+	double enemyValue = 0;
+	double enemyShooterValue = 0;
 	for(const auto * unit : battle->battleGetAllStacks(false))
 	{
-		if(!unit->alive() || unit->isGhost() || !unit->isShooter() || unit->hasBonusOfType(BonusType::SIEGE_WEAPON))
+		if(!unit->alive() || unit->isGhost() || unit->hasBonusOfType(BonusType::SIEGE_WEAPON))
 			continue;
-		if(unit->shots.available() <= 0)
+		const bool shoots = unit->isShooter() && unit->shots.available() > 0;
+		if(unit->unitSide() != side)
+		{
+			const double value = static_cast<double>(unit->getCount()) * unit->creatureId().toCreature()->getAIValue();
+			enemyValue += value;
+			enemyShooterValue += shoots ? value : 0.0;
+		}
+		if(!shoots)
 			continue;
 		const double perShot = (unit->getMinDamage(true) + unit->getMaxDamage(true)) / 2.0;
 		const double power = unit->getCount() * perShot * (1 + std::max(0, unit->valOfBonuses(BonusType::ADDITIONAL_ATTACK)));
 		(unit->unitSide() == side ? ours : theirs) += power;
 	}
-	return theirs > 0 && theirs > ours;
+	// only where their shooters ARE the enemy: against walkers in front of shooters closing in means
+	// running into the walkers (owner's evening game of 3.12.2026: pikemen in front of 40 marksmen)
+	return theirs > 0 && theirs > ours && enemyShooterValue >= 2.0 / 3.0 * enemyValue;
 }
 
 std::optional<BattleAction> FairBattleAI::considerRetreat(const BattleID & battleID)
@@ -1952,13 +1996,17 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 			return best;
 		};
 
-		addMove(pick([&](const BattleHex & h) { return closestEnemyDistance(h, false, false); }), "advance");
+		// (shooterStay) a unit that can shoot from where it stands does not walk towards the enemy: there it
+		// is shot at in full and hit sooner (owner's evening game of 3.12.2026: archers walked into the elves' range)
+		const bool holdFire = shooterStay && base.units[me].shooter && base.units[me].shots > 0 && battle->battleCanShoot(stack);
+		if(!holdFire)
+			addMove(pick([&](const BattleHex & h) { return closestEnemyDistance(h, false, false); }), "advance");
 		// (only when the enemy has shooters: without any, every hex scored the same and the unit was sent
 		// to the first hex of the field - royal griffins flew into the top corner)
 		bool enemyShoots = false;
 		for(const auto & e : base.units)
 			enemyShoots = enemyShoots || (e.alive() && e.side != base.units[me].side && e.shooter);
-		if(enemyShoots)
+		if(enemyShoots && !holdFire)
 			addMove(pick([&](const BattleHex & h) { return closestEnemyDistance(h, true, false); }), "advance to shooters");
 		if(searchSettings().ambush >= 2 || guardPlan)
 			addMove(base.rallyHex(me), "close ranks");
