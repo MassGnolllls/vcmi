@@ -421,6 +421,8 @@ void Params::loadOverrides(int playerIndex)
 	read("pathPickup", pathPickup);
 	read("pathPickupFree", pathPickupFree);
 	read("slowForecast", slowForecast);
+	read("castForecast", castForecast);
+	read("homeFirst", homeFirst);
 	if(artCarry)
 		artifactCare = 1; // (artCarry) heroes wear the best and hand artifacts on when they meet
 	read("fillSlots", fillSlots);
@@ -3064,36 +3066,65 @@ AdventureAI::FightForecast AdventureAI::simulateMonsterFight(const CGHeroInstanc
 		// (slowForecast) Our hero casts Slow first, as the battle AI does when it pays: on every enemy
 		// stack with expert Earth Magic, else on the biggest (owner's game of 3.12.2026: Bellwether
 		// Armadillos left alone for two weeks that the hero beat with Slow without a loss).
-		const CSpell * slow = SpellID(SpellID::SLOW).toSpell();
-		if(params.slowForecast && slow && hero->hasSpellbook() && hero->spellbookContainsSpell(SpellID::SLOW))
+		// (castForecast) Or Haste, Prayer, Blind - whichever opening costs least (owner's word of 3.12.2026).
+		if((params.slowForecast || params.castForecast) && hero->hasSpellbook())
 		{
-			const int cost = hero->getSpellCost(slow);
-			if(cost > 0 && hero->mana >= cost + static_cast<int>(result.mana))
+			std::vector<SpellID> openings{SpellID(SpellID::SLOW)};
+			if(params.castForecast)
+				openings.insert(openings.end(), {SpellID(SpellID::HASTE), SpellID(SpellID::PRAYER), SpellID(SpellID::BLIND)});
+			const int baseMana = static_cast<int>(result.mana);
+			for(const SpellID id : openings)
 			{
-				const int mastery = hero->getSpellSchoolLevel(slow);
-				const double factor = mastery >= 2 ? 0.5 : 0.75;
-				std::vector<Combat::StackSpec> slowed = stacks;
-				size_t biggest = slowed.size();
-				for(size_t i = 0; i < slowed.size(); ++i)
+				const CSpell * spell = id.toSpell();
+				if(!spell || !hero->spellbookContainsSpell(id))
+					continue;
+				const int cost = hero->getSpellCost(spell);
+				if(cost <= 0 || hero->mana < cost + baseMana)
+					continue;
+				const int mastery = hero->getSpellSchoolLevel(spell);
+				const bool hostile = id == SpellID::SLOW || id == SpellID::BLIND;
+				const bool mass = mastery >= 3 && id != SpellID::BLIND;
+				const BattleSide side = hostile ? BattleSide::DEFENDER : BattleSide::ATTACKER;
+				auto apply = [&](Combat::StackSpec & stack)
 				{
-					if(slowed[i].side != BattleSide::DEFENDER || !Combat::spellWorksOn(*slow, *slowed[i].bearer->getBonusBearer(), slowed[i].type->getId()))
+					if(id == SpellID::SLOW)
+						stack.speedFactor = mastery >= 2 ? 0.5 : 0.75;
+					else if(id == SpellID::HASTE)
+						stack.speedBonus += mastery >= 2 ? 5 : 3;
+					else if(id == SpellID::PRAYER)
+					{
+						const int bonus = mastery >= 2 ? 4 : 2;
+						stack.attackBonus += bonus;
+						stack.defenceBonus += bonus;
+						stack.speedBonus += bonus;
+					}
+					else
+						stack.blinded = true;
+				};
+				std::vector<Combat::StackSpec> cast = stacks;
+				size_t pick = cast.size();
+				for(size_t i = 0; i < cast.size(); ++i)
+				{
+					if(cast[i].side != side || !Combat::spellWorksOn(*spell, *cast[i].bearer->getBonusBearer(), cast[i].type->getId()))
 						continue;
-					if(mastery >= 3)
-						slowed[i].speedFactor = factor;
-					else if(biggest == slowed.size() || slowed[i].count * slowed[i].type->getAIValue() > slowed[biggest].count * slowed[biggest].type->getAIValue())
-						biggest = i;
+					if(mass)
+						apply(cast[i]);
+					else if(pick == cast.size() || cast[i].count * cast[i].type->getAIValue() > cast[pick].count * cast[pick].type->getAIValue())
+						pick = i;
 				}
-				if(mastery < 3 && biggest < slowed.size())
-					slowed[biggest].speedFactor = factor;
+				if(!mass && pick < cast.size())
+					apply(cast[pick]);
+				else if(!mass)
+					continue;
 				Combat::HeroSpec spec2;
-				const Combat::Forecast withSlow = Combat::forecastBattle(slowed, BattleSide::ATTACKER, layout, 30, Combat::Stance::CHARGE, ownSpells(hero, spec2), nullptr, guardForecastOptions());
-				const int plan2 = withSlow.bestPlan(pointShare * withSlow.ownBefore);
-				const double mana2 = withSlow.manaSpent[plan2] + cost;
-				if(withSlow.win(plan2) && withSlow.lossShare(plan2) + pointShare * mana2 < result.lossShare + result.manaShare)
+				const Combat::Forecast opened = Combat::forecastBattle(cast, BattleSide::ATTACKER, layout, 30, Combat::Stance::CHARGE, ownSpells(hero, spec2), nullptr, guardForecastOptions());
+				const int plan2 = opened.bestPlan(pointShare * opened.ownBefore);
+				const double mana2 = opened.manaSpent[plan2] + cost;
+				if(opened.win(plan2) && opened.lossShare(plan2) + pointShare * mana2 < result.lossShare + result.manaShare)
 				{
 					result.win = true;
-					result.lossShare = withSlow.lossShare(plan2);
-					result.lossValue = result.lossShare * withSlow.ownBefore;
+					result.lossShare = opened.lossShare(plan2);
+					result.lossValue = result.lossShare * opened.ownBefore;
 					result.mana = mana2;
 					result.manaShare = pointShare * mana2;
 				}
@@ -4590,22 +4621,28 @@ double AdventureAI::experienceWorth(const CGHeroInstance * hero, TExpType exp) c
 	return std::max(0.0, gained) * levelWorth(hero);
 }
 
-bool AdventureAI::pricePayable(const ResourceSet & price) const
+bool AdventureAI::pricePayable(const ResourceSet & price, bool leader) const
 {
 	// (payEval) Gold that no town waits for (spendable keeps what the towns save). A rare resource
 	// (owner's word of 3.12.2026: 10 gems for a Tree only when the Portal of Glory and its upgrade stay
 	// affordable and gems come in regularly): every town's best dwelling and its upgrade stay affordable,
 	// so does a week of their creatures, and a mine of ours brings more.
+	// (payEval 2) A leader's gold: what we have (owner's word of 27.11.2026: the 1000 gold for a point
+	// always pay with the main hero - a level is worth more).
 	const ResourceSet stock = spendable();
 	for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 	{
 		const TResource amount = price[res];
 		if(amount <= 0)
 			continue;
+		if(res == GameResID::GOLD)
+		{
+			if((leader && params.payEval >= 2 ? cb->getResourceAmount(GameResID::GOLD) : stock[res]) < amount)
+				return false;
+			continue;
+		}
 		if(stock[res] < amount)
 			return false;
-		if(res == GameResID::GOLD)
-			continue;
 		TResource needed = 0;
 		for(const auto * town : perception.ownTowns())
 		{
@@ -4720,15 +4757,15 @@ double AdventureAI::treeWorth(const CGHeroInstance * hero, const ObservedObject 
 		if(!price.nonZero())
 			return gain;
 		const double cost = priceWorth(price);
-		return pricePayable(price) && gain > cost ? gain - cost : 0.0;
+		return pricePayable(price, leads(hero)) && gain > cost ? gain - cost : 0.0;
 	}
 	// not seen yet - by the rules of its kind a third is free, a third wants 2000 gold, a third 10 gems
 	ResourceSet gold;
 	gold[GameResID::GOLD] = 2000;
 	ResourceSet gems;
 	gems[GameResID::GEMS] = 10;
-	const double paidGold = pricePayable(gold) ? std::max(0.0, gain - priceWorth(gold)) : 0.0;
-	const double paidGems = pricePayable(gems) ? std::max(0.0, gain - priceWorth(gems)) : 0.0;
+	const double paidGold = pricePayable(gold, leads(hero)) ? std::max(0.0, gain - priceWorth(gold)) : 0.0;
+	const double paidGems = pricePayable(gems, leads(hero)) ? std::max(0.0, gain - priceWorth(gems)) : 0.0;
 	return (gain + paidGold + paidGems) / 3.0;
 }
 
@@ -4838,7 +4875,7 @@ bool AdventureAI::confirmVisit(const std::vector<Component> & components, const 
 		if(hero && price.nonZero())
 		{
 			const double cost = priceWorth(price);
-			const bool payable = pricePayable(price);
+			const bool payable = pricePayable(price, leads(hero));
 			const bool yes = payable && gain > cost;
 			std::string asked;
 			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
@@ -9626,6 +9663,12 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			continue;
 		const CGObjectInstance * instance = perception.visibleObject(id);
 		double value = objectValue(hero, object, instance);
+		// (homeFirst) what lies beside our towns is a secondary hero's first errand in the first weeks
+		if(params.homeFirst && value > 0 && today <= 21 && !leads(hero)
+			&& (object.type == Obj::RESOURCE || object.type == Obj::TREASURE_CHEST || object.type == Obj::CAMPFIRE || object.type == Obj::ARTIFACT
+				|| object.type == Obj::SPELL_SCROLL || object.type == Obj::WAGON || object.type == Obj::LEAN_TO)
+			&& nearHome(object.visitablePos))
+			value *= 2.0;
 		// (trade) the town taken instead of ours counts what a town counts on campaign
 		if(tradeTowns.count(id))
 			value = std::max(value, params.tradeBoost * 2.0 * params.enemyTownValue * (1.0 + std::min(today, 140) / 28.0));
@@ -13692,6 +13735,32 @@ void AdventureAI::planRace()
 bool AdventureAI::bindFree() const
 {
 	return params.raceBind && today <= bindFreeUntil;
+}
+
+bool AdventureAI::nearHome(const int3 & tile)
+{
+	// (homeFirst) within a day's march of one of our towns, over the land we know
+	if(homeNearDay != today)
+	{
+		homeNearDay = today;
+		const int3 size = cb->getMapSize();
+		homeNear.assign(static_cast<size_t>(size.x) * size.y * size.z, 0);
+		const CGHeroInstance * leader = ownHero(mainHero);
+		const double dayTiles = std::max(12.0, (leader ? leader->movementPointsLimit(true) : 1500) / 100.0);
+		for(const auto * town : perception.ownTowns())
+		{
+			ReachMap reach;
+			computeReach(reach, town->visitablePos(), 1e18, dayTiles);
+			for(size_t i = 0; i < reach.tiles.size() && i < homeNear.size(); ++i)
+				if(reach.tiles[i] >= 0 && reach.tiles[i] <= dayTiles)
+					homeNear[i] = 1;
+		}
+	}
+	const int3 size = cb->getMapSize();
+	if(tile.x < 0 || tile.y < 0 || tile.z < 0 || tile.x >= size.x || tile.y >= size.y || tile.z >= size.z)
+		return false;
+	const size_t i = (static_cast<size_t>(tile.z) * size.y + tile.y) * size.x + tile.x;
+	return i < homeNear.size() && homeNear[i];
 }
 
 void AdventureAI::planHomeRing()

@@ -751,6 +751,19 @@ void SimState::initForecast(const std::vector<StackSpec> & stacks, const DamageT
 			s.initiative = std::max(1, static_cast<int>(s.initiative * spec.speedFactor));
 			s.initiativeNext = s.initiative;
 		}
+		if(spec.speedBonus > 0)
+		{
+			// (castForecast) hasted or prayed for
+			s.speed += spec.speedBonus;
+			s.initiative += spec.speedBonus;
+			s.initiativeNext = s.initiative;
+		}
+		if(spec.blinded)
+		{
+			// (castForecast) blinded: out of the fight until attacked
+			s.active = false;
+			s.activeNext = false;
+		}
 		s.id = nextId++;
 		s.side = spec.side;
 		s.count = spec.count;

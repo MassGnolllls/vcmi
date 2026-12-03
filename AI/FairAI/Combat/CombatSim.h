@@ -186,6 +186,8 @@ struct StackSpec
 	int attackBonus = 0;  ///< added to the bearer's attack: an enemy hero's skill as we estimate it
 	int defenceBonus = 0; ///< same for defence
 	double speedFactor = 1.0; ///< (slowForecast) speed and initiative under a spell like Slow, for the whole battle
+	int speedBonus = 0;       ///< (castForecast) speed and initiative added by Haste or Prayer
+	bool blinded = false;     ///< (castForecast) blinded: it skips its turns until attacked
 };
 
 /// Expected damage per attacking creature, per unit pair

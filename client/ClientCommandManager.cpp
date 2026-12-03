@@ -219,6 +219,14 @@ void ClientCommandManager::handleGoSolo(const std::string & argument, const std:
 	{
 		messages.push_back("gosolo: " + color.toString() + " spielt jetzt " + ai + " (nochmal /gosolo: du uebernimmst wieder; /gosolo7: noch 7 Tage; /gosoloBUILD: Bau-Meldungen an/aus; /gosolo kampf: ihre Kaempfe zeigen oder nicht; /gosolo alle: auch die Kaempfe der anderen; /gosolo folgen: Helden folgen oder nicht)");
 		logGlobal->info("gosolo: player %s will be lead by %s", color.toString(), ai);
+		if(ai == "FairAI" && color == humans.front())
+		{
+			// which FairAI switches the start file turned on (FAI_PARAMS) - the owner sees at once whether
+			// the start file he used reached the game (3.12.2026: a test ran without them)
+			const char * extra = std::getenv("FAI_PARAMS");
+			messages.push_back(extra && *extra ? std::string("gosolo: FairAI-Schalter aus der Startdatei: ") + extra
+				: std::string("gosolo: FairAI ohne Zusatz-Schalter (normale Version)"));
+		}
 		client.installNewPlayerInterface(CDynLibHandler::getNewAI(ai), color);
 		client.soloColors.insert(color);
 	}
