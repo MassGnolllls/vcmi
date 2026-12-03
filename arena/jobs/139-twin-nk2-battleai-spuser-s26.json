@@ -1,5 +1,5 @@
 {
- "note": "spuser: the owner's start file 'spall' as of 3.12.2026 evening - spall2 + artCarry 3, formation, useTactics, closeIn, heroesByWork 2, seerAsk 1000. Seed 26. Base: spsupply (089-091).",
+ "note": "spuser: the owner's start file 'spall' as of 3.12.2026, 21:00 - spall2 + artCarry 3, seerAsk 1000, obeliskValue 2500, slowForecast, formation, useTactics (moves checked), shooterStay, heroesByWork 2, firstShooter; closeIn left out (guard bench: +2.5 points of loss against shooting guards). Seed 26. Base: spsupply (089-091).",
  "script": "mirror_maps.py",
  "args": [
   "play",
@@ -15,7 +15,7 @@
   "--opponent",
   "Nullkiller2+BattleAI",
   "--ai-params",
-  "{\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2, \"payEval\": 2, \"expPlaces\": 1, \"artCarry\": 3, \"pathPickup\": 1, \"homeFirst\": 1, \"approachGuards\": 1, \"sites\": 1, \"garrisonBehind\": 1, \"fightForecast\": 2, \"spellForecast\": 1, \"castForecast\": 1, \"formation\": 1, \"useTactics\": 1, \"closeIn\": 1, \"heroesByWork\": 2, \"seerAsk\": 1000}",
+  "{\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2, \"payEval\": 2, \"expPlaces\": 1, \"artCarry\": 3, \"pathPickup\": 1, \"homeFirst\": 1, \"approachGuards\": 1, \"sites\": 1, \"seerAsk\": 1000, \"obeliskValue\": 2500, \"garrisonBehind\": 1, \"fightForecast\": 2, \"spellForecast\": 1, \"castForecast\": 1, \"slowForecast\": 1, \"formation\": 1, \"useTactics\": 1, \"shooterStay\": 1, \"heroesByWork\": 2, \"firstShooter\": 1}",
   "--mods",
   "hota",
   "--max-days",

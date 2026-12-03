@@ -1,5 +1,5 @@
 {
- "note": "spclose: spsupply + closeIn (troops that cannot shoot close in when the enemy outshoots us). Owner's fourth test game of 3.12.2026 (18:13): 18 marksmen shot 23 per cent of an army that waited, defended and walked about. Seed 25. Base: spsupply (089-091).",
+ "note": "spfirst: spsupply + firstShooter (the faction's first creature that shoots, upgraded, is built and bought first and goes to the main hero). Owner's word of 3.12.2026, 19:42. Seed 27. Base: spsupply (089-091).",
  "script": "mirror_maps.py",
  "args": [
   "play",
@@ -15,7 +15,7 @@
   "--opponent",
   "Nullkiller2+BattleAI",
   "--ai-params",
-  "{\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2, \"closeIn\": 1}",
+  "{\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2, \"firstShooter\": 1}",
   "--mods",
   "hota",
   "--max-days",
@@ -25,7 +25,7 @@
   "--stall-seconds",
   "300",
   "--seed",
-  "25",
+  "27",
   "--jobs",
   "{jobs}",
   "--keep-all-logs",
