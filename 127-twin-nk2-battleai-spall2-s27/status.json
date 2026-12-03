@@ -1,0 +1,9 @@
+{
+ "job": "127-twin-nk2-battleai-spall2-s27",
+ "state": "running",
+ "commit": "d469c89fb2f551b9aeed901942f1395b72c12a92",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-04T00:33:18",
+ "note": "spall2: spall + artCarry 2, sites, garrisonBehind, approachGuards. Seed 27. Owner's third test game of 3.12.2026 (17:28): mercury beside the town priced as guarded, obelisks and seer's huts never visited (sites off), no garrison attacked, the Bow of Elven Cherrywood kept by a secondary hero, the Loins of Legion on the main hero. Base: spsupply (089-091)."
+}
