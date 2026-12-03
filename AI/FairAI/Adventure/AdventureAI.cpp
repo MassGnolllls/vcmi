@@ -423,6 +423,7 @@ void Params::loadOverrides(int playerIndex)
 	read("slowForecast", slowForecast);
 	read("castForecast", castForecast);
 	read("homeFirst", homeFirst);
+	read("approachGuards", approachGuards);
 	if(artCarry)
 		artifactCare = 1; // (artCarry) heroes wear the best and hand artifacts on when they meet
 	read("fillSlots", fillSlots);
@@ -2143,10 +2144,16 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			}
 		}
 		activeHero = heroId.getNum();
+		const CGObjectInstance * aimed = best.object.hasValue() ? perception.visibleObject(best.object) : nullptr;
+		const MapObjectID aimedType = aimed ? aimed->ID : MapObjectID();
 		bool sent = stepTowards(hero, best.tile, *paths);
 		if(sent)
 			gateway.waitTillFree();
 		activeHero = -1;
+		// (weekly report) what the step picked up - counted here as well: for the seat of /gosolo the game's
+		// notice of the removal did not count (3.12.2026: "taken: nothing" four weeks long)
+		if(sent && aimed && !perception.visibleObject(best.object) && cb->isVisible(best.tile))
+			noteTaken(best.object, aimedType, heroId == mainHero);
 		guardedTarget = -1;
 		monsterTarget = -1;
 		if(params.ownerPlan && sent && best.object.hasValue() && leads(hero))
@@ -8851,7 +8858,7 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 			if(params.artCarry && !second)
 			{
 				arts = main ? artifactsFor(hero, other) : (other->id == mainHero ? artifactsFor(other, hero) : 0.0);
-				if(arts < params.artCarryMin)
+				if(arts < (params.artCarry >= 2 ? 150.0 : params.artCarryMin))
 					arts = 0;
 			}
 			if(gain < 1 && arts <= 0)
@@ -9751,7 +9758,12 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					continue;
 				}
 			}
-			double danger = guardDanger(object.visitablePos);
+			// (approachGuards) what the hero visits from beside is guarded only where it stands to visit
+			int3 standTile = object.visitablePos;
+			if(params.approachGuards && instance && instance->isBlockedVisitable() && object.type != Obj::MONSTER && object.type != Obj::HERO
+				&& object.type != Obj::TOWN && node->theNodeBefore)
+				standTile = node->theNodeBefore->coord;
+			double danger = guardDanger(standTile);
 			ObjectInstanceID siegedTown; // attacking this tile means a siege (a hero in a town gate, too)
 			double defenders = 0; // nobody at home: the town is simply taken, no battle
 			if((object.type == Obj::HERO || object.type == Obj::TOWN) && object.owner != me && !isAlly(object.owner))
@@ -9796,7 +9808,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			const bool versusHero = (object.type == Obj::HERO || object.type == Obj::TOWN) && isEnemy(object.owner);
 			// guards only: the simulated battle decides; heroes and towns: army values (their skills and spells are unknown)
 			double loss = params.fightForecast && !versusHero && defenders <= 0 && !desperate
-				? guardLoss(hero, object.visitablePos)
+				? guardLoss(hero, standTile)
 				: expectedLoss(hero, danger, desperate, versusHero);
 			// an enemy hero in the open: the simulated battle, with what we assume about the hero, has the last word
 			if(params.heroForecast && loss >= 0 && object.type == Obj::HERO && versusHero && !siegedTown.hasValue() && !desperate
@@ -11160,6 +11172,27 @@ double AdventureAI::artifactValue(const CGHeroInstance * hero, const CArtifact *
 		case BonusType::PERCENTAGE_DAMAGE_BOOST:
 			value += v * perPercent * (bonus.subtype == BonusSubtypeID(BonusCustomSubtype::damageTypeRanged) ? rangedShare : 1.0 - rangedShare);
 			break;
+		case BonusType::CREATURE_GROWTH:
+			if(params.artCarry >= 2)
+			{
+				// (artCarry 2) more creatures in the town where the bearer stands when the week begins: worth four
+				// weeks of them to a hero that waits in a town then, a quarter of it to the main hero
+				const int level = bonus.subtype.getNum();
+				double creature = 0;
+				int towns = 0;
+				for(const auto * town : perception.ownTowns())
+				{
+					const auto & tiers = town->getTown()->creatures;
+					if(level >= 1 && level <= static_cast<int>(tiers.size()) && !tiers[level - 1].empty())
+					{
+						creature += tiers[level - 1].front().toCreature()->getAIValue();
+						++towns;
+					}
+				}
+				if(towns > 0)
+					value += v * (creature / towns) * params.goldPerArmyValue * 4.0 * (fighter ? 0.25 : 1.0);
+			}
+			break;
 		case BonusType::GENERAL_DAMAGE_REDUCTION:
 			value += v * 1.15 * perPercent;
 			break;
@@ -11884,11 +11917,18 @@ static bool lessonPlace(MapObjectID type)
 
 void AdventureAI::notePickup(const CGObjectInstance * obj)
 {
-	const char * kind = obj ? reportKind(obj->ID) : nullptr;
+	if(obj)
+		noteTaken(obj->id, obj->ID, activeHero.load() == mainHero.getNum());
+}
+
+void AdventureAI::noteTaken(ObjectInstanceID id, MapObjectID type, bool byMain)
+{
+	const char * kind = reportKind(type);
 	if(!kind)
 		return;
 	std::lock_guard<std::mutex> lock(reportMutex);
-	weekPickups[kind][activeHero.load() == mainHero.getNum() ? 0 : 1]++;
+	if(pickupsCounted.insert(id).second)
+		weekPickups[kind][byMain ? 0 : 1]++;
 }
 
 void AdventureAI::weeklyReport()

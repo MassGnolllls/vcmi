@@ -119,6 +119,7 @@ class AdventureAI
 public:
 	/// (weekly report) what our heroes picked up (called from the network thread)
 	void notePickup(const CGObjectInstance * obj);
+	void noteTaken(ObjectInstanceID id, MapObjectID type, bool byMain); ///< (weekly report) counted once, whichever way we learn of it
 	AdventureAI(FairAIGateway & gateway, std::shared_ptr<CCallback> cb, Perception & perception, PlayerColor me);
 	~AdventureAI();
 
@@ -194,6 +195,7 @@ private:
 	std::map<std::string, std::array<int, 2>> weekPickups; ///< kind -> {main hero, other heroes}
 	int reportWeek = 0;
 	int reportFrom = -1; ///< (weekly report) the first day this FairAI played the seat
+	std::set<ObjectInstanceID> pickupsCounted; ///< (weekly report) what was counted already
 	std::vector<uint8_t> homeNear; ///< (homeFirst) tiles within a day of our towns
 	int homeNearDay = -1;
 	bool nearHome(const int3 & tile); ///< (homeFirst)

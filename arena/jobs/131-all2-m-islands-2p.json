@@ -1,0 +1,27 @@
+{
+ "note": "m-islands-2p (matrix_kindsh.json): spsupply against spall2. Seed 65. Owner's third test game of 3.12.2026 (17:28): mercury beside the town priced as guarded, obelisks and seer's huts never visited (sites off), no garrison attacked, the Bow of Elven Cherrywood kept by a secondary hero, the Loins of Legion on the main hero.",
+ "script": "matrix.py",
+ "args": [
+  "play",
+  "--client",
+  "{client}",
+  "--spec",
+  "matrix_kindsh.json",
+  "--only",
+  "m-islands-2p",
+  "--out",
+  "{out}",
+  "--jobs",
+  "{jobs}",
+  "--seeds",
+  "65",
+  "--configs",
+  "{\"spsupply\": {\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2}, \"spall2\": {\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2, \"payEval\": 2, \"expPlaces\": 1, \"artCarry\": 2, \"pathPickup\": 1, \"homeFirst\": 1, \"fightForecast\": 2, \"spellForecast\": 1, \"castForecast\": 1, \"sites\": 1, \"garrisonBehind\": 1, \"approachGuards\": 1}}",
+  "--ai",
+  "FairAI+FairAI",
+  "--opponent",
+  "Nullkiller2+BattleAI",
+  "--shared-pool"
+ ],
+ "jobs": 8
+}
