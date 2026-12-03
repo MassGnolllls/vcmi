@@ -1,0 +1,17 @@
+== m-ffa-4p
+$ /usr/bin/python3 /home/alex/fairai/vcmi/arena/run_tournament.py play --client /home/alex/fairai/snap/6176999852/vcmiclient --ai FairAI+FairAI --opponent Nullkiller2+BattleAI --jobs 8 --seed 61 --out /home/alex/fairai/runs/106-kindsh-m-ffa-4p/m-ffa-4p --variants {"sp": {"statPlaces": 1}, "spfix": {"statPlaces": 1, "areaAim": 1, "heroMerge": 1, "armyFit": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 1, "sites": 1, "buyWarMachines": 1, "seaAccess": 1, "scouts": -2}, "spsupply": {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}, "spboth": {"statPlaces": 1, "areaAim": 1, "heroMerge": 1, "armyFit": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "sites": 1, "buyWarMachines": 1, "seaAccess": 1, "scouts": -2, "supplyShare": 0.1, "supplyWeek": 1}, "spshare": {"statPlaces": 1, "heroShare": 1}} --pool mixh1-m-ffa-4p --max-days 120 --timeout 9000 --stall-seconds 300 --base-port 7000 --mods hota
+playing 60 matches (5 variants x 12 on 6 maps) with 8 parallel job(s)
+spfix: match    0 FairAI+FairAI as red,tan of 4: victory winner=tan day=113 score=1.00 [233.0s]
+spsupply: match    1 FairAI+FairAI as blue,green of 4: victory winner=red day=109 score=0.00 [238.0s]
+sp: match    1 FairAI+FairAI as blue,green of 4: timeout winner= day=121 score=0.98 [258.5s]
+spshare: match    0 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=1.00 [260.9s]
+sp: match    0 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=0.90 [289.9s]
+spboth: match    0 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=1.00 [292.6s]
+spfix: match    1 FairAI+FairAI as blue,green of 4: timeout winner= day=121 score=0.46 [294.4s]
+spsupply: match    0 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=1.00 [311.7s]
+spboth: match    1 FairAI+FairAI as blue,green of 4: timeout winner= day=121 score=0.88 [234.0s]
+spshare: match    1 FairAI+FairAI as blue,green of 4: victory winner=tan day=119 score=0.00 [234.1s]
+sp: match    2 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=1.00 [238.7s]
+spfix: match    2 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=1.00 [244.5s]
+sp: match    3 FairAI+FairAI as blue,green of 4: timeout winner= day=121 score=1.00 [252.7s]
+spshare: match    2 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=0.86 [281.3s]
