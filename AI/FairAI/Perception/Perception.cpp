@@ -525,6 +525,17 @@ void Perception::refresh()
 				}
 			}
 		}
+		if(const auto * place = dynamic_cast<const CRewardableObject *>(obj); place && !(observed.table && observed.table->guarded) && place->wasScouted(me))
+		{
+			// a building one of our heroes has been to: a right click shows what it gives - and what it
+			// takes (a Tree of Knowledge: nothing, 2000 gold or 10 gems)
+			observed.priceShown = true;
+			for(const Component & shown : obj->getPopupComponents(me))
+			{
+				if(shown.type == ComponentType::RESOURCE && shown.value && *shown.value < 0)
+					observed.shownPrice[shown.subType.as<GameResID>()] += -*shown.value;
+			}
+		}
 		if(dynamic_cast<const CGUniversity *>(obj))
 		{
 			// a university we have been to: a right click lists what it teaches

@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <fstream>
 #include "../Combat/CombatSim.h"
+#include "../Combat/SpellSim.h"
 
 #include "../FairAI.h"
 #include "../Perception/Perception.h"
@@ -66,6 +67,7 @@
 #include "../../../lib/RoadHandler.h"
 
 #include <queue>
+#include <regex>
 
 namespace FAI
 {
@@ -410,6 +412,17 @@ void Params::loadOverrides(int playerIndex)
 	read("dwellingRounds", dwellingRounds);
 	read("seaAccess", seaAccess);
 	read("seaScouts", seaScouts);
+	read("payEval", payEval);
+	read("expPlaces", expPlaces);
+	read("heroesByWork", heroesByWork);
+	read("heroWorkValue", heroWorkValue);
+	read("artCarry", artCarry);
+	read("artCarryMin", artCarryMin);
+	read("pathPickup", pathPickup);
+	read("pathPickupFree", pathPickupFree);
+	read("slowForecast", slowForecast);
+	if(artCarry)
+		artifactCare = 1; // (artCarry) heroes wear the best and hand artifacts on when they meet
 	read("fillSlots", fillSlots);
 	read("cheapClear", cheapClear);
 	read("garrisonBehind", garrisonBehind);
@@ -1883,7 +1896,11 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		// way to safety, to an emergency, or after an enemy hero that will not wait.
 		bool detourNow = params.detour && targets.size() > 1 && targets.front().travel >= 0.5 && targets.front().score > 0;
 		bool statDetour = false;
-		if(!detourNow && params.statPlaces && targets.size() > 1 && targets.front().travel >= 0.3 && targets.front().score > 0 && targets.front().score < 100000)
+		// (pathPickup) a pile, chest or artifact beside the way is taken when the detour is at most a tile
+		// (owner's game of 3.12.2026: the main hero walked around piles it could have picked up)
+		const double sideFree = params.pathPickup ? params.pathPickupFree : 0.0;
+		if(!detourNow && (params.statPlaces || params.pathPickup) && targets.size() > 1 && targets.front().travel >= (params.statPlaces ? 0.3 : 0.15)
+			&& targets.front().score > 0 && targets.front().score < 100000)
 		{
 			const std::string & d = targets.front().description;
 			const bool safety = d == "retreat" || d == "flee" || d == "home" || d == "aside" || d == "way out" || d == "fortress" || d == "evacuate"
@@ -1917,7 +1934,12 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				if(near.description.rfind("monster", 0) != 0 && near.description.rfind("object", 0) != 0 && near.description.rfind("bank", 0) != 0)
 					continue;
 				const bool stat = params.statPlaces && near.description.rfind("object", 0) == 0 && statPlace(hero, it->second);
-				if(!detourNow && !stat)
+				const MapObjectID kind = it->second.type;
+				const bool pickup = sideFree > 0 && near.description.rfind("object", 0) == 0
+					&& (kind == Obj::RESOURCE || kind == Obj::TREASURE_CHEST || kind == Obj::CAMPFIRE || kind == Obj::ARTIFACT
+						|| kind == Obj::SPELL_SCROLL || kind == Obj::FLOTSAM || kind == Obj::SEA_CHEST || kind == Obj::SHIPWRECK_SURVIVOR
+						|| kind == Obj::WAGON || kind == Obj::LEAN_TO);
+				if(!detourNow && !stat && !pickup)
 					continue;
 				// the way on from there, taken at the pace of the way to the big target
 				const double onward = far.travel * tiles(near.tile, far.tile) / direct;
@@ -1925,6 +1947,8 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				double rate = (near.value - near.loss) / (extra + params.travelOffset);
 				if(stat && near.travel + onward - far.travel <= params.statDetourFree)
 					rate = std::max(rate, 1.001 * far.score); // beside the way
+				if(pickup && near.travel + onward - far.travel <= sideFree)
+					rate = std::max(rate, 1.001 * far.score); // (pathPickup) on the way
 				if(rate > bestRate)
 				{
 					bestRate = rate;
@@ -2053,6 +2077,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			}
 		}
 		currentGoal[heroId] = best.tile;
+		workValue[heroId] = {today, best.score >= 100000 ? 1e9 : best.value}; // (heroesByWork) errands of their own count as work
 		reservedBy.erase(heroId);
 		if(best.object.hasValue())
 			reservedBy[heroId] = best.object;
@@ -2788,6 +2813,9 @@ bool AdventureAI::statPlace(const CGHeroInstance * hero, const ObservedObject & 
 	case Obj::SCHOOL_OF_WAR:
 	case Obj::LIBRARY_OF_ENLIGHTENMENT:
 		return true;
+	case Obj::LEARNING_STONE:
+	case Obj::TREE_OF_KNOWLEDGE:
+		return params.expPlaces != 0; // (expPlaces) levels: taken on the way like points
 	default:
 		break;
 	}
@@ -3033,6 +3061,44 @@ AdventureAI::FightForecast AdventureAI::simulateMonsterFight(const CGHeroInstanc
 		result.lossValue = result.lossShare * forecast.ownBefore;
 		result.mana = forecast.manaSpent[plan];
 		result.manaShare = pointShare * result.mana;
+		// (slowForecast) Our hero casts Slow first, as the battle AI does when it pays: on every enemy
+		// stack with expert Earth Magic, else on the biggest (owner's game of 3.12.2026: Bellwether
+		// Armadillos left alone for two weeks that the hero beat with Slow without a loss).
+		const CSpell * slow = SpellID(SpellID::SLOW).toSpell();
+		if(params.slowForecast && slow && hero->hasSpellbook() && hero->spellbookContainsSpell(SpellID::SLOW))
+		{
+			const int cost = hero->getSpellCost(slow);
+			if(cost > 0 && hero->mana >= cost + static_cast<int>(result.mana))
+			{
+				const int mastery = hero->getSpellSchoolLevel(slow);
+				const double factor = mastery >= 2 ? 0.5 : 0.75;
+				std::vector<Combat::StackSpec> slowed = stacks;
+				size_t biggest = slowed.size();
+				for(size_t i = 0; i < slowed.size(); ++i)
+				{
+					if(slowed[i].side != BattleSide::DEFENDER || !Combat::spellWorksOn(*slow, *slowed[i].bearer->getBonusBearer(), slowed[i].type->getId()))
+						continue;
+					if(mastery >= 3)
+						slowed[i].speedFactor = factor;
+					else if(biggest == slowed.size() || slowed[i].count * slowed[i].type->getAIValue() > slowed[biggest].count * slowed[biggest].type->getAIValue())
+						biggest = i;
+				}
+				if(mastery < 3 && biggest < slowed.size())
+					slowed[biggest].speedFactor = factor;
+				Combat::HeroSpec spec2;
+				const Combat::Forecast withSlow = Combat::forecastBattle(slowed, BattleSide::ATTACKER, layout, 30, Combat::Stance::CHARGE, ownSpells(hero, spec2), nullptr, guardForecastOptions());
+				const int plan2 = withSlow.bestPlan(pointShare * withSlow.ownBefore);
+				const double mana2 = withSlow.manaSpent[plan2] + cost;
+				if(withSlow.win(plan2) && withSlow.lossShare(plan2) + pointShare * mana2 < result.lossShare + result.manaShare)
+				{
+					result.win = true;
+					result.lossShare = withSlow.lossShare(plan2);
+					result.lossValue = result.lossShare * withSlow.ownBefore;
+					result.mana = mana2;
+					result.manaShare = pointShare * mana2;
+				}
+			}
+		}
 	}
 	catch(const std::exception & e)
 	{
@@ -3564,8 +3630,9 @@ double AdventureAI::siteValue(const CGHeroInstance * hero, const ObservedObject 
 		return value;
 	}
 	case Obj::OBELISK:
-		// a piece of the puzzle that shows where the grail lies
-		return instance->wasVisited(me) ? 0 : 200;
+		// a piece of the puzzle that shows where the grail lies ((expPlaces) owner's game of 3.12.2026: an
+		// obelisk next to idle secondary heroes stayed unvisited - 200 lost against every crumb)
+		return instance->wasVisited(me) ? 0 : (params.expPlaces ? 600 : 200);
 	case Obj::KEYMASTER:
 		// the password opens every border guard and gate of this colour
 		return instance->wasVisited(me) ? 0 : 2000;
@@ -4483,7 +4550,208 @@ AdventureAI::GuardedPlan AdventureAI::guardedPlan(const CGHeroInstance * hero, c
 	return plan;
 }
 
-bool AdventureAI::confirmVisit(const std::vector<Component> & components)
+double AdventureAI::levelWorth(const CGHeroInstance * hero) const
+{
+	// (expPlaces) one more level: the primary point the hero's class brings at its level - counted as
+	// statPlaces counts a point - and for a leader the secondary skill it learns with it (half a point)
+	if(!hero)
+		return 0;
+	const bool leader = leads(hero);
+	double sum = 0;
+	double total = 0;
+	if(const auto * heroClass = hero->getHeroClass())
+	{
+		const auto & chances = hero->level < 10 ? heroClass->primarySkillLowLevel : heroClass->primarySkillHighLevel;
+		for(int k = 0; k < 4 && k < static_cast<int>(chances.size()); ++k)
+		{
+			sum += chances[k] * primaryPointValue(hero, k, leader);
+			total += chances[k];
+		}
+	}
+	const double point = total > 0 ? sum / total : primaryPointValue(hero, 0, leader);
+	return leader ? 1.5 * point : point;
+}
+
+double AdventureAI::experienceWorth(const CGHeroInstance * hero, TExpType exp) const
+{
+	// (expPlaces) the levels the experience brings by the game's table (Learning counted), each worth a level
+	if(!hero || exp <= 0)
+		return 0;
+	const auto position = [](TExpType e)
+	{
+		ui32 level = 1;
+		while(level < 100 && LIBRARY->heroh->reqExp(level + 1) <= e)
+			++level;
+		const TExpType from = LIBRARY->heroh->reqExp(level);
+		const TExpType to = LIBRARY->heroh->reqExp(level + 1);
+		return level + (to > from ? static_cast<double>(e - from) / static_cast<double>(to - from) : 0.0);
+	};
+	const double gained = position(hero->exp + hero->calculateXp(exp)) - position(hero->exp);
+	return std::max(0.0, gained) * levelWorth(hero);
+}
+
+bool AdventureAI::pricePayable(const ResourceSet & price) const
+{
+	// (payEval) Gold that no town waits for (spendable keeps what the towns save). A rare resource
+	// (owner's word of 3.12.2026: 10 gems for a Tree only when the Portal of Glory and its upgrade stay
+	// affordable and gems come in regularly): every town's best dwelling and its upgrade stay affordable,
+	// so does a week of their creatures, and a mine of ours brings more.
+	const ResourceSet stock = spendable();
+	for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+	{
+		const TResource amount = price[res];
+		if(amount <= 0)
+			continue;
+		if(stock[res] < amount)
+			return false;
+		if(res == GameResID::GOLD)
+			continue;
+		TResource needed = 0;
+		for(const auto * town : perception.ownTowns())
+		{
+			const CTown * info = town->getTown();
+			for(const BuildingID id : {BuildingID(BuildingID::DWELL_LVL_7), BuildingID(BuildingID::DWELL_LVL_7_UP)})
+			{
+				const auto it = info->buildings.find(id);
+				if(it != info->buildings.end() && !town->hasBuilt(id))
+					needed += it->second->resources[res];
+			}
+			if(town->hasBuilt(BuildingID::DWELL_LVL_7) && info->creatures.size() >= 7 && !info->creatures[6].empty())
+			{
+				const bool upgraded = town->hasBuilt(BuildingID::DWELL_LVL_7_UP) && info->creatures[6].size() > 1;
+				const CCreature * best = (upgraded ? info->creatures[6][1] : info->creatures[6][0]).toCreature();
+				if(best)
+					needed += best->getFullRecruitCost()[res] * std::max(1, town->creatureGrowth(6));
+			}
+		}
+		if(stock[res] - amount < needed)
+			return false;
+		bool mine = false;
+		for(const auto & [id, object] : perception.knownObjects())
+			mine = mine || (object.type == Obj::MINE && object.owner == me && object.subtype.getNum() == res.getNum());
+		if(!mine)
+			return false;
+	}
+	return true;
+}
+
+double AdventureAI::priceWorth(const ResourceSet & price) const
+{
+	double worth = 0;
+	for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+		worth += std::max<TResource>(0, price[res]) * resourceValue(res);
+	return worth;
+}
+
+ResourceSet AdventureAI::offerPrice(const std::vector<Component> & components) const
+{
+	ResourceSet price;
+	for(const Component & c : components)
+	{
+		if(c.type == ComponentType::RESOURCE && c.value && *c.value < 0)
+			price[c.subType.as<GameResID>()] += -*c.value;
+	}
+	return price;
+}
+
+double AdventureAI::offerGain(const CGHeroInstance * hero, const std::vector<Component> & components) const
+{
+	// (payEval) what a question offers this hero, in gold - by the rules the planning uses
+	if(!hero)
+		return 0;
+	const bool leader = leads(hero);
+	double gain = 0;
+	for(const Component & c : components)
+	{
+		const int value = c.value.value_or(0);
+		switch(c.type)
+		{
+		case ComponentType::LEVEL:
+			gain += std::max(1, value) * (params.expPlaces ? levelWorth(hero) : (isMain(hero) ? 1500.0 : 300.0));
+			break;
+		case ComponentType::EXPERIENCE:
+			gain += params.expPlaces ? experienceWorth(hero, value) : value * expValue(hero);
+			break;
+		case ComponentType::PRIM_SKILL:
+		{
+			const PrimarySkill skill = c.subType.as<PrimarySkill>();
+			const int which = skill == PrimarySkill::ATTACK ? 0 : (skill == PrimarySkill::DEFENSE ? 1 : (skill == PrimarySkill::SPELL_POWER ? 2 : 3));
+			gain += std::max(1, value) * primaryPointValue(hero, which, leader);
+			break;
+		}
+		case ComponentType::SEC_SKILL:
+			gain += 0.5 * (params.expPlaces ? levelWorth(hero) : (isMain(hero) ? 1500.0 : 300.0));
+			break;
+		case ComponentType::ARTIFACT:
+			gain += std::max(0.0, artifactValue(hero, c.subType.as<ArtifactID>().toArtifact(), leader));
+			break;
+		case ComponentType::SPELL:
+			gain += value >= 0 && hero->hasSpellbook() ? 300.0 : 0.0;
+			break;
+		case ComponentType::CREATURE:
+			if(const CCreature * creature = c.subType.as<CreatureID>().toCreature())
+				gain += std::max(0, value) * creature->getAIValue() * params.goldPerArmyValue * (leader ? 1.0 : 0.5);
+			break;
+		case ComponentType::RESOURCE:
+			if(value > 0)
+				gain += value * resourceValue(c.subType.as<GameResID>());
+			break;
+		case ComponentType::MORALE:
+		case ComponentType::LUCK:
+			gain += 150.0 * value;
+			break;
+		default:
+			break;
+		}
+	}
+	return gain;
+}
+
+double AdventureAI::treeWorth(const CGHeroInstance * hero, const ObservedObject & object) const
+{
+	// (expPlaces/payEval) a level, its price taken off
+	const double gain = params.expPlaces ? levelWorth(hero) : (isMain(hero) ? 1500.0 : 300.0);
+	if(!params.payEval)
+		return gain;
+	// the price of this one, as the game shows it on right-click once a hero of ours has been there
+	if(object.priceShown)
+	{
+		const ResourceSet & price = object.shownPrice;
+		if(!price.nonZero())
+			return gain;
+		const double cost = priceWorth(price);
+		return pricePayable(price) && gain > cost ? gain - cost : 0.0;
+	}
+	// not seen yet - by the rules of its kind a third is free, a third wants 2000 gold, a third 10 gems
+	ResourceSet gold;
+	gold[GameResID::GOLD] = 2000;
+	ResourceSet gems;
+	gems[GameResID::GEMS] = 10;
+	const double paidGold = pricePayable(gold) ? std::max(0.0, gain - priceWorth(gold)) : 0.0;
+	const double paidGems = pricePayable(gems) ? std::max(0.0, gain - priceWorth(gems)) : 0.0;
+	return (gain + paidGold + paidGems) / 3.0;
+}
+
+double AdventureAI::artifactsFor(const CGHeroInstance * leader, const CGHeroInstance * carrier) const
+{
+	// (artCarry) what the carrier's artifacts - worn or in the pack - would add to the leader
+	if(!leader || !carrier || leader == carrier)
+		return 0;
+	double gain = 0;
+	for(const auto & [slot, worn] : carrier->artifactsWorn)
+	{
+		if(slot == ArtifactPosition::SPELLBOOK || (slot >= ArtifactPosition::MACH1 && slot <= ArtifactPosition::MACH4) || worn.locked)
+			continue;
+		if(const CArtifactInstance * art = carrier->getArt(slot, false))
+			gain += artifactGain(leader, art->getTypeId());
+	}
+	for(const auto & packed : carrier->artifactsInBackpack)
+		if(const CArtifactInstance * art = packed.getArt())
+			gain += artifactGain(leader, art->getTypeId());
+	return gain;
+}
+
+bool AdventureAI::confirmVisit(const std::vector<Component> & components, const std::string & text)
 {
 	// Yes/no questions are answered "yes": FairAI only walks into what it wants to visit. The one
 	// exception is the door of a guarded building, where the game shows who guards it - what the
@@ -4528,6 +4796,57 @@ bool AdventureAI::confirmVisit(const std::vector<Component> & components)
 					}
 				}
 			}
+		}
+	}
+	if(params.payEval && heroNum >= 0)
+	{
+		// (payEval) A question that asks a price is weighed, never answered "yes" by default (owner's
+		// word of 3.12.2026: four secondary heroes paid 10 gems or 2000 gold for one level each).
+		const CGHeroInstance * hero = ownHero(ObjectInstanceID(heroNum));
+		ResourceSet price = offerPrice(components);
+		double gain = 0;
+		std::string what = "what it offers";
+		if(hero && !price.nonZero() && components.size() == 1 && components.front().type == ComponentType::RESOURCE
+			&& components.front().subType.as<GameResID>() == GameResID::GOLD && components.front().value.value_or(0) > 0)
+		{
+			// creatures that would join for gold: the monster the hero came for, or whose ground it stands on;
+			// how many the question says (its first number), else the middle of what the map shows
+			ObjectInstanceID monster(monsterTarget.load());
+			if(!monster.hasValue())
+			{
+				const auto guards = cb->getGuardingCreatures(hero->visitablePos());
+				if(guards.size() == 1 && guards.front())
+					monster = guards.front()->id;
+			}
+			const auto known = perception.knownObjects();
+			const auto it = monster.hasValue() ? known.find(monster) : known.end();
+			if(it != known.end() && it->second.army && !it->second.army->units.empty() && it->second.army->units.front().creature.hasValue())
+			{
+				const ObservedStack & unit = it->second.army->units.front();
+				int count = static_cast<int>(0.5 * (unit.minCount + unit.maxCount));
+				std::smatch number;
+				if(std::regex_search(text, number, std::regex("[0-9]+")))
+					count = std::max(1, std::stoi(number.str()));
+				const CCreature * creature = unit.creature.toCreature();
+				price[GameResID::GOLD] = *components.front().value;
+				gain = count * creature->getAIValue() * params.goldPerArmyValue * (leads(hero) ? 1.0 : 0.5);
+				what = std::to_string(count) + " " + creature->getJsonKey() + " that would join";
+			}
+		}
+		else if(hero && price.nonZero())
+			gain = offerGain(hero, components);
+		if(hero && price.nonZero())
+		{
+			const double cost = priceWorth(price);
+			const bool payable = pricePayable(price);
+			const bool yes = payable && gain > cost;
+			std::string asked;
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+				if(price[res] > 0)
+					asked += (asked.empty() ? "" : ", ") + std::to_string(price[res]) + " " + res.toResource()->getJsonKey();
+			logAi->info("FairAI %s: %s %s %s for %s (worth %.0f against %.0f%s)", me.toString(), hero->getNameTranslated(),
+				yes ? "pays" : "does not pay", asked, what, gain, cost, payable ? "" : ", not to be spared");
+			return yes;
 		}
 	}
 	if(params.tables < 2 || heroNum < 0 || objectNum < 0)
@@ -8237,8 +8556,12 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 	case Obj::MYSTICAL_GARDEN:
 		return visitedByUs() ? 0 : 500;
 	case Obj::LEARNING_STONE:
+		if(params.expPlaces)
+			return visitedByHero() ? 0 : experienceWorth(hero, 1000); // (expPlaces) the levels it brings
 		return visitedByHero() ? 0 : 1000 * expValue(hero);
 	case Obj::TREE_OF_KNOWLEDGE:
+		if(params.expPlaces || params.payEval)
+			return visitedByHero() ? 0 : treeWorth(hero, object); // (expPlaces/payEval) a level, its price taken off
 		return visitedByHero() ? 0 : (main ? 1500 : 300);
 	case Obj::MARLETTO_TOWER:
 		return visitedByHero() ? 0 : primaryPointValue(hero, 1, main);
@@ -8485,12 +8808,23 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 			const bool chained = params.relayChain && chainActive && (main ? chainLinkOf(other->id) : chainLinkOf(hero->id)) != nullptr;
 			if(chained && gain < std::max(800.0, 0.03 * static_cast<double>((main ? hero : other)->getArmyStrength())))
 				gain = 0;
-			if(gain < 1)
+			// (artCarry) what the artifacts of a secondary hero would add to the main hero (owner's game of
+			// 3.12.2026: two secondary heroes kept artifacts the main hero should have worn)
+			double arts = 0;
+			if(params.artCarry && !second)
+			{
+				arts = main ? artifactsFor(hero, other) : (other->id == mainHero ? artifactsFor(other, hero) : 0.0);
+				if(arts < params.artCarryMin)
+					arts = 0;
+			}
+			if(gain < 1 && arts <= 0)
 				return 0;
+			if(gain < 1)
+				return arts;
 			// the main hero walks back for troops only as far as it needs them; the others bring them anyway
 			// - but a courier on its supply run is met halfway: both walking, the gap closes twice as fast
 			const bool courier = (supply && supply->courier == other->id && !supply->returning) || chained; // (relayChain: a link that waits with its load is met like a courier)
-			return gain * params.goldPerArmyValue * params.ferryFactor * armyFactor * reinforcementBoost(gain) * (main && !second && !courier ? fetchFactor(hero) : 1.0);
+			return arts + gain * params.goldPerArmyValue * params.ferryFactor * armyFactor * reinforcementBoost(gain) * (main && !second && !courier ? fetchFactor(hero) : 1.0);
 		}
 		if(!enemy || !object.visibleNow || !object.army)
 			return 0;
@@ -9308,7 +9642,12 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				way ? (boost::format("%.2f days") % way->cost).str() : (freeWay ? "behind a guard" : "none"),
 				way && unsafe(way, id) ? ", unsafe" : "");
 		}
-		if(value <= 0 || reservedByOther(id))
+		// (expPlaces) a place every hero may visit once is not kept from one hero because another goes there
+		const bool everyHero = params.expPlaces && (object.type == Obj::LEARNING_STONE || object.type == Obj::TREE_OF_KNOWLEDGE
+			|| object.type == Obj::STAR_AXIS || object.type == Obj::GARDEN_OF_REVELATION || object.type == Obj::MARLETTO_TOWER
+			|| object.type == Obj::MERCENARY_CAMP || object.type == Obj::ARENA || object.type == Obj::SCHOOL_OF_MAGIC
+			|| object.type == Obj::SCHOOL_OF_WAR || object.type == Obj::LIBRARY_OF_ENLIGHTENMENT);
+		if(value <= 0 || (reservedByOther(id) && !everyHero))
 		{
 			noTarget(value <= 0 ? "it counts for nothing" : "another hero of ours is on its way");
 			continue;
@@ -10720,7 +11059,9 @@ double AdventureAI::artifactValue(const CGHeroInstance * hero, const CArtifact *
 		{
 		case BonusType::PRIMARY_SKILL:
 			if(bonus.subtype == BonusSubtypeID(PrimarySkill::ATTACK) || bonus.subtype == BonusSubtypeID(PrimarySkill::DEFENSE))
-				value += v * (params.primaryByArmy ? primaryPointValue(hero, bonus.subtype == BonusSubtypeID(PrimarySkill::ATTACK) ? 0 : 1, fighter) : skillPoint) * scope;
+				value += v * (params.primaryByArmy || params.artCarry ? primaryPointValue(hero, bonus.subtype == BonusSubtypeID(PrimarySkill::ATTACK) ? 0 : 1, fighter) : skillPoint) * scope;
+			else if(params.artCarry && params.statPlaces) // (artCarry) a point worn counts what a point gained counts
+				value += v * primaryPointValue(hero, bonus.subtype == BonusSubtypeID(PrimarySkill::SPELL_POWER) ? 2 : 3, fighter);
 			else if(bonus.subtype == BonusSubtypeID(PrimarySkill::SPELL_POWER))
 				value += v * skillPoint * (0.25 + 0.75 * reliance);
 			else
@@ -11513,9 +11854,14 @@ void AdventureAI::weeklyReport()
 	// that teach which the main hero has visited (all told) and those known it has not, what is known to
 	// lie about still, and how much of the map we have not seen
 	const int week = (today - 1) / 7; // the week that has just ended
+	if(reportFrom < 0)
+		reportFrom = today; // the day this FairAI took the seat (with /gosolo it may come again mid-game)
 	if(week < 1 || week == reportWeek)
 		return;
 	reportWeek = week;
+	// what was picked up before this FairAI took the seat is not in the count (3.12.2026: /gosolo typed
+	// again on day 8 - the report said "nothing" for the first week)
+	const std::string since = reportFrom > 7 * (week - 1) + 1 ? " (counted from day " + std::to_string(reportFrom) + ", when FairAI took the seat)" : std::string();
 	std::map<std::string, std::array<int, 2>> picked;
 	{
 		std::lock_guard<std::mutex> lock(reportMutex);
@@ -11558,8 +11904,8 @@ void AdventureAI::weeklyReport()
 				++all;
 				unseen += cb->isVisible(int3(x, y, z)) ? 0 : 1;
 			}
-	logAi->info("FairAI %s week %d report: taken (main/others):%s; lessons visited by the main hero %d, by others %d, known not visited by the main hero %d; known still lying:%s; unseen %.0f%%",
-		me.toString(), week, taken.empty() ? " nothing" : taken, lessonsMain, lessonsOthers, lessonsOpen, still.empty() ? " nothing" : still, 100.0 * unseen / std::max(1, all));
+	logAi->info("FairAI %s week %d report: taken (main/others):%s%s; lessons visited by the main hero %d, by others %d, known not visited by the main hero %d; known still lying:%s; unseen %.0f%%",
+		me.toString(), week, taken.empty() ? " nothing" : taken, since, lessonsMain, lessonsOthers, lessonsOpen, still.empty() ? " nothing" : still, 100.0 * unseen / std::max(1, all));
 	if(statsFile)
 	{
 		// the same figures for the test bench (kept with the result when the logs are not)
@@ -13967,8 +14313,28 @@ void AdventureAI::hireHeroes()
 		}
 	}
 	int wanted = (today <= 7 ? params.heroesWeek1 : (today <= 21 ? params.heroesWeek3 : params.heroesLater)) + params.scouts;
-	if(economy.rho > 2 && spendable()[GameResID::GOLD] > 8000)
+	if(economy.rho > 2 && spendable()[GameResID::GOLD] > 8000 && !(params.heroesByWork && today <= 14))
 		wanted += 2;
+	if(params.heroesByWork)
+	{
+		// (heroesByWork) two heroes in the first week; one more only while every secondary hero has work
+		// worth heroWorkValue (owner's game of 3.12.2026: five heroes in the first week, four of them
+		// chasing things worth 150 to 400 gold from day 5 on)
+		if(today <= 7)
+			wanted = std::min(wanted, 2);
+		int heroes = 0;
+		bool busy = true;
+		for(const auto * own : perception.ownHeroes())
+		{
+			++heroes;
+			if(isMain(own))
+				continue;
+			const auto it = workValue.find(own->id);
+			busy = busy && it != workValue.end() && it->second.first >= today - 1 && it->second.second >= params.heroWorkValue;
+		}
+		if(heroes >= 2 && !busy)
+			wanted = std::min(wanted, heroes);
+	}
 	if(params.ownerPlan)
 		wanted = 3; // (ownerPlan) the main hero, a scout and a supporting hero
 	// (relayChain) the links of the chain come on top of the main hero and the scouts

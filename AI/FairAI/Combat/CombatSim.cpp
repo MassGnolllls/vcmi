@@ -744,6 +744,13 @@ void SimState::initForecast(const std::vector<StackSpec> & stacks, const DamageT
 		const int sideIndex = spec.side == BattleSide::ATTACKER ? 0 : 1;
 		SimUnit s;
 		describe(s, *spec.bearer, spec.type);
+		if(spec.speedFactor < 1.0)
+		{
+			// (slowForecast) slowed: it moves and acts later (the game's Slow takes a share of the speed)
+			s.speed = std::max(1, static_cast<int>(s.speed * spec.speedFactor));
+			s.initiative = std::max(1, static_cast<int>(s.initiative * spec.speedFactor));
+			s.initiativeNext = s.initiative;
+		}
 		s.id = nextId++;
 		s.side = spec.side;
 		s.count = spec.count;

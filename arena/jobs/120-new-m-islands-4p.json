@@ -1,0 +1,27 @@
+{
+ "note": "m-islands-4p (matrix_kindsh.json): spsupply (the play package) against spnew (+ payEval, expPlaces, heroesByWork, artCarry, pathPickup, slowForecast). Seed 64. Owner's game of 3.12.2026 on his islands map and his word of 15:12 ('du kannst anfangen'): payment questions weighed, Learning Stone and Trees for the main hero, heroes by the work there is, artifacts to the main hero, piles on the way, Slow in forecasts. Base: spsupply = the play package (jobs 089-091, same maps and seeds).",
+ "script": "matrix.py",
+ "args": [
+  "play",
+  "--client",
+  "{client}",
+  "--spec",
+  "matrix_kindsh.json",
+  "--only",
+  "m-islands-4p",
+  "--out",
+  "{out}",
+  "--jobs",
+  "{jobs}",
+  "--seeds",
+  "64",
+  "--configs",
+  "{\"spsupply\": {\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2}, \"spnew\": {\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2, \"payEval\": 1, \"expPlaces\": 1, \"heroesByWork\": 1, \"artCarry\": 1, \"pathPickup\": 1, \"slowForecast\": 1}}",
+  "--ai",
+  "FairAI+FairAI",
+  "--opponent",
+  "Nullkiller2+BattleAI",
+  "--shared-pool"
+ ],
+ "jobs": 8
+}
