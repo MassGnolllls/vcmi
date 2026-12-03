@@ -4,6 +4,6 @@ Paired against `spsupply`: mean difference over the games both played (95% CI). 
 
 | config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
 |---|---|---|---|---|---|---|---|---|---|
-| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 12 | 5 | 0 | 0.750 ± 0.182 | - | 0.694 ± 0.200 | - | 12 |
-| spsea | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "seaScouts": 1}` | 12 | 4 | 0 | 0.786 ± 0.133 | +0.036 ± 0.174 | 0.792 ± 0.146 | +0.097 ± 0.203 | 12 |
-| spsea2 | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "seaScouts": 2}` | 12 | 2 | 1 | 0.615 ± 0.175 | -0.135 ± 0.251 | 0.583 ± 0.199 | -0.111 ± 0.294 | 12 |
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 24 | 8 | 0 | 0.753 ± 0.108 | - | 0.694 ± 0.122 | - | 24 |
+| spsea | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "seaScouts": 1}` | 24 | 7 | 1 | 0.759 ± 0.102 | +0.006 ± 0.143 | 0.750 ± 0.108 | +0.056 ± 0.163 | 24 |
+| spsea2 | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "seaScouts": 2}` | 24 | 4 | 2 | 0.650 ± 0.126 | -0.103 ± 0.150 | 0.618 ± 0.131 | -0.076 ± 0.171 | 24 |
