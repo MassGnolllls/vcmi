@@ -429,6 +429,8 @@ void Params::loadOverrides(int playerIndex)
 	read("shooterStay", shooterStay);
 	read("obeliskValue", obeliskValue);
 	read("firstShooter", firstShooter);
+	read("battleSettle", battleSettle);
+	read("safeExits", safeExits);
 	read("spellCharge", spellCharge);
 	read("seerAsk", seerAsk);
 	if(artCarry)
@@ -510,6 +512,7 @@ AdventureAI::AdventureAI(FairAIGateway & gateway, std::shared_ptr<CCallback> cb,
 	, me(me)
 {
 	params.loadOverrides(me.getNum());
+	gateway.setBattleSettle(params.battleSettle);
 	statsFile = std::getenv("FAI_STATS"); // the test bench asks for statistics of this game
 	if(statsFile && !*statsFile)
 		statsFile = nullptr;
@@ -1752,7 +1755,8 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 					if(node->action == EPathNodeAction::NORMAL)
 						++open;
 					else if(node->action == EPathNodeAction::VISIT && node->turns == 0 && node->cost < exitCost
-						&& !failedToday.count({heroId.getNum(), tile}) && !pocketExits.count({heroId.getNum(), tile}))
+						&& !failedToday.count({heroId.getNum(), tile}) && !pocketExits.count({heroId.getNum(), tile})
+						&& !(params.safeExits && fightsAtVisit(tile)))
 					{
 						exit = tile;
 						exitCost = node->cost;
@@ -11665,15 +11669,83 @@ void AdventureAI::pickBestCreatures(const CArmedInstance * destination, const CA
 		}
 	}
 
+	// (firstShooter) the first shooters of our factions belong to the main hero: it takes them first, and
+	// nobody else takes them (but the courier of a supply run, who brings them to it) - owner's word of 3.12.2026
+	std::set<CreatureID> firstKinds;
+	bool toLeader = false;
+	if(params.firstShooter && destination->ID == Obj::HERO)
+	{
+		const auto * receiver = dynamic_cast<const CGHeroInstance *>(destination);
+		firstKinds = firstShooterKinds();
+		toLeader = receiver && isMain(receiver);
+		if(!toLeader && receiver && supply && supply->courier == receiver->id)
+			firstKinds.clear(); // the courier carries everything to the main hero
+	}
+	auto keptBack = [&](const CStackInstance * stack)
+	{
+		return !toLeader && stack && firstKinds.count(stack->getCreatureID());
+	};
 	for(int guard = 0; guard < 24; ++guard)
 	{
 		gateway.checkInterruption();
 		bool acted = false;
 
+		if(toLeader && !firstKinds.empty())
+		{
+			// the main hero takes the first shooters before anything else
+			for(const auto & [slot, stack] : source->Slots())
+			{
+				if(!stack || !stack->getCreature() || slot == reserved || !firstKinds.count(stack->getCreatureID()))
+					continue;
+				const bool last = sourceIsHero && source->stacksCount() == 1;
+				if(last && stack->getCount() <= 1)
+					continue;
+				SlotID target = destination->getSlotFor(stack->getCreatureID());
+				if(target.validSlot() && destination->hasStackAtSlot(target))
+				{
+					if(last)
+						cb->splitStack(source, destination, slot, target, destination->getStackCount(target) + stack->getCount() - 1);
+					else
+						cb->mergeStacks(source, destination, slot, target);
+				}
+				else if(target.validSlot())
+				{
+					if(last)
+						cb->splitStack(source, destination, slot, target, stack->getCount() - 1);
+					else
+						cb->mergeOrSwapStacks(source, destination, slot, target);
+				}
+				else
+				{
+					// no room: the weakest stack that is no first shooter makes way
+					SlotID weakSlot;
+					double weakValue = std::numeric_limits<double>::max();
+					for(const auto & [dSlot, dStack] : destination->Slots())
+					{
+						if(!dStack || firstKinds.count(dStack->getCreatureID()))
+							continue;
+						const double v = stackValue(dStack.get());
+						if(v < weakValue)
+						{
+							weakValue = v;
+							weakSlot = dSlot;
+						}
+					}
+					if(!weakSlot.validSlot() || last)
+						continue;
+					cb->swapCreatures(source, destination, slot, weakSlot);
+				}
+				acted = true;
+				break;
+			}
+			if(acted)
+				continue;
+		}
+
 		// 1. join stacks of the same type
 		for(const auto & [slot, stack] : source->Slots())
 		{
-			if(!stack || !stack->getCreature() || slot == reserved)
+			if(!stack || !stack->getCreature() || slot == reserved || keptBack(stack.get()))
 				continue;
 			SlotID target = destination->getSlotFor(stack->getCreatureID());
 			if(!target.validSlot() || !destination->hasStackAtSlot(target))
@@ -11705,7 +11777,7 @@ void AdventureAI::pickBestCreatures(const CArmedInstance * destination, const CA
 			}
 			for(const auto & [slot, stack] : source->Slots())
 			{
-				if(stack && stack->getCreature() && slot != reserved)
+				if(stack && stack->getCreature() && slot != reserved && !keptBack(stack.get()))
 					offer.push_back({stack->getCreatureID(), stackValue(stack.get()), slot.getNum()});
 			}
 			const SlotID room = destination->getFreeSlot();
@@ -11738,7 +11810,7 @@ void AdventureAI::pickBestCreatures(const CArmedInstance * destination, const CA
 		double bestValue = 0;
 		for(const auto & [slot, stack] : source->Slots())
 		{
-			if(slot == reserved)
+			if(slot == reserved || keptBack(stack.get()))
 				continue;
 			double v = stackValue(stack.get());
 			if(v > bestValue)
@@ -11853,6 +11925,14 @@ void AdventureAI::recruitInTown(const CGTownInstance * town, const CArmedInstanc
 		if(amount <= 0)
 			continue;
 		const CArmedInstance * target = destination;
+		// (firstShooter) bought for another hero than the main hero (or the courier that brings them to it):
+		// they wait in the garrison for the main hero
+		if(params.firstShooter && level == firstShooterLevel(town) && target->ID == Obj::HERO && target != town->getUpperArmy())
+		{
+			const auto * buyer = dynamic_cast<const CGHeroInstance *>(target);
+			if(buyer && !isMain(buyer) && !(supply && supply->courier == buyer->id))
+				target = town->getUpperArmy();
+		}
 		// (armyFit) troops that do not fit the hero's army stay in the garrison: they hold the town
 		if(params.armyFit && target->ID == Obj::HERO && target != town->getUpperArmy()
 			&& fitShare(dynamic_cast<const CGHeroInstance *>(target), creature, static_cast<double>(amount) * type->getAIValue()) < 0.5)
@@ -12747,6 +12827,14 @@ void AdventureAI::manageTownVisit(const CGHeroInstance * hero, const CGTownInsta
 				ai.guildSeen[{heroId, town->id}] = std::min(now->maxSpellLevel(), town->mageGuildLevel());
 		}
 	} noteGuild{*this, hero->id, town};
+	if(!main)
+	{
+		// (firstShooter) they wait here for the main hero
+		leaveFirstShooters(hero, town);
+		hero = ownHero(hero->id);
+		if(!hero)
+			return;
+	}
 	if(main)
 	{
 		mergeBaits(hero);
@@ -12936,6 +13024,37 @@ void AdventureAI::upgradeArmy(const CArmedInstance * hero)
 {
 	if(!hero)
 		return;
+	// (firstShooter) the main hero's first shooters are upgraded before anything else, whatever gold is
+	// kept back otherwise (owner's word of 3.12.2026: the gold for their upgrade is there at once)
+	if(const auto * leader = dynamic_cast<const CGHeroInstance *>(hero); params.firstShooter && leader && isMain(leader))
+	{
+		const auto kinds = firstShooterKinds();
+		for(int round = 0; round < GameConstants::ARMY_SIZE; ++round)
+		{
+			gateway.checkInterruption();
+			bool done = false;
+			for(const auto & [slot, stack] : hero->Slots())
+			{
+				if(!stack || !stack->getCreature() || !kinds.count(stack->getCreatureID()))
+					continue;
+				UpgradeInfo info(stack->getCreatureID());
+				cb->fillUpgradeInfo(hero, slot, info);
+				if(!info.canUpgrade())
+					continue;
+				const CreatureID upgrade = info.getUpgrade();
+				const ResourceSet cost = info.getUpgradeCosts() * stack->getCount();
+				if(!spendable().canAfford(cost))
+					continue;
+				logAi->debug("FairAI %s: the main hero's %d %s are upgraded first", me.toString(), stack->getCount(), stack->getCreature()->getNamePluralTranslated());
+				cb->upgradeCreature(hero, slot, upgrade);
+				gateway.waitTillFree();
+				done = true;
+				break;
+			}
+			if(!done)
+				break;
+		}
+	}
 	// best value gain per gold first; keep a reserve while gold is the bottleneck
 	const int64_t reserve = economy.rho > 1.5 ? 0 : 2000;
 	for(int round = 0; round < GameConstants::ARMY_SIZE; ++round)
@@ -13147,6 +13266,77 @@ double AdventureAI::buildingValue(const CGTownInstance * town, BuildingID id) co
 		value += 100;
 
 	return value;
+}
+
+std::set<CreatureID> AdventureAI::firstShooterKinds() const
+{
+	std::set<CreatureID> kinds;
+	for(const auto * town : perception.ownTowns())
+	{
+		const int level = firstShooterLevel(town);
+		if(level >= 0)
+			for(const auto & kind : town->getTown()->creatures[level])
+				kinds.insert(kind);
+	}
+	return kinds;
+}
+
+void AdventureAI::leaveFirstShooters(const CGHeroInstance * hero, const CGTownInstance * town)
+{
+	if(!params.firstShooter || !hero || !town || isMain(hero) || (supply && supply->courier == hero->id))
+		return;
+	// into the town's own garrison only: a hero in the garrison is the garrison (a stack moved into its own
+	// army crashed the server), and another hero there would only hold them in our stead
+	if(hero->isGarrisoned() || town->getGarrisonHero())
+		return;
+	const ObjectInstanceID heroId = hero->id;
+	const auto kinds = firstShooterKinds();
+	for(int guard = 0; guard < GameConstants::ARMY_SIZE; ++guard)
+	{
+		hero = ownHero(heroId);
+		if(!hero || hero->stacksCount() <= 1)
+			return;
+		SlotID from;
+		for(const auto & [slot, stack] : hero->Slots())
+			if(stack && kinds.count(stack->getCreatureID()))
+				from = slot;
+		if(!from.validSlot())
+			return;
+		const SlotID target = town->getSlotFor(hero->getStackPtr(from)->getCreatureID());
+		if(!target.validSlot())
+			return;
+		logAi->debug("FairAI %s: %s leaves %d %s in %s for the main hero", me.toString(), hero->getNameTranslated(), hero->getStackCount(from),
+			hero->getStackPtr(from)->getCreature()->getNamePluralTranslated(), town->getNameTranslated());
+		cb->mergeOrSwapStacks(hero, town, from, target);
+		gateway.waitTillFree();
+	}
+}
+
+bool AdventureAI::fightsAtVisit(const int3 & tile) const
+{
+	for(const auto & [id, object] : perception.knownObjects())
+	{
+		if(object.visitablePos != tile)
+			continue;
+		if(object.guardsShown)
+		{
+			if(!object.shownGuards.empty())
+				return true;
+			continue;
+		}
+		if(object.table && object.table->guarded)
+			return true;
+		switch(object.type.toEnum())
+		{
+		case Obj::CREATURE_BANK: case Obj::DERELICT_SHIP: case Obj::DRAGON_UTOPIA: case Obj::CRYPT: case Obj::SHIPWRECK: case Obj::PYRAMID:
+			return true;
+		default:
+			break;
+		}
+		if(object.army && object.owner != me)
+			return true;
+	}
+	return false;
 }
 
 bool AdventureAI::leaderHasFirstShooters(const CGTownInstance * town, const CGHeroInstance * leader) const

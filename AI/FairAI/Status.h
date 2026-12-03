@@ -11,6 +11,7 @@
  */
 #pragma once
 
+#include <chrono>
 #include "../../lib/ConditionalWait.h"
 #include "../../lib/constants/EntityIdentifiers.h"
 
@@ -47,6 +48,8 @@ class Status
 	std::condition_variable cv;
 
 	BattleState battle = BattleState::NO_BATTLE;
+	int settleMs = 0; ///< (battleSettle) quiet time after a battle
+	std::chrono::steady_clock::time_point battleEndedAt; ///< when the last battle ended: what the server sends after it (a dialog at the place behind the guards) comes a moment later
 	std::map<QueryID, std::string> remainingQueries;
 	std::map<int, QueryID> requestToQueryID;
 	std::vector<ObjectInstanceID> objectsBeingVisited;
@@ -54,6 +57,7 @@ class Status
 	bool havingTurn = false;
 
 public:
+	void setSettle(int ms) { std::unique_lock lock(mx); settleMs = ms; }
 	/// Set by the gateway: interrupting the turn thread (game over, shutdown)
 	ThreadInterruption turnInterruption;
 

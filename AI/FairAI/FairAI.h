@@ -78,6 +78,8 @@ public:
 	// ---- used by the adventure module
 	/// Waits until no dialog, battle, visit or movement is pending (releases the gamestate lock meanwhile)
 	void waitTillFree();
+	/// (battleSettle) a quiet time after every battle before the next request
+	void setBattleSettle(int ms) { status.setSettle(ms); }
 	/// Throws if the turn was interrupted (game over, shutdown)
 	void checkInterruption();
 

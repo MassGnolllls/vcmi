@@ -840,6 +840,12 @@ private:
 	bool firstShootersWaiting(const CGTownInstance * town, const CGHeroInstance * leader) const;
 	/// (firstShooter) the main hero has them in their upgraded form
 	bool leaderHasFirstShooters(const CGTownInstance * town, const CGHeroInstance * leader) const;
+	/// (firstShooter) the first shooters of all our towns' factions, in every form
+	std::set<CreatureID> firstShooterKinds() const;
+	/// (firstShooter) a hero that is neither the main hero nor the courier of a supply run leaves them in the town
+	void leaveFirstShooters(const CGHeroInstance * hero, const CGTownInstance * town);
+	/// a place whose visit starts a fight (a bank, guards that are listed or likely, an army that is not ours)
+	bool fightsAtVisit(const int3 & tile) const;
 	/// (firstShooter) the dwelling of that creature in its upgraded form
 	BuildingID firstShooterGoal(const CGTownInstance * town) const;
 	/// (firstShooter) the next building on the way to a goal, and how many steps the way has
