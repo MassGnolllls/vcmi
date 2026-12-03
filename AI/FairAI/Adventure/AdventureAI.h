@@ -195,6 +195,7 @@ private:
 	std::map<std::string, std::array<int, 2>> weekPickups; ///< kind -> {main hero, other heroes}
 	int reportWeek = 0;
 	int reportFrom = -1; ///< (weekly report) the first day this FairAI played the seat
+	int hireLog = -1; ///< (heroesByWork 2) the day a hire was left out, written down
 	std::set<ObjectInstanceID> pickupsCounted; ///< (weekly report) what was counted already
 	std::vector<uint8_t> homeNear; ///< (homeFirst) tiles within a day of our towns
 	int homeNearDay = -1;

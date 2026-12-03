@@ -57,6 +57,7 @@
 #include "../../../lib/mapObjects/army/CStackBasicDescriptor.h"
 #include "../../../lib/entities/hero/CHeroHandler.h"
 #include "../../../lib/rewardable/Limiter.h"
+#include "../../../lib/bonuses/Limiters.h"
 #include "../../../lib/rewardable/Reward.h"
 #include "../../../lib/networkPacks/Component.h"
 #include "../../../lib/pathfinder/CGPathNode.h"
@@ -424,6 +425,8 @@ void Params::loadOverrides(int playerIndex)
 	read("castForecast", castForecast);
 	read("homeFirst", homeFirst);
 	read("approachGuards", approachGuards);
+	read("closeIn", closeIn);
+	read("seerAsk", seerAsk);
 	if(artCarry)
 		artifactCare = 1; // (artCarry) heroes wear the best and hand artifacts on when they meet
 	read("fillSlots", fillSlots);
@@ -3589,7 +3592,7 @@ double AdventureAI::siteValue(const CGHeroInstance * hero, const ObservedObject 
 			return 0;
 		const auto known = quests.find(object.id);
 		if(known == quests.end())
-			return 300; // not asked yet: worth the question
+			return params.seerAsk; // not asked yet: worth the question
 		if(known->second.cost > 4000 || !seer->checkQuest(hero))
 			return 0;
 		return (dynamic_cast<const CGQuestGuard *>(instance) ? 3000.0 : 6000.0) - known->second.cost;
@@ -11105,10 +11108,24 @@ double AdventureAI::artifactValue(const CGHeroInstance * hero, const CArtifact *
 
 	double value = 0;
 	int known = 0;
+	// (artCarry 3) a bonus for the enemy's side (the Demon's Horseshoe: their luck -1) works for us the other way round
+	auto enemySide = [](const Bonus & bonus)
+	{
+		if(!bonus.limiter)
+			return false;
+		if(std::dynamic_pointer_cast<const OppositeSideLimiter>(bonus.limiter))
+			return true;
+		if(const auto all = std::dynamic_pointer_cast<const AllOfLimiter>(bonus.limiter))
+			for(const auto & part : all->limiters)
+				if(std::dynamic_pointer_cast<const OppositeSideLimiter>(part))
+					return true;
+		return false;
+	};
 	auto add = [&](const Bonus & bonus)
 	{
-		const double v = bonus.val;
-		const double scope = bonus.limiter ? 0.3 : 1.0; // only some troops profit (dragons, one creature kind...)
+		const bool theirs = params.artCarry >= 3 && enemySide(bonus);
+		const double v = theirs ? -bonus.val : bonus.val;
+		const double scope = bonus.limiter && !theirs ? 0.3 : 1.0; // only some troops profit (dragons, one creature kind...)
 		++known;
 		switch(bonus.type)
 		{
@@ -14422,9 +14439,9 @@ void AdventureAI::hireHeroes()
 		}
 	}
 	int wanted = (today <= 7 ? params.heroesWeek1 : (today <= 21 ? params.heroesWeek3 : params.heroesLater)) + params.scouts;
-	if(economy.rho > 2 && spendable()[GameResID::GOLD] > 8000 && !(params.heroesByWork && today <= 14))
+	if(economy.rho > 2 && spendable()[GameResID::GOLD] > 8000 && !(params.heroesByWork == 1 && today <= 14))
 		wanted += 2;
-	if(params.heroesByWork)
+	if(params.heroesByWork == 1)
 	{
 		// (heroesByWork) two heroes in the first week; one more only while every secondary hero has work
 		// worth heroWorkValue (owner's game of 3.12.2026: five heroes in the first week, four of them
@@ -14523,6 +14540,7 @@ void AdventureAI::hireHeroes()
 		// veterans) -, else the one with the best starting army.
 		const CGHeroInstance * best = nullptr;
 		bool special = false;
+		bool oneStack = false;
 		for(const auto * candidate : cb->getAvailableHeroes(town))
 		{
 			if(rehire && candidate->getHeroTypeID().getNum() == waiting)
@@ -14537,6 +14555,8 @@ void AdventureAI::hireHeroes()
 					best = candidate;
 				special = true;
 			}
+			else if(!special && params.heroesByWork >= 2 && today <= 7 && candidate->stacksCount() <= 1)
+				oneStack = true; // (heroesByWork 2) in the first week a hero is hired for the army it brings (owner's word of 3.12.2026; the tavern shows it on a right click)
 			else if(!special && params.heroChoice)
 			{
 				const bool fighter = !ownHero(mainHero);
@@ -14547,7 +14567,13 @@ void AdventureAI::hireHeroes()
 				best = candidate;
 		}
 		if(!best)
+		{
+			if(oneStack && hireLog != today && heroes < wanted)
+				logAi->info("FairAI %s day %d: no hero hired in %s - those on offer bring one stack only", me.toString(), today, town->getNameTranslated());
+			if(oneStack && heroes < wanted)
+				hireLog = today;
 			continue;
+		}
 		if(special ? heroes >= params.maxHeroes : heroes >= wanted)
 			return;
 		if(static_cast<int>(perception.ownHeroes().size()) >= params.maxHeroes)
