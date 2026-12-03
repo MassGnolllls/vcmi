@@ -1,0 +1,9 @@
+{
+ "job": "111-sea2-l-islands-8p",
+ "state": "running",
+ "commit": "42cd7fd6555acd7b4d7d28aa19c556621ff52d26",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-03T12:04:14",
+ "note": "l-islands-8p (matrix_kindsh.json): the play package (spsupply) against spsupply + seaScouts 2 - a scout whose land is explored takes to the sea and explores the other islands (owner's word of 27.11.2026 16:30; 3.12.2026: on islands with six and eight players 71-80 % of the map was never seen after eleven weeks). FairAI adventure+combat against Nullkiller2+BattleAI, HotA, seeds 62 and 63. seaScouts 2: the main hero also beats the guard that keeps a scout from the shipyard (3.12.2026, local game on an islands map of eight players: no town could build a Shipyard and every map shipyard stood behind a guard no scout could beat). (107 ran seaScouts 1 on these maps.)"
+}
