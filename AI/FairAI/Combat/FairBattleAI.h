@@ -100,6 +100,7 @@ private:
 	void watchDeadlock(const BattleID & battleID);
 	bool deadlockLost(const BattleID & battleID) const; ///< standing still, and attacking has not helped: give the battle up
 	bool forecastLogged = false;
+	bool closeInLogged = false; ///< (closeIn) written down once per battle
 	bool spellCheckDone = false; ///< FAI_SPELLCHECK: the spell rules were compared with the game's in this battle
 	/// (test) FairAI's own rules of what a spell does to a unit - used by forecasts outside a battle - against the game's
 	void spellCheck(const BattleID & battleID);
@@ -131,6 +132,7 @@ private:
 	int freeKite = 1;         ///< ... and so is "strike and stay out of reach" with troops nothing strikes back at
 	static constexpr int KITE_ROUNDS = 40; ///< ... played this many rounds ahead (to the end of the battle, as a rule)
 	static constexpr int KITE_TURNS = 6;   ///< ... and turning to fight is tried after each of this many rounds
+	bool closeIn = false;      ///< from the player's FairAI parameters: troops that cannot shoot close in when the enemy outshoots us
 	bool planVsPlayers = false; ///< from the player's FairAI parameters: the battle plan is also used against the army of a player
 
 	bool needsFallback(const CStack * stack) const;
@@ -144,6 +146,8 @@ private:
 	/// spell points: standing back only costs troops. (Not where the battle plan weighs holding against
 	/// advancing by playing both out.)
 	bool outranged(const BattleID & battleID) const;
+	/// (closeIn) the enemy's troops that shoot outshoot ours: what they shoot in a round against what ours shoot
+	bool shotDuelLost(const BattleID & battleID) const;
 	void logForecast(const BattleID & battleID);
 	/// urgency: 0 = free choice, 1 = waiting and defending are no option, 2 = the unit must strike (or, with nobody in reach, advance)
 	BattleAction searchUnitAction(const BattleID & battleID, const CStack * stack, int urgency = 0);

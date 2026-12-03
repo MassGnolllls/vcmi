@@ -827,6 +827,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	guardModel = params.guardModel;
 	ownCasters = params.ownCasters != 0;
 	planVsPlayers = params.planVsPlayers != 0;
+	closeIn = params.closeIn != 0;
 	modelSearch = params.modelSearch != 0;
 	kitePlan = params.kitePlan;
 	freeKite = params.freeKite;
@@ -852,6 +853,7 @@ void FairBattleAI::battleStart(const BattleID & battleID, const CCreatureSet * a
 	deadlockSince = -1;
 	setBattleVerdict(playerID, BattleVerdict()); // (BattleAI asks the adventure AI too: never with the verdict of an earlier battle)
 	forecastLogged = false;
+	closeInLogged = false;
 	spellCheckDone = false;
 	lastHealth.clear();
 	if(fallback)
@@ -1472,6 +1474,17 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 		// marauders against grand elves, user's test map, 23.11.2026)
 		if(urgency < 2 && outranged(battleID))
 			urgency = 2;
+		// (closeIn) the same where the battle plan decides, when the enemy outshoots us: holding only lets
+		// their shooters choose whom they shoot (owner's game of 3.12.2026: 18 marksmen shot 23 per cent of
+		// an army of archers, pikemen, griffins, pixies and water elementals that waited, defended and walked about)
+		const bool canShoot = stack->isShooter() && stack->shots.available() > 0;
+		if(closeIn && urgency < 2 && !canShoot && shotDuelLost(battleID))
+		{
+			if(!closeInLogged)
+				logAi->info("FairBattleAI: the enemy outshoots us - our troops close in");
+			closeInLogged = true;
+			urgency = 2;
+		}
 		BattleAction chosen = searchUnitAction(battleID, stack, urgency);
 		if(stack->canCast())
 		{
@@ -1555,6 +1568,26 @@ bool FairBattleAI::outranged(const BattleID & battleID) const
 			enemyShots += shots;
 	}
 	return enemyShots >= 2;
+}
+
+bool FairBattleAI::shotDuelLost(const BattleID & battleID) const
+{
+	auto battle = cb->getBattle(battleID);
+	if(!battle || battle->battleGetDefendedTown())
+		return false; // (walls and towers: another battle)
+	double ours = 0;
+	double theirs = 0;
+	for(const auto * unit : battle->battleGetAllStacks(false))
+	{
+		if(!unit->alive() || unit->isGhost() || !unit->isShooter() || unit->hasBonusOfType(BonusType::SIEGE_WEAPON))
+			continue;
+		if(unit->shots.available() <= 0)
+			continue;
+		const double perShot = (unit->getMinDamage(true) + unit->getMaxDamage(true)) / 2.0;
+		const double power = unit->getCount() * perShot * (1 + std::max(0, unit->valOfBonuses(BonusType::ADDITIONAL_ATTACK)));
+		(unit->unitSide() == side ? ours : theirs) += power;
+	}
+	return theirs > 0 && theirs > ours;
 }
 
 std::optional<BattleAction> FairBattleAI::considerRetreat(const BattleID & battleID)
