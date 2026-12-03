@@ -1,0 +1,9 @@
+{
+ "job": "107-sea-l-islands-8p",
+ "state": "running",
+ "commit": "9a6b62b49ad59f78348f08a030a1e28bf65d91d9",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-03T07:46:35",
+ "note": "l-islands-8p (matrix_kindsh.json): the play package (spsupply) against spsupply + seaScouts - a scout whose land is explored takes to the sea and explores the other islands (owner's word of 27.11.2026 16:30; 3.12.2026: on islands with six and eight players 71-80 % of the map was never seen after eleven weeks). FairAI adventure+combat against Nullkiller2+BattleAI, HotA, seeds 62 and 63."
+}
