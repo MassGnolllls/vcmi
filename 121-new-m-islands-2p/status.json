@@ -1,0 +1,9 @@
+{
+ "job": "121-new-m-islands-2p",
+ "state": "running",
+ "commit": "63a4fabc921ff8b1e48289d0560caff36e25dcc1",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-03T20:43:17",
+ "note": "m-islands-2p (matrix_kindsh.json): spsupply (the play package) against spnew (+ payEval, expPlaces, heroesByWork, artCarry, pathPickup, slowForecast). Seed 64. Owner's game of 3.12.2026 on his islands map and his word of 15:12 ('du kannst anfangen'): payment questions weighed, Learning Stone and Trees for the main hero, heroes by the work there is, artifacts to the main hero, piles on the way, Slow in forecasts. Base: spsupply = the play package (jobs 089-091, same maps and seeds)."
+}
