@@ -2008,7 +2008,9 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 			enemyShoots = enemyShoots || (e.alive() && e.side != base.units[me].side && e.shooter);
 		if(enemyShoots && !holdFire)
 			addMove(pick([&](const BattleHex & h) { return closestEnemyDistance(h, true, false); }), "advance to shooters");
-		if(searchSettings().ambush >= 2 || guardPlan)
+		// (shooterStay) closing ranks is for those who guard the shooters, not for a shooter that can shoot
+		// (owner's question of 3.12.2026: shooters walked forward for no reason - to the gathering point)
+		if((searchSettings().ambush >= 2 || guardPlan) && !holdFire)
 			addMove(base.rallyHex(me), "close ranks");
 		if(searchSettings().corner || cornerMove)
 		{
