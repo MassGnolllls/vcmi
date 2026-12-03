@@ -196,6 +196,8 @@ private:
 	int reportWeek = 0;
 	int reportFrom = -1; ///< (weekly report) the first day this FairAI played the seat
 	int hireLog = -1; ///< (heroesByWork 2) the day a hire was left out, written down
+	mutable ResourceSet shooterReserve; ///< (firstShooter) what upgrading the main hero's first shooters costs: kept back from everything else
+	mutable int shooterReserveDay = -1;
 	ObjectInstanceID firstShooterTown; ///< (firstShooter) the town that builds the first shooters of its faction first (none once they are built)
 	std::set<ObjectInstanceID> pickupsCounted; ///< (weekly report) what was counted already
 	std::vector<uint8_t> homeNear; ///< (homeFirst) tiles within a day of our towns
@@ -846,6 +848,8 @@ private:
 	void leaveFirstShooters(const CGHeroInstance * hero, const CGTownInstance * town);
 	/// a place whose visit starts a fight (a bank, guards that are listed or likely, an army that is not ours)
 	bool fightsAtVisit(const int3 & tile) const;
+	/// (firstShooter) the cost of upgrading the main hero's first shooters where one of our towns can do it
+	ResourceSet firstShooterReserve() const;
 	/// (firstShooter) the dwelling of that creature in its upgraded form
 	BuildingID firstShooterGoal(const CGTownInstance * town) const;
 	/// (firstShooter) the next building on the way to a goal, and how many steps the way has

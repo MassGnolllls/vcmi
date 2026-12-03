@@ -537,7 +537,45 @@ ResourceSet AdventureAI::spendable() const
 		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 			stock[res] = std::max<TResource>(0, stock[res] - savings[res]);
 	}
+	if(params.firstShooter)
+	{
+		// (firstShooter) the gold for upgrading the main hero's first shooters is there when it comes to town
+		const ResourceSet reserve = firstShooterReserve();
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			stock[res] = std::max<TResource>(0, stock[res] - reserve[res]);
+	}
 	return stock;
+}
+
+ResourceSet AdventureAI::firstShooterReserve() const
+{
+	if(shooterReserveDay == today)
+		return shooterReserve;
+	shooterReserveDay = today;
+	shooterReserve = ResourceSet();
+	const CGHeroInstance * leader = ownHero(mainHero);
+	if(!leader)
+		return shooterReserve;
+	for(const auto * town : perception.ownTowns())
+	{
+		const int level = firstShooterLevel(town);
+		if(level < 0)
+			continue;
+		const auto & kinds = town->getTown()->creatures[level];
+		const BuildingID goal = firstShooterGoal(town);
+		if(kinds.size() < 2 || goal == BuildingID::NONE || !town->hasBuilt(goal))
+			continue;
+		for(const auto & [slot, stack] : leader->Slots())
+		{
+			if(!stack || stack->getCreatureID() != kinds.front())
+				continue;
+			// an upgrade costs what the two creatures cost apart
+			const ResourceSet difference = kinds[1].toCreature()->getFullRecruitCost() - kinds.front().toCreature()->getFullRecruitCost();
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+				shooterReserve[res] += std::max<TResource>(0, difference[res]) * stack->getCount();
+		}
+	}
+	return shooterReserve;
 }
 
 bool AdventureAI::isEnemy(PlayerColor owner) const
@@ -13043,9 +13081,12 @@ void AdventureAI::upgradeArmy(const CArmedInstance * hero)
 					continue;
 				const CreatureID upgrade = info.getUpgrade();
 				const ResourceSet cost = info.getUpgradeCosts() * stack->getCount();
-				if(!spendable().canAfford(cost))
+				ResourceSet available = spendable();
+				available += firstShooterReserve(); // kept back for exactly this
+				if(!available.canAfford(cost) || !cb->getResourceAmount().canAfford(cost))
 					continue;
 				logAi->debug("FairAI %s: the main hero's %d %s are upgraded first", me.toString(), stack->getCount(), stack->getCreature()->getNamePluralTranslated());
+				shooterReserveDay = -1; // counted again after the upgrade
 				cb->upgradeCreature(hero, slot, upgrade);
 				gateway.waitTillFree();
 				done = true;
