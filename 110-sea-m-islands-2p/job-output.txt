@@ -71,3 +71,26 @@ spsupply: match    5 FairAI+FairAI as blue of 2: victory winner=red day=225 scor
 spsea: match    7 FairAI+FairAI as blue of 2: victory winner=red day=172 score=0.00 [443.8s]
 spsea: match   10 FairAI+FairAI as red of 2: victory winner=red day=152 score=1.00 [341.3s]
 spsupply: match   10 FairAI+FairAI as red of 2: victory winner=blue day=123 score=0.00 [366.6s]
+spsea2: match   10 FairAI+FairAI as red of 2: victory winner=red day=137 score=1.00 [398.2s]
+spsea2: match   11 FairAI+FairAI as blue of 2: victory winner=blue day=112 score=1.00 [381.8s]
+spsupply: match   11 FairAI+FairAI as blue of 2: victory winner=red day=196 score=0.00 [501.6s]
+spsea: match   11 FairAI+FairAI as blue of 2: victory winner=red day=235 score=0.00 [616.7s]
+# A/B test (3 configs, seeds 62, 63)
+
+Paired against `spsupply`: mean difference over the games both played (95% CI). score = army share at the day limit, towns = share of the towns held; both 1 for a win and 0 for a loss.
+
+| config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
+|---|---|---|---|---|---|---|---|---|---|
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 24 | 19 | 5 | 0.792 ± 0.166 | - | 0.792 ± 0.166 | - | 24 |
+| spsea | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "seaScouts": 1}` | 24 | 18 | 5 | 0.785 ± 0.165 | -0.007 ± 0.167 | 0.778 ± 0.165 | -0.014 ± 0.169 | 24 |
+| spsea2 | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "seaScouts": 2}` | 24 | 18 | 6 | 0.750 ± 0.177 | -0.042 ± 0.276 | 0.750 ± 0.177 | -0.042 ± 0.276 | 24 |
+
+# Matrix test: 5 map categories, configs spsupply, spsea, spsea2, seeds 62, 63
+
+Score: 1 = win, 0 = loss, otherwise army share per seat at the day limit (0.5 = parity). ± = 95 % interval. Won and lost count the games decided before the day limit.
+
+| category | spsupply (games, score, decided) | spsea (games, score, decided) | spsea2 (games, score, decided) | spsea − spsupply | spsea2 − spsupply |
+|---|---|---|---|---|---|
+| m-islands-2p | 24, 0.792 ± 0.166, 19 won 5 lost | 24, 0.785 ± 0.165, 18 won 5 lost | 24, 0.750 ± 0.177, 18 won 6 lost | -0.007 ± 0.167 (24) | -0.042 ± 0.276 (24) |
+| **mean of categories** | 0.792 | 0.785 | 0.750 | -0.007 (all games: -0.007 ± 0.167) | -0.042 (all games: -0.042 ± 0.276) |
+
