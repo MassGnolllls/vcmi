@@ -19,3 +19,27 @@ spsupply: match    8 FairAI+FairAI as red of 2: victory winner=red day=126 score
 spsupply: match    7 FairAI+FairAI as blue of 2: victory winner=blue day=156 score=1.00 [407.8s]
 spnew: match    7 FairAI+FairAI as blue of 2: victory winner=blue day=145 score=1.00 [368.7s]
 spnew: match    6 FairAI+FairAI as red of 2: victory winner=blue day=170 score=0.00 [519.0s]
+spsupply: match   11 FairAI+FairAI as blue of 2: victory winner=blue day=64 score=1.00 [122.0s]
+spnew: match    8 FairAI+FairAI as red of 2: victory winner=blue day=168 score=0.00 [407.5s]
+spnew: match    4 FairAI+FairAI as red of 2: timeout winner= day=301 score=0.57 [1083.0s]
+spnew: match   11 FairAI+FairAI as blue of 2: victory winner=red day=111 score=0.00 [251.2s]
+spnew: match   10 FairAI+FairAI as red of 2: victory winner=red day=140 score=1.00 [399.5s]
+spsupply: match   10 FairAI+FairAI as red of 2: victory winner=red day=172 score=1.00 [455.6s]
+# A/B test (2 configs, seeds 64)
+
+Paired against `spsupply`: mean difference over the games both played (95% CI). score = army share at the day limit, towns = share of the towns held; both 1 for a win and 0 for a loss.
+
+| config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
+|---|---|---|---|---|---|---|---|---|---|
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 12 | 7 | 3 | 0.676 ± 0.251 | - | 0.639 ± 0.260 | - | 12 |
+| spnew | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 1, "expPlaces": 1, "heroesByWork": 1, "artCarry": 1, "pathPickup": 1, "slowForecast": 1}` | 12 | 3 | 6 | 0.396 ± 0.258 | -0.280 ± 0.349 | 0.361 ± 0.257 | -0.278 ± 0.360 | 12 |
+
+# Matrix test: 5 map categories, configs spsupply, spnew, seeds 64
+
+Score: 1 = win, 0 = loss, otherwise army share per seat at the day limit (0.5 = parity). ± = 95 % interval. Won and lost count the games decided before the day limit.
+
+| category | spsupply (games, score, decided) | spnew (games, score, decided) | spnew − spsupply |
+|---|---|---|---|
+| m-islands-2p | 12, 0.676 ± 0.251, 7 won 3 lost | 12, 0.396 ± 0.258, 3 won 6 lost | -0.280 ± 0.349 (12) |
+| **mean of categories** | 0.676 | 0.396 | -0.280 (all games: -0.280 ± 0.349) |
+
