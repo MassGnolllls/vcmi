@@ -36,6 +36,8 @@ BattleVerdict battleVerdict(PlayerColor player)
 void Status::setBattle(BattleState state)
 {
 	std::unique_lock lock(mx);
+	if(state == BattleState::NO_BATTLE && battle != BattleState::NO_BATTLE)
+		battleEndedAt = std::chrono::steady_clock::now();
 	battle = state;
 	cv.notify_all();
 }
@@ -140,7 +142,15 @@ bool Status::haveTurn() const
 void Status::waitTillFree()
 {
 	std::unique_lock lock(mx);
-	while(battle != BattleState::NO_BATTLE || !remainingQueries.empty() || !objectsBeingVisited.empty() || ongoingHeroMovement)
+	// After a battle the server goes on with the visit that the guards had stopped - a question at the
+	// place behind them (an arena, a dwelling) arrives a moment after the battle has ended; a request sent
+	// before it is refused ("has to answer queries before attempting any further actions", owner's game of
+	// 3.12.2026): a short quiet time after every battle
+	auto settling = [this]()
+	{
+		return settleMs > 0 && std::chrono::steady_clock::now() - battleEndedAt < std::chrono::milliseconds(settleMs);
+	};
+	while(battle != BattleState::NO_BATTLE || !remainingQueries.empty() || !objectsBeingVisited.empty() || ongoingHeroMovement || settling())
 	{
 		cv.wait_for(lock, std::chrono::milliseconds(10));
 		turnInterruption.interruptionPoint();
