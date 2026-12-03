@@ -194,6 +194,9 @@ private:
 	std::map<std::string, std::array<int, 2>> weekPickups; ///< kind -> {main hero, other heroes}
 	int reportWeek = 0;
 	int reportFrom = -1; ///< (weekly report) the first day this FairAI played the seat
+	std::vector<uint8_t> homeNear; ///< (homeFirst) tiles within a day of our towns
+	int homeNearDay = -1;
+	bool nearHome(const int3 & tile); ///< (homeFirst)
 	std::map<ObjectInstanceID, std::pair<int, double>> workValue; ///< (heroesByWork) the day and the worth of the target each hero went for last
 	std::vector<std::array<int, 17>> weekNotes; ///< (test bench) the weekly reports: week, taken main/others by kind, lessons, still lying, unseen %
 	std::atomic<int> activeHero{-1};                         ///< hero currently moving (for dialogs)
@@ -329,7 +332,7 @@ private:
 	double commanderFactor(const CGHeroInstance * hero) const; ///< what the hero adds to an army it leads (field strength per army value)
 	double levelWorth(const CGHeroInstance * hero) const; ///< (expPlaces) one more level: the point its class brings (as statPlaces counts it) and, for a leader, the skill learnt with it
 	double experienceWorth(const CGHeroInstance * hero, TExpType exp) const; ///< (expPlaces) the levels the experience brings by the game's table, Learning counted
-	bool pricePayable(const ResourceSet & price) const; ///< (payEval) gold no town waits for; a rare resource only while every town's best dwelling and its upgrade stay affordable and a mine of ours brings more
+	bool pricePayable(const ResourceSet & price, bool leader = false) const; ///< (payEval) gold no town waits for; a rare resource only while every town's best dwelling and its upgrade stay affordable and a mine of ours brings more
 	double priceWorth(const ResourceSet & price) const; ///< (payEval) a price in gold
 	ResourceSet offerPrice(const std::vector<Component> & components) const; ///< (payEval) the resources a question or a place takes (shown as negative amounts)
 	double offerGain(const CGHeroInstance * hero, const std::vector<Component> & components) const; ///< (payEval) what the rest of the components give this hero, in gold
