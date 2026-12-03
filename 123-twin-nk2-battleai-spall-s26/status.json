@@ -1,9 +1,12 @@
 {
  "job": "123-twin-nk2-battleai-spall-s26",
- "state": "running",
+ "state": "done",
  "commit": "c8600da4606dab31d65db98eb97ccb8877c4499f",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-03T21:45:52",
- "note": "spall: spsupply + payEval 2 (the main hero pays gold from all we have), expPlaces, artCarry, pathPickup, homeFirst, fightForecast 2 (the simulator judges guards), spellForecast (damage spells) and castForecast (Slow, Haste, Prayer, Blind) - owner's words of 3.12.2026 (16:06: spells in the forecast; gold, mercury and an artifact beside the start town). No heroesByWork. Seed 26. Base: spsupply (jobs 089-091)."
+ "note": "spall: spsupply + payEval 2 (the main hero pays gold from all we have), expPlaces, artCarry, pathPickup, homeFirst, fightForecast 2 (the simulator judges guards), spellForecast (damage spells) and castForecast (Slow, Haste, Prayer, Blind) - owner's words of 3.12.2026 (16:06: spells in the forecast; gold, mercury and an artifact beside the start town). No heroesByWork. Seed 26. Base: spsupply (jobs 089-091).",
+ "returncode": 0,
+ "finished": "2026-12-03T22:30:21",
+ "minutes": 44.4
 }
