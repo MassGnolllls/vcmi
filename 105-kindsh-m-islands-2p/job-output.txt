@@ -1,0 +1,13 @@
+== m-islands-2p
+$ /usr/bin/python3 /home/alex/fairai/vcmi/arena/run_tournament.py play --client /home/alex/fairai/snap/6176999852/vcmiclient --ai FairAI+FairAI --opponent Nullkiller2+BattleAI --jobs 8 --seed 61 --out /home/alex/fairai/runs/105-kindsh-m-islands-2p/m-islands-2p --variants {"sp": {"statPlaces": 1}, "spfix": {"statPlaces": 1, "areaAim": 1, "heroMerge": 1, "armyFit": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 1, "sites": 1, "buyWarMachines": 1, "seaAccess": 1, "scouts": -2}, "spsupply": {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}, "spboth": {"statPlaces": 1, "areaAim": 1, "heroMerge": 1, "armyFit": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "sites": 1, "buyWarMachines": 1, "seaAccess": 1, "scouts": -2, "supplyShare": 0.1, "supplyWeek": 1}, "spshare": {"statPlaces": 1, "heroShare": 1}} --pool mixh1-m-islands-2p --max-days 300 --timeout 7200 --stall-seconds 300 --base-port 7000 --mods hota
+playing 60 matches (5 variants x 12 on 6 maps) with 8 parallel job(s)
+spshare: match    0 FairAI+FairAI as red of 2: victory winner=red day=33 score=1.00 [21.3s]
+spboth: match    0 FairAI+FairAI as red of 2: victory winner=red day=35 score=1.00 [22.3s]
+spfix: match    0 FairAI+FairAI as red of 2: victory winner=red day=31 score=1.00 [27.7s]
+spsupply: match    0 FairAI+FairAI as red of 2: victory winner=red day=70 score=1.00 [70.5s]
+sp: match    2 FairAI+FairAI as red of 2: victory winner=red day=82 score=1.00 [198.3s]
+spboth: match    1 FairAI+FairAI as blue of 2: victory winner=blue day=93 score=1.00 [226.3s]
+sp: match    0 FairAI+FairAI as red of 2: victory winner=red day=100 score=1.00 [294.7s]
+spshare: match    1 FairAI+FairAI as blue of 2: victory winner=blue day=116 score=1.00 [340.4s]
+spsupply: match    2 FairAI+FairAI as red of 2: victory winner=red day=81 score=1.00 [228.8s]
+spfix: match    1 FairAI+FairAI as blue of 2: victory winner=blue day=157 score=1.00 [533.8s]
