@@ -337,7 +337,7 @@ void FairAIGateway::showBlockingDialog(const std::string & text, const std::vect
 	if(selection)
 		answer = adventure ? adventure->chooseSelection(components) : static_cast<int>(components.size());
 	else if(cancel)
-		answer = !adventure || adventure->confirmVisit(components) ? 1 : 0;
+		answer = !adventure || adventure->confirmVisit(components, text) ? 1 : 0;
 
 	executeActionAsync("showBlockingDialog", [this, askID, answer]() { answerQuery(askID, answer); });
 }

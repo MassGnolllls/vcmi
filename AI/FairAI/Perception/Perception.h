@@ -29,6 +29,7 @@
 #include "../../../lib/int3.h"
 #include "../../../lib/constants/EntityIdentifiers.h"
 #include "../../../lib/rewardable/Configuration.h"
+#include "../../../lib/ResourceSet.h"
 
 VCMI_LIB_NAMESPACE_BEGIN
 class CCallback;
@@ -125,6 +126,10 @@ struct ObservedObject
 	std::vector<std::pair<CreatureID, int>> shownGuards; ///< creature and number, as listed
 	/// universities one of our heroes has been to: the skills taught there (a right click lists them)
 	std::vector<SecondarySkill> shownSkills;
+	/// unguarded buildings one of our heroes has been to that show what they give on a right click (a
+	/// Tree of Knowledge): the price they ask, if any
+	bool priceShown = false;
+	ResourceSet shownPrice;
 };
 
 /// The best hero of another player as our thieves' guild shows it (tavern window)

@@ -146,7 +146,7 @@ public:
 	/// A hero visits a dwelling and may recruit
 	void recruitAtDwelling(const CGDwelling * dwelling, const CArmedInstance * destination);
 	/// The game asks whether to go on - at a guarded building it shows the guards: true = yes (parameter tables)
-	bool confirmVisit(const std::vector<Component> & components);
+	bool confirmVisit(const std::vector<Component> & components, const std::string & text = std::string());
 	/// A building hands over creatures and the army has no free slot: the exchange window is open
 	void onGarrisonDialog(const CArmedInstance * up, const CGHeroInstance * down);
 	/// A hero stands in a university: buy the skill that is worth its price (parameter sites)
@@ -193,6 +193,8 @@ private:
 	std::mutex reportMutex;
 	std::map<std::string, std::array<int, 2>> weekPickups; ///< kind -> {main hero, other heroes}
 	int reportWeek = 0;
+	int reportFrom = -1; ///< (weekly report) the first day this FairAI played the seat
+	std::map<ObjectInstanceID, std::pair<int, double>> workValue; ///< (heroesByWork) the day and the worth of the target each hero went for last
 	std::vector<std::array<int, 17>> weekNotes; ///< (test bench) the weekly reports: week, taken main/others by kind, lessons, still lying, unseen %
 	std::atomic<int> activeHero{-1};                         ///< hero currently moving (for dialogs)
 	std::atomic<int> exchanges{0};                           ///< meetings of two of our heroes so far (to tell a meeting from standing next to each other)
@@ -244,6 +246,9 @@ private:
 	bool seekBoat(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, const CPathsInfo * freePaths = nullptr, bool enemyOverSea = false);
 	int boatGuardLog = -1;
 	int seaLog = -1; ///< (seaAccess) the day the reason was written down
+	std::map<ObjectInstanceID, int> scoutSeaLog; ///< (seaScouts) the day a scout took to the sea, written down
+	std::map<ObjectInstanceID, int> seaGuardWanted; ///< (seaScouts 2) guards before a shipyard a scout cannot beat, and the day it asked
+	int seaGuardLog = -1;
 	ObjectInstanceID homeKeeper() const; ///< (collectorRing 2) the secondary hero that stays near home
 	/// (ownerPlan) the owner's order of things for the main hero
 	void applyOwnerPlan(const CGHeroInstance * hero, std::vector<Target> & targets, const CPathsInfo & paths);
@@ -322,6 +327,14 @@ private:
 	void arrangeTowns();                ///< (nightWatch) end of a turn: in a threatened town with two heroes of ours the better commander goes inside with the best troops of both
 	void restoreNightWatch();           ///< (nightWatch) start of a turn: the troops pooled for the night go back to whom they belong
 	double commanderFactor(const CGHeroInstance * hero) const; ///< what the hero adds to an army it leads (field strength per army value)
+	double levelWorth(const CGHeroInstance * hero) const; ///< (expPlaces) one more level: the point its class brings (as statPlaces counts it) and, for a leader, the skill learnt with it
+	double experienceWorth(const CGHeroInstance * hero, TExpType exp) const; ///< (expPlaces) the levels the experience brings by the game's table, Learning counted
+	bool pricePayable(const ResourceSet & price) const; ///< (payEval) gold no town waits for; a rare resource only while every town's best dwelling and its upgrade stay affordable and a mine of ours brings more
+	double priceWorth(const ResourceSet & price) const; ///< (payEval) a price in gold
+	ResourceSet offerPrice(const std::vector<Component> & components) const; ///< (payEval) the resources a question or a place takes (shown as negative amounts)
+	double offerGain(const CGHeroInstance * hero, const std::vector<Component> & components) const; ///< (payEval) what the rest of the components give this hero, in gold
+	double treeWorth(const CGHeroInstance * hero, const ObservedObject & object) const; ///< (expPlaces/payEval) a Tree of Knowledge for this hero, its price taken off
+	double artifactsFor(const CGHeroInstance * leader, const CGHeroInstance * carrier) const; ///< (artCarry) what the carrier's artifacts would add to the leader
 	double primaryPointValue(const CGHeroInstance * hero, int which, bool leader) const; ///< gold a point of attack (0), defence (1), power (2) or knowledge (3) is worth to this hero
 	// (scoutAll) unseen land: a summed-area table of the tiles we cannot see, made once a step
 	mutable std::vector<float> unseenSums;
