@@ -1,0 +1,27 @@
+{
+ "note": "l-islands-6p (matrix_kindsh.json): the play package (spsupply) against spsupply + seaScouts - a scout whose land is explored takes to the sea and explores the other islands (owner's word of 27.11.2026 16:30; 3.12.2026: on islands with six and eight players 71-80 % of the map was never seen after eleven weeks). FairAI adventure+combat against Nullkiller2+BattleAI, HotA, seeds 62 and 63.",
+ "script": "matrix.py",
+ "args": [
+  "play",
+  "--client",
+  "{client}",
+  "--spec",
+  "matrix_kindsh.json",
+  "--only",
+  "l-islands-6p",
+  "--out",
+  "{out}",
+  "--jobs",
+  "{jobs}",
+  "--seeds",
+  "62,63",
+  "--configs",
+  "{\"spsupply\": {\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2}, \"spsea\": {\"statPlaces\": 1, \"collectorRing\": 2, \"dwellingRounds\": 1, \"supplyRuns\": 2, \"supplyShare\": 0.1, \"supplyWeek\": 1, \"scouts\": -2, \"seaScouts\": 1}}",
+  "--ai",
+  "FairAI+FairAI",
+  "--opponent",
+  "Nullkiller2+BattleAI",
+  "--shared-pool"
+ ],
+ "jobs": 8
+}

@@ -244,6 +244,7 @@ private:
 	bool seekBoat(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, const CPathsInfo * freePaths = nullptr, bool enemyOverSea = false);
 	int boatGuardLog = -1;
 	int seaLog = -1; ///< (seaAccess) the day the reason was written down
+	std::map<ObjectInstanceID, int> scoutSeaLog; ///< (seaScouts) the day a scout took to the sea, written down
 	ObjectInstanceID homeKeeper() const; ///< (collectorRing 2) the secondary hero that stays near home
 	/// (ownerPlan) the owner's order of things for the main hero
 	void applyOwnerPlan(const CGHeroInstance * hero, std::vector<Target> & targets, const CPathsInfo & paths);

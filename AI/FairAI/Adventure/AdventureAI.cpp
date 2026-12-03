@@ -409,6 +409,7 @@ void Params::loadOverrides(int playerIndex)
 	read("collectorRing", collectorRing);
 	read("dwellingRounds", dwellingRounds);
 	read("seaAccess", seaAccess);
+	read("seaScouts", seaScouts);
 	read("fillSlots", fillSlots);
 	read("cheapClear", cheapClear);
 	read("garrisonBehind", garrisonBehind);
@@ -1640,7 +1641,23 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 					logAi->info("FairAI %s day %d: %s - no enemy town found, exploring has stalled and the sea is in reach: the way on is the sea", me.toString(), today, hero->getNameTranslated());
 				seaLog = today;
 			}
-			if((!somethingToDo || enemyOverSea) && boatAttempts < 2 && seekBoat(hero, *paths, targets, freePaths.get(), enemyOverSea))
+			// (seaScouts) A scout whose land holds nothing left to explore goes to sea, although things lie about
+			// here: the other islands are its work (owner's word of 27.11.2026 16:30). A way to the unknown over
+			// a boat we can see is an "explore" target already - then there is nothing to buy.
+			bool scoutSea = false;
+			if(params.seaScouts && !enemyOverSea && !hero->inBoat() && scoutsToday.count(hero->id) && seaKnown()
+				&& std::none_of(targets.begin(), targets.end(), [](const Target & t)
+					{
+						const std::string & d = t.description;
+						return d == "explore" || d == "retreat" || d == "flee" || d == "evacuate" || d == "relocate" || d == "way out";
+					}))
+			{
+				scoutSea = true;
+				if(scoutSeaLog[heroId] != today)
+					logAi->info("FairAI %s day %d: %s (scout) has explored its land - the sea is the way on", me.toString(), today, hero->getNameTranslated());
+				scoutSeaLog[heroId] = today;
+			}
+			if((!somethingToDo || enemyOverSea || scoutSea) && boatAttempts < 2 && seekBoat(hero, *paths, targets, freePaths.get(), enemyOverSea || scoutSea))
 			{
 				++boatAttempts;
 				continue; // a boat is waiting: plan again
