@@ -1,0 +1,8 @@
+12 maps in /home/alex/.local/share/vcmi/Maps/mirror-m2
+/usr/bin/python3 /home/alex/fairai/vcmi/arena/run_tournament.py play --pool mirror-m2 --client /home/alex/fairai/snap/63a4fabc92/vcmiclient --ai FairAI+FairAI --opponent Nullkiller2+BattleAI --ai-params {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 2, "expPlaces": 1, "artCarry": 1, "pathPickup": 1, "homeFirst": 1, "fightForecast": 2, "spellForecast": 1, "castForecast": 1} --mods hota --max-days 300 --timeout 7200 --stall-seconds 300 --seed 25 --jobs 6 --keep-all-logs --ai-log debug --out /home/alex/fairai/runs/122-twin-nk2-battleai-spall-s25
+playing 24 matches on 12 maps with 6 parallel job(s)
+match    5 FairAI+FairAI as blue of 2: victory winner=blue day=76 score=1.00 [182.6s]
+match    4 FairAI+FairAI as red of 2: victory winner=red day=97 score=1.00 [289.4s]
+match    1 FairAI+FairAI as blue of 2: victory winner=red day=92 score=0.00 [320.9s]
+match    0 FairAI+FairAI as red of 2: victory winner=red day=130 score=1.00 [535.6s]
+match    6 FairAI+FairAI as red of 2: victory winner=blue day=111 score=0.00 [366.9s]
