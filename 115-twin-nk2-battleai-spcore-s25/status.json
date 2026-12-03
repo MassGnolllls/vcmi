@@ -1,9 +1,12 @@
 {
  "job": "115-twin-nk2-battleai-spcore-s25",
- "state": "running",
+ "state": "done",
  "commit": "1aabe2dc9a66ee55623bd648f24bff2b79ddfbde",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-03T17:38:57",
- "note": "spcore: spsupply + pathPickup, payEval, artCarry, expPlaces. Seed 25. Owner's game of 3.12.2026 on his islands map and his word of 15:12 ('du kannst anfangen'): payment questions weighed, Learning Stone and Trees for the main hero, heroes by the work there is, artifacts to the main hero, piles on the way, Slow in forecasts. Base: spsupply = the play package (jobs 089-091, same maps and seeds)."
+ "note": "spcore: spsupply + pathPickup, payEval, artCarry, expPlaces. Seed 25. Owner's game of 3.12.2026 on his islands map and his word of 15:12 ('du kannst anfangen'): payment questions weighed, Learning Stone and Trees for the main hero, heroes by the work there is, artifacts to the main hero, piles on the way, Slow in forecasts. Base: spsupply = the play package (jobs 089-091, same maps and seeds).",
+ "returncode": 0,
+ "finished": "2026-12-03T18:12:22",
+ "minutes": 33.4
 }
