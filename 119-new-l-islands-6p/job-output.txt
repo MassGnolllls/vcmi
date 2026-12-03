@@ -1,0 +1,11 @@
+== l-islands-6p
+$ /usr/bin/python3 /home/alex/fairai/vcmi/arena/run_tournament.py play --client /home/alex/fairai/snap/fb12dbdd8f/vcmiclient --ai FairAI+FairAI --opponent Nullkiller2+BattleAI --jobs 8 --seed 64 --out /home/alex/fairai/runs/119-new-l-islands-6p/l-islands-6p --variants {"spsupply": {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}, "spnew": {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 1, "expPlaces": 1, "heroesByWork": 1, "artCarry": 1, "pathPickup": 1, "slowForecast": 1}} --pool mixh1-l-islands-6p --max-days 84 --timeout 10800 --stall-seconds 300 --base-port 7000 --mods hota
+playing 24 matches (2 variants x 12 on 6 maps) with 8 parallel job(s)
+spnew: match    0 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.77 [395.0s]
+spnew: match    1 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.76 [418.2s]
+spsupply: match    2 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.96 [444.4s]
+spsupply: match    1 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.70 [447.5s]
+spsupply: match    0 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.59 [454.1s]
+spnew: match    3 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.87 [490.7s]
+spnew: match    2 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.65 [496.8s]
+spsupply: match    3 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.84 [539.1s]
