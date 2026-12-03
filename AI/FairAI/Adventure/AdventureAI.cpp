@@ -1645,7 +1645,22 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			// here: the other islands are its work (owner's word of 27.11.2026 16:30). A way to the unknown over
 			// a boat we can see is an "explore" target already - then there is nothing to buy.
 			bool scoutSea = false;
-			if(params.seaScouts && !enemyOverSea && !hero->inBoat() && scoutsToday.count(hero->id) && seaKnown()
+			auto seaWayKnown = [this]()
+			{
+				// a shipyard or boat we know of, or a town of ours that has or can have a Shipyard (not every
+				// faction has one, not every town stands at the water - the town screen shows it)
+				for(const auto & [id, object] : perception.knownObjects())
+					if(object.type == Obj::SHIPYARD || object.type == Obj::BOAT)
+						return true;
+				for(const auto * town : perception.ownTowns())
+				{
+					const EBuildingState state = cb->canBuildStructure(town, BuildingID::SHIPYARD);
+					if(state != EBuildingState::NO_WATER && state != EBuildingState::BUILDING_ERROR && state != EBuildingState::FORBIDDEN)
+						return true;
+				}
+				return false;
+			};
+			if(params.seaScouts && !enemyOverSea && !hero->inBoat() && scoutsToday.count(hero->id) && seaWayKnown()
 				&& std::none_of(targets.begin(), targets.end(), [](const Target & t)
 					{
 						const std::string & d = t.description;
@@ -1656,6 +1671,36 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				if(scoutSeaLog[heroId] != today)
 					logAi->info("FairAI %s day %d: %s (scout) has explored its land - the sea is the way on", me.toString(), today, hero->getNameTranslated());
 				scoutSeaLog[heroId] = today;
+			}
+			if(params.seaScouts >= 2 && isMain(hero) && !hero->inBoat())
+			{
+				// (seaScouts 2) the guard that keeps a scout from the shipyard is the main hero's to beat
+				const auto known = perception.knownObjects();
+				for(const auto & [guardId, day] : seaGuardWanted)
+				{
+					const auto it = known.find(guardId);
+					if(today - day > 1 || it == known.end() || it->second.type != Obj::MONSTER || failedToday.count({hero->id.getNum(), it->second.visitablePos}))
+						continue;
+					const CGPathNode * node = paths->getPathInfo(it->second.visitablePos);
+					if(!node || !node->reachable() || node->turns > params.maxTravelTurns)
+						continue;
+					const double loss = monsterLoss(hero, it->second, true);
+					if(loss < 0)
+						continue;
+					Target t;
+					t.tile = it->second.visitablePos;
+					t.object = guardId;
+					t.value = std::max(3000.0, 2.0 * loss);
+					t.loss = loss;
+					t.travel = node->cost;
+					t.score = (t.value - t.loss) / (t.travel + params.travelOffset);
+					t.description = "monster";
+					targets.push_back(t);
+					if(seaGuardLog != today)
+						logAi->info("FairAI %s day %d: %s - the guard at %s keeps a scout from the shipyard (forecast loss %.0f, %.1f days)", me.toString(), today,
+							hero->getNameTranslated(), t.tile.toString(), loss, t.travel);
+					seaGuardLog = today;
+				}
 			}
 			if((!somethingToDo || enemyOverSea || scoutSea) && boatAttempts < 2 && seekBoat(hero, *paths, targets, freePaths.get(), enemyOverSea || scoutSea))
 			{
@@ -2363,6 +2408,8 @@ bool AdventureAI::seekBoat(const CGHeroInstance * hero, const CPathsInfo & paths
 				|| failedToday.count({hero->id.getNum(), it->second.visitablePos}))
 				continue;
 			const double loss = monsterLoss(hero, it->second, true);
+			if(loss < 0 && params.seaScouts >= 2 && scoutsToday.count(hero->id))
+				seaGuardWanted[it->first] = today; // (seaScouts 2) too strong for the scout: the main hero's to beat
 			if(loss < 0)
 				continue;
 			fight.tile = it->second.visitablePos;
