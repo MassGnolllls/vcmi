@@ -22,3 +22,15 @@ match   19 FairAI+FairAI as blue of 2: victory winner=blue day=97 score=1.00 [30
 match   22 FairAI+FairAI as red of 2: victory winner=red day=108 score=1.00 [304.9s]
 match   21 FairAI+FairAI as blue of 2: victory winner=blue day=97 score=1.00 [344.6s]
 match   20 FairAI+FairAI as red of 2: victory winner=red day=148 score=1.00 [565.5s]
+match   17 FairAI+FairAI as blue of 2: timeout winner= day=301 score=0.86 [1065.4s]
+match   16 FairAI+FairAI as red of 2: victory winner=blue day=273 score=0.00 [1272.5s]
+match   23 FairAI+FairAI as blue of 2: timeout winner= day=301 score=0.33 [870.3s]
+
+# Arena: FairAI+FairAI vs Nullkiller2+BattleAI
+
+- matches: 24 (runner errors: 0)
+- decided: 22 -> FairAI+FairAI won 20, lost 2  (win rate 91%, 95% CI 72%-97%)
+- day limit reached: 2 (material lead for FairAI+FairAI in 1)
+- stalled games (AI stopped responding), by AI on turn: none
+- average length of decided games: 122 days
+- cheat flags raised: 0
