@@ -59,3 +59,26 @@ spshare: match   10 FairAI+FairAI as red of 2: victory winner=red day=122 score=
 spboth: match   11 FairAI+FairAI as blue of 2: victory winner=blue day=100 score=1.00 [271.5s]
 sp: match   11 FairAI+FairAI as blue of 2: victory winner=blue day=126 score=1.00 [379.0s]
 spfix: match   10 FairAI+FairAI as red of 2: victory winner=red day=214 score=1.00 [579.7s]
+spshare: match   11 FairAI+FairAI as blue of 2: victory winner=blue day=178 score=1.00 [612.6s]
+sp: match   10 FairAI+FairAI as red of 2: timeout winner= day=301 score=0.18 [902.2s]
+# A/B test (5 configs, seeds 61)
+
+Paired against `sp`: mean difference over the games both played (95% CI). score = army share at the day limit, towns = share of the towns held; both 1 for a win and 0 for a loss.
+
+| config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
+|---|---|---|---|---|---|---|---|---|---|
+| sp | `{"statPlaces": 1}` | 12 | 9 | 2 | 0.765 ± 0.242 | - | 0.764 ± 0.243 | - | 12 |
+| spfix | `{"statPlaces": 1, "areaAim": 1, "heroMerge": 1, "armyFit": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 1, "sites": 1, "buyWarMachines": 1, "seaAccess": 1, "scouts": -2}` | 11 | 7 | 4 | 0.636 ± 0.298 | -0.108 ± 0.478 | 0.636 ± 0.298 | -0.106 ± 0.479 | 11 |
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 12 | 12 | 0 | 1.000 ± 0.000 | +0.235 ± 0.242 | 1.000 ± 0.000 | +0.236 ± 0.243 | 12 |
+| spboth | `{"statPlaces": 1, "areaAim": 1, "heroMerge": 1, "armyFit": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "sites": 1, "buyWarMachines": 1, "seaAccess": 1, "scouts": -2, "supplyShare": 0.1, "supplyWeek": 1}` | 11 | 9 | 1 | 0.885 ± 0.180 | +0.141 ± 0.350 | 0.886 ± 0.179 | +0.144 ± 0.351 | 11 |
+| spshare | `{"statPlaces": 1, "heroShare": 1}` | 12 | 6 | 4 | 0.551 ± 0.272 | -0.214 ± 0.300 | 0.514 ± 0.288 | -0.250 ± 0.325 | 12 |
+
+# Matrix test: 5 map categories, configs sp, spfix, spsupply, spboth, spshare, seeds 61
+
+Score: 1 = win, 0 = loss, otherwise army share per seat at the day limit (0.5 = parity). ± = 95 % interval. Won and lost count the games decided before the day limit.
+
+| category | sp (games, score, decided) | spfix (games, score, decided) | spsupply (games, score, decided) | spboth (games, score, decided) | spshare (games, score, decided) | spfix − sp | spsupply − sp | spboth − sp | spshare − sp |
+|---|---|---|---|---|---|---|---|---|---|
+| m-islands-2p | 12, 0.765 ± 0.242, 9 won 2 lost | 11, 0.636 ± 0.298, 7 won 4 lost | 12, 1.000 ± 0.000, 12 won 0 lost | 11, 0.885 ± 0.180, 9 won 1 lost | 12, 0.551 ± 0.272, 6 won 4 lost | -0.108 ± 0.478 (11) | +0.235 ± 0.242 (12) | +0.141 ± 0.350 (11) | -0.214 ± 0.300 (12) |
+| **mean of categories** | 0.765 | 0.636 | 1.000 | 0.885 | 0.551 | -0.108 (all games: -0.108 ± 0.478) | +0.235 (all games: +0.235 ± 0.242) | +0.141 (all games: +0.141 ± 0.350) | -0.214 (all games: -0.214 ± 0.300) |
+
