@@ -13,3 +13,8 @@ match   11 FairAI+FairAI as blue of 2: victory winner=blue day=87 score=1.00 [19
 match    8 FairAI+FairAI as red of 2: victory winner=blue day=108 score=0.00 [333.5s]
 match   12 FairAI+FairAI as red of 2: victory winner=red day=112 score=1.00 [464.5s]
 match   10 FairAI+FairAI as red of 2: victory winner=red day=147 score=1.00 [575.7s]
+match   16 FairAI+FairAI as red of 2: victory winner=red day=111 score=1.00 [379.0s]
+match   14 FairAI+FairAI as red of 2: victory winner=blue day=226 score=0.00 [715.0s]
+match   18 FairAI+FairAI as red of 2: victory winner=red day=73 score=1.00 [191.3s]
+match   13 FairAI+FairAI as blue of 2: victory winner=blue day=251 score=1.00 [1015.7s]
+match   15 FairAI+FairAI as blue of 2: victory winner=blue day=245 score=1.00 [906.2s]
