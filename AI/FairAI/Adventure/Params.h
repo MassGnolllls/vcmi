@@ -19,7 +19,10 @@ namespace FAI
 // alone 54/10/8 in jobs 080-082): the secondary heroes work all the land we have uncovered (collectorRing 2), our own
 // dwellings are bought again (dwellingRounds), supply runs with a called hero or a courier (supplyRuns 2, supplyShare 0.1),
 // the hero nearest home is in town when the week begins and brings the troops (supplyWeek), scouts -2 (two with two
-// players, one with more). Everything else as on branch fairai (off); the owner's start files turn single switches on.
+// players, one with more). Owner's word of 4.12.2026 11:22: firstShooter 1 - the first creature of the faction that
+// shoots, upgraded, is built and bought first and goes to the main hero (others leave it in town, the gold for its upgrade
+// is kept back); jobs 135-137: 63 won, 5 lost, 4 open (+0.007 against spsupply). Everything else as on branch fairai
+// (off); the owner's start files turn single switches on.
 struct Params
 {
 	// --- currency: everything is rated in gold equivalents
@@ -100,7 +103,7 @@ struct Params
 	double obeliskValue = 0;           ///< what an obelisk not yet visited is worth (0: as before - 600 with expPlaces, else 200); owner's games of 3.12.2026: the obelisk beside the town stayed unvisited after the first week
 	int battleSettle = 0;              ///< milliseconds of quiet after every battle before the next request: the server goes on with the visit the guards had stopped, and its question comes a moment after the battle (owner's game of 3.12.2026: "has to answer queries before attempting any further actions")
 	int safeExits = 0;                 ///< 1: a hero in a pocket does not step out over a place that means a fight (a bank, listed guards, an army not ours) - owner's game of 3.12.2026: a secondary hero with a few archers walked into a Dwarven Treasury to get out
-	int firstShooter = 0;              ///< 1: the first creature of the town's faction that shoots, upgraded, comes first: its dwelling and the upgrade are built before anything else (in the town nearest to it), its troops are bought first and go to the main hero; afterwards the build order as before (owner's word of 3.12.2026, 19:42)
+	int firstShooter = 1;              ///< 1: the first creature of the town's faction that shoots, upgraded, comes first: its dwelling and the upgrade are built before anything else (in the town nearest to it), its troops are bought first and go to the main hero; afterwards the build order as before (owner's word of 3.12.2026, 19:42)
 	int spellCharge = 0;               ///< 1: (battle) when the hero weighs a spell against guards, the guards come at us (as the game's battle AI plays them) - slowing a stack that walks counts fully, slowing one that shoots hardly (owner's word of 3.12.2026: Slow against wolf raiders, not Magic Arrow)
 	double seerAsk = 300;              ///< what asking a seer's hut for its wish is worth (sites; owner's games of 3.12.2026: the hut beside the town was asked on day 19)
 	int fillSlots = 0;                 ///< 1: owner's rule of 27.11.2026 for the main hero, 2: for every hero: before a fight - and at the end of the turn - every slot that would stay empty holds a single creature of the weakest kind; after the fight everything goes back into one stack, and at the start of the turn, so that troops can be taken; a slot stays free for creatures to come (Necromancy, a bank, wandering creatures that may join)
