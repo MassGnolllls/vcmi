@@ -1,0 +1,20 @@
+== m-islands-2p
+$ /usr/bin/python3 /home/alex/fairai/vcmi/arena/run_tournament.py play --client /home/alex/fairai/snap/9f0fbc694b/vcmiclient --ai FairAI+FairAI --opponent Nullkiller2+BattleAI --jobs 8 --seed 67 --out /home/alex/fairai/runs/145-all2-m-islands-2p-s67/m-islands-2p --variants {"spsupply": {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}, "spall2": {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 2, "expPlaces": 1, "artCarry": 2, "pathPickup": 1, "homeFirst": 1, "fightForecast": 2, "spellForecast": 1, "castForecast": 1, "sites": 1, "garrisonBehind": 1, "approachGuards": 1}} --pool mixh1-m-islands-2p --max-days 300 --timeout 7200 --stall-seconds 300 --base-port 7000 --mods hota
+playing 24 matches (2 variants x 12 on 6 maps) with 8 parallel job(s)
+spsupply: match    1 FairAI+FairAI as blue of 2: victory winner=blue day=73 score=1.00 [217.2s]
+spall2: match    0 FairAI+FairAI as red of 2: victory winner=red day=107 score=1.00 [236.7s]
+spall2: match    3 FairAI+FairAI as blue of 2: victory winner=blue day=103 score=1.00 [248.7s]
+spall2: match    1 FairAI+FairAI as blue of 2: victory winner=blue day=83 score=1.00 [262.7s]
+spsupply: match    0 FairAI+FairAI as red of 2: victory winner=red day=118 score=1.00 [325.8s]
+spsupply: match    3 FairAI+FairAI as blue of 2: victory winner=blue day=128 score=1.00 [375.8s]
+spsupply: match    5 FairAI+FairAI as blue of 2: victory winner=blue day=64 score=1.00 [129.7s]
+spsupply: match    2 FairAI+FairAI as red of 2: victory winner=blue day=101 score=0.00 [387.2s]
+spall2: match    4 FairAI+FairAI as red of 2: victory winner=red day=61 score=1.00 [161.0s]
+spsupply: match    4 FairAI+FairAI as red of 2: victory winner=red day=81 score=1.00 [182.7s]
+spall2: match    2 FairAI+FairAI as red of 2: victory winner=red day=135 score=1.00 [494.4s]
+spsupply: match    9 FairAI+FairAI as blue of 2: victory winner=blue day=26 score=1.00 [19.5s]
+spsupply: match    7 FairAI+FairAI as blue of 2: victory winner=blue day=76 score=1.00 [139.1s]
+spsupply: match    8 FairAI+FairAI as red of 2: victory winner=blue day=77 score=0.00 [142.9s]
+spall2: match    9 FairAI+FairAI as blue of 2: victory winner=red day=36 score=0.00 [48.4s]
+spall2: match    8 FairAI+FairAI as red of 2: victory winner=red day=95 score=1.00 [193.2s]
+spall2: match    6 FairAI+FairAI as red of 2: victory winner=red day=101 score=1.00 [239.3s]
