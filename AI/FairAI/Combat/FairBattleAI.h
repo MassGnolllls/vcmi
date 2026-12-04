@@ -135,6 +135,11 @@ private:
 	int shooterStayLevel = 0;  ///< 2: no keeping distance or corner either for a shooter that can shoot
 	bool shooterStay = false;  ///< from the player's FairAI parameters: a unit that can shoot does not walk towards the enemy
 	bool spellCharge = false;  ///< from the player's FairAI parameters: spells against guards are weighed with the guards coming at us
+	int raiseDead = 0;         ///< (raiseDead) owner's rule 7 of 4.12.2026: Animate Dead and Resurrection undo losses (Resurrection only with Earth Magic advanced or expert)
+	bool drainPlan = false;    ///< (drainPlan) owner's rule 5 of 4.12.2026: one more plan - only our life drainers go for the enemy, the others hold back
+	bool skeletonCare = false; ///< (skeletonCare) owner's rule 8 of 4.12.2026: skeletons count more in a necromancer's army, less among living troops
+	bool ourNecromancer = false; ///< our hero of this battle raises the dead afterwards (Necromancy)
+	void careForSkeletons(SimState & state, const CBattleInfoCallback & battle) const;
 	bool closeIn = false;      ///< from the player's FairAI parameters: troops that cannot shoot close in when the enemy outshoots us
 	bool planVsPlayers = false; ///< from the player's FairAI parameters: the battle plan is also used against the army of a player
 

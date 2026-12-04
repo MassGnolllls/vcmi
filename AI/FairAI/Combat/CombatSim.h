@@ -139,6 +139,7 @@ struct SimUnit
 
 	bool alive() const { return count > 0; }
 	int64_t totalHP() const { return count > 0 ? static_cast<int64_t>(count - 1) * maxHP + firstHP : 0; }
+	double worthScale = 1.0; ///< (skeletonCare) what the unit is worth to its own side beyond its AI value - counted where a battle's end is judged (sideValue) only
 	double remainingValue() const { return count > 0 ? value * (count - 1 + static_cast<double>(firstHP) / maxHP) : 0.0; }
 };
 
@@ -239,7 +240,8 @@ enum class Stance : uint8_t
 	STALK,  ///< like VCMI's BattleAI: with nothing in reach wait for the others to move, then close in on the most rewarding target
 	AMBUSH, ///< let them come: with nothing worth hitting in reach wait; after waiting hit what has come into reach, otherwise stay. Faster units strike an enemy that closed in at the end of the round - and again before it at the start of the next
 	GUARD,  ///< close ranks: like AMBUSH, but a unit that does not stand next to our most valuable shooter first walks there - the enemy meets our troops together, and the shooter cannot be reached
-	KITE    ///< shoot and stay out of reach: a unit an enemy could strike before its next turn steps out of that enemy's reach; shooters shoot while they are safe; the others wait for the enemy to move and then strike only where nothing strikes back. While our side has a shot left - then it advances
+	KITE,   ///< shoot and stay out of reach: a unit an enemy could strike before its next turn steps out of that enemy's reach; shooters shoot while they are safe; the others wait for the enemy to move and then strike only where nothing strikes back. While our side has a shot left - then it advances
+	DRAIN   ///< (drainPlan) only the units that drain life (vampire lords) go for the enemy; the others hold their ground - owner's rule 5 of 4.12.2026
 };
 
 /// Engine-evaluated result of one attack (including special abilities and retaliation)
@@ -432,10 +434,10 @@ struct Forecast
 	double ownBefore = 0;
 	double enemyBefore = 0;
 	int plans = 2;
-	std::array<double, 10> ownAfter{};
-	std::array<double, 10> enemyAfter{};
-	std::array<int, 10> rounds{};
-	std::array<int, 10> manaSpent{}; ///< spell points our hero uses in the plan
+	std::array<double, 12> ownAfter{};
+	std::array<double, 12> enemyAfter{};
+	std::array<int, 12> rounds{};
+	std::array<int, 12> manaSpent{}; ///< spell points our hero uses in the plan
 	int kitePlan = -1; ///< the plan "shoot and stay out of reach", if it was played (ForecastOptions::kiteTurns)
 
 	/// The plan we would pick. manaPrice: what a spell point is worth, in the value of our army - a
@@ -453,6 +455,7 @@ struct ForecastOptions
 	int guardTurns = 0;   ///< > 0: the enemy is played by GuardModel - the copy of VCMI's BattleAI, which plays map guards -, looking this many turns of an exchange ahead (as that AI: 10 on the highest difficulty, 2 below)
 	int guardRounds = 6;  ///< ... for this many rounds, by its stance afterwards (the opening decides; the model costs time)
 	int kiteTurns = 0;    ///< > 0 (with guardTurns): one more plan, "shoot and stay out of reach" (playKite), turning to fight tried after each of this many rounds; the guards by the model to the end
+	bool drain = false;   ///< (drainPlan) one more plan where we have troops that drain life: they alone go for the enemy, the others hold back
 };
 
 Forecast forecastBattle(const std::vector<StackSpec> & stacks, BattleSide ownSide, const JsonNode & layout, int maxRounds = 30, Stance enemyStance = Stance::CHARGE,

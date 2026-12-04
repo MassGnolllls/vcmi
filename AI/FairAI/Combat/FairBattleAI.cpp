@@ -512,6 +512,7 @@ void FairBattleAI::policyCheck(const BattleID & battleID, const BattleAction & a
 		table.build(*battle, units, simAbilities);
 		SimState state;
 		state.init(*battle, units, table, simAbilities);
+		careForSkeletons(state, *battle);
 		const int me = state.indexOf(actor->unitId());
 		if(me < 0)
 			return;
@@ -682,6 +683,7 @@ void FairBattleAI::actionStarted(const BattleID & battleID, const BattleAction &
 		table.build(*battle, units, simAbilities);
 		SimState state;
 		state.init(*battle, units, table, simAbilities);
+		careForSkeletons(state, *battle);
 		const int me = state.indexOf(actor->unitId());
 		if(me < 0)
 			return;
@@ -831,6 +833,9 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	shooterStay = params.shooterStay != 0;
 	shooterStayLevel = params.shooterStay;
 	spellCharge = params.spellCharge != 0;
+	raiseDead = params.raiseDead;
+	drainPlan = params.drainPlan != 0;
+	skeletonCare = params.skeletonCare != 0;
 	modelSearch = params.modelSearch != 0;
 	kitePlan = params.kitePlan;
 	freeKite = params.freeKite;
@@ -846,6 +851,12 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 void FairBattleAI::battleStart(const BattleID & battleID, const CCreatureSet * army1, const CCreatureSet * army2, int3 tile, const CGHeroInstance * hero1, const CGHeroInstance * hero2, BattleSide Side, bool replayAllowed)
 {
 	side = Side;
+	{
+		// (skeletonCare) our hero raises the dead after the battle: known from the start (the battle
+		// callbacks of the look-ahead do not hand out the heroes)
+		const CGHeroInstance * ours = Side == BattleSide::ATTACKER ? hero1 : hero2;
+		ourNecromancer = ours && ours->hasBonusOfType(BonusType::IMPROVED_NECROMANCY) && ours->valOfBonuses(BonusType::UNDEAD_RAISE_PERCENTAGE) > 0;
+	}
 	actionsSeen = 0;
 	Puppet::battleBegins();
 	quietDecisions = 0;
@@ -1093,6 +1104,7 @@ double FairBattleAI::outcomeScore(const std::shared_ptr<HypotheticBattle> & batt
 	table.build(*battle, units, simAbilities);
 	SimState base;
 	base.init(*battle, units, table, simAbilities);
+	careForSkeletons(base, *battle);
 	const int ownSide = side == BattleSide::ATTACKER ? 0 : 1;
 	const int enemySide = 1 - ownSide;
 	double best = -std::numeric_limits<double>::max();
@@ -1115,6 +1127,31 @@ double FairBattleAI::outcomeScore(const std::shared_ptr<HypotheticBattle> & batt
 		best = std::max(best, worst);
 	}
 	return best;
+}
+
+void FairBattleAI::careForSkeletons(SimState & state, const CBattleInfoCallback & /*battle*/) const
+{
+	// (skeletonCare) owner's rule 8 of 4.12.2026: the skeleton farm is the strength of Necropolis - a
+	// necromancer does not throw its skeletons away; among living troops they are the fodder that goes first
+	if(!skeletonCare)
+		return;
+	const bool necromancer = ourNecromancer;
+	double living = 0;
+	double undead = 0;
+	for(const auto & u : state.units)
+		if(u.side == side && u.alive())
+			(u.living ? living : undead) += u.value * u.count;
+	const double scale = necromancer ? 1.5 : living > undead ? 0.5 : 1.0;
+	if(scale == 1.0)
+		return;
+	for(auto & u : state.units)
+	{
+		if(u.side != side || !u.creature.hasValue())
+			continue;
+		const std::string & key = u.creature.toCreature()->getJsonKey();
+		if(key == "core:skeleton" || key == "core:skeletonWarrior")
+			u.worthScale = scale;
+	}
 }
 
 bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * stack)
@@ -1149,20 +1186,54 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 	std::optional<Cast> best;
 	double bestGain = threshold;
 	std::string bestWhat;
+	// (raiseDead) owner's rule 7 of 4.12.2026: bringing the dead back is what spell points are for when
+	// creeping - Thant, who starts with Mysticism, in every fight. Their points count at a quarter of the
+	// price (an eighth with Mysticism, which brings them back by the next day).
+	// (the units as the hypothetical battles have them: battleGetAllStacks would give the real stacks)
+	const auto ourHealthIn = [this](const CBattleInfoCallback & state)
+	{
+		double health = 0;
+		for(const auto * unit : state.battleGetUnitsIf([this](const battle::Unit * u) { return u->alive() && !u->isGhost() && !u->isTurret() && u->unitSide() == side; }))
+			health += static_cast<double>(unit->getAvailableHealth());
+		return health;
+	};
+	const double ourHealth = ourHealthIn(*battle);
+	double enemyValue = 0;
+	for(const auto * unit : battle->battleGetAllStacks(false))
+	{
+		if(unit->alive() && !unit->isTurret() && unit->unitSide() != side)
+			enemyValue += static_cast<double>(unit->getCount()) * unit->creatureId().toCreature()->getAIValue();
+	}
+	const double raisePrice = hero->getSecSkillLevel(SecondarySkill::MYSTICISM) > 0 ? 0.125 : 0.25;
+	const bool nearlyOver = enemyValue <= 0.3 * ourValue; // (what is not raised before the last blow stays dead)
 	for(const auto & spell : LIBRARY->spellh->objects)
 	{
 		if(!spell->isCombat() || spell->isCreatureAbility() || !spell->canBeCast(battle.get(), spells::Mode::HERO, hero))
 			continue;
+		const bool raising = raiseDead && (spell->id == SpellID::ANIMATE_DEAD || spell->id == SpellID::RESURRECTION);
+		// (raiseDead) Resurrection below Earth Magic advanced: the raised vanish after the battle
+		if(raiseDead && spell->id == SpellID::RESURRECTION && hero->getSpellSchoolLevel(spell.get()) < 2)
+			continue;
 		const double cost = battle->battleGetSpellCost(spell.get(), hero);
 		spells::BattleCast probe(battle.get(), hero, spells::Mode::HERO, spell.get());
-		for(const auto & target : SpellTargetEvaluator::getViableTargets(spell->battleMechanics(&probe).get()))
+		const auto mechanics = spell->battleMechanics(&probe);
+		// what the spell can bring back at most (health), to cast it when it is not half wasted
+		const double potential = raising ? static_cast<double>(mechanics->getEffectValue()) : 0.0;
+		for(const auto & target : SpellTargetEvaluator::getViableTargets(mechanics.get()))
 		{
 			if(++tried > 250)
 				break;
 			auto state = std::make_shared<HypotheticBattle>(env.get(), battle);
 			spells::BattleCast apply(state.get(), hero, spells::Mode::HERO, spell.get());
 			apply.castEval(state->getServerCallback(), target);
-			const double gain = outcomeScore(state) - baseline - manaPrice * cost;
+			if(raising && raiseDead >= 2)
+			{
+				// (raiseDead 2) not while it would bring back less than 60 % of what it can - unless the fight is nearly over
+				const double restored = ourHealthIn(*state) - ourHealth;
+				if(restored <= 0 || (restored < 0.6 * potential && !nearlyOver))
+					continue;
+			}
+			const double gain = outcomeScore(state) - baseline - (raising ? raisePrice : 1.0) * manaPrice * cost;
 			if(gain > bestGain)
 			{
 				bestGain = gain;
@@ -1673,6 +1744,7 @@ std::optional<BattleAction> FairBattleAI::considerRetreat(const BattleID & battl
 			table.build(*battle, units, simAbilities);
 			SimState base;
 			base.init(*battle, units, table, simAbilities);
+			careForSkeletons(base, *battle);
 			const BattleSide other = side == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER;
 			const int ownSide = side == BattleSide::ATTACKER ? 0 : 1;
 			const double enemyNow = base.sideValue(other);
@@ -1723,6 +1795,7 @@ void FairBattleAI::logForecast(const BattleID & battleID)
 	table.build(*battle, units, simAbilities);
 	SimState base;
 	base.init(*battle, units, table, simAbilities);
+	careForSkeletons(base, *battle);
 	const BattleSide other = side == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER;
 	const int ownSide = side == BattleSide::ATTACKER ? 0 : 1;
 	std::string text;
@@ -1840,6 +1913,7 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 	table.build(*battle, units, simAbilities);
 	SimState base;
 	base.init(*battle, units, table, simAbilities);
+	careForSkeletons(base, *battle);
 
 	const int me = base.indexOf(stack->unitId());
 	if(me < 0)
@@ -2085,6 +2159,21 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 	}
 	if(lateNow)
 		ownPlans.push_back(Stance::STALK);
+	if(drainPlan)
+	{
+		// (drainPlan) owner's rule 5 of 4.12.2026: the vampire lords beat a stack alone and heal on it,
+		// the others hold back and lose nothing
+		bool drainer = false;
+		bool other = false;
+		for(const auto & u : base.units)
+		{
+			if(u.side != base.units[me].side || !u.alive())
+				continue;
+			(u.lifeDrain > 0 ? drainer : other) = true;
+		}
+		if(drainer && other)
+			ownPlans.push_back(Stance::DRAIN);
+	}
 	// (the environment variables of the test bench win over the player's parameters)
 	const int oracleRounds = config.oracleRounds > 0 ? config.oracleRounds : guardOracle;
 	const int oracleUntil = config.oracleRounds > 0 ? config.oracleUntilRound : guardOracleUntil;
