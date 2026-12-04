@@ -829,6 +829,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	planVsPlayers = params.planVsPlayers != 0;
 	closeIn = params.closeIn != 0;
 	shooterStay = params.shooterStay != 0;
+	shooterStayLevel = params.shooterStay;
 	spellCharge = params.spellCharge != 0;
 	modelSearch = params.modelSearch != 0;
 	kitePlan = params.kitePlan;
@@ -2012,7 +2013,7 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		// (owner's question of 3.12.2026: shooters walked forward for no reason - to the gathering point)
 		if((searchSettings().ambush >= 2 || guardPlan) && !holdFire)
 			addMove(base.rallyHex(me), "close ranks");
-		if(searchSettings().corner || cornerMove)
+		if((searchSettings().corner || cornerMove) && !(holdFire && shooterStayLevel >= 2))
 		{
 			// Into the corner of our side of the field that lies nearer to our troops: there an enemy
 			// reaches us from fewer hexes, and our troops stand together. (Found by accident: a bug sent
@@ -2032,7 +2033,8 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 			const BattleHex corner(cornerX, cornerY);
 			addMove(pick([&](const BattleHex & h) { return static_cast<int>(BattleHex::getDistance(h, corner)); }), "to the corner");
 		}
-		if(base.units[me].shooter)
+		// (shooterStay 2) a shooter that can shoot shoots: walking away costs it the shot (owner's game of 4.12.2026)
+		if(base.units[me].shooter && !(holdFire && shooterStayLevel >= 2))
 			addMove(pick([&](const BattleHex & h) { return -closestEnemyDistance(h, false, true); }), "keep distance");
 	}
 
