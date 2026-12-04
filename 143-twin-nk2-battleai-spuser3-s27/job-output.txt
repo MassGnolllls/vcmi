@@ -20,3 +20,7 @@ match   15 FairAI+FairAI as blue of 2: victory winner=blue day=157 score=1.00 [5
 match   18 FairAI+FairAI as red of 2: victory winner=red day=123 score=1.00 [555.6s]
 match   19 FairAI+FairAI as blue of 2: victory winner=blue day=134 score=1.00 [576.8s]
 match   20 FairAI+FairAI as red of 2: victory winner=red day=154 score=1.00 [624.5s]
+match   23 FairAI+FairAI as blue of 2: victory winner=blue day=109 score=1.00 [499.4s]
+match   17 FairAI+FairAI as blue of 2: timeout winner= day=301 score=0.55 [1307.3s]
+match   21 FairAI+FairAI as blue of 2: timeout winner= day=301 score=0.34 [1002.8s]
+match   22 FairAI+FairAI as red of 2: victory winner=red day=207 score=1.00 [944.6s]
