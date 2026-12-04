@@ -430,6 +430,8 @@ void Params::loadOverrides(int playerIndex)
 	read("obeliskValue", obeliskValue);
 	read("firstShooter", firstShooter);
 	read("battleSettle", battleSettle);
+	read("rehireLeader", rehireLeader);
+	read("manaCare", manaCare);
 	read("safeExits", safeExits);
 	read("spellCharge", spellCharge);
 	read("seerAsk", seerAsk);
@@ -1536,6 +1538,13 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		const CGHeroInstance * hero = ownHero(heroId);
 		if(!hero || hero->movementPointsRemaining() <= 0)
 			return;
+		// (manaCare) the main hero came to sleep in a town with a mage guild: it stays for the night
+		if(params.manaCare && refillNight == today && isMain(hero) && hero->getVisitedTown() && hero->getVisitedTown()->hasBuilt(BuildingID::MAGES_GUILD_1))
+		{
+			logAi->info("FairAI %s day %d: %s sleeps in %s - spell points %d of %d, full tomorrow", me.toString(), today, hero->getNameTranslated(),
+				hero->getVisitedTown()->getNameTranslated(), hero->mana, hero->manaLimit());
+			return;
+		}
 		if(params.fillSlots)
 		{
 			mergeSingles(hero); // (fillSlots) after a fight everything goes back into one stack
@@ -2111,6 +2120,8 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 
 		if(best.description == "flee")
 			fledToday.insert(heroId);
+		if(best.description == "refill")
+			refillNight = today; // (manaCare) the main hero sleeps there
 		const bool safetyMove = best.description == "retreat" || best.description == "flee" || best.description == "home" || best.description == "aside" || best.description == "way out"
 			|| best.description == "fortress";
 		if(params.antiOscillation)
@@ -4310,7 +4321,11 @@ double AdventureAI::rewardValue(const CGHeroInstance * hero, const Rewardable::R
 
 	// spell points and movement: what the hero would have afterwards against what it has now
 	if(hero->hasSpellbook() && (reward.manaDiff != 0 || reward.manaPercentage >= 0))
-		value += (reward.calculateManaPoints(hero) - hero->mana) * (main ? params.manaValueMain : 0.25 * params.manaValueMain);
+	{
+		// (manaCare) for the main hero at the price the battle AI pays for a spell point
+		const double perPoint = params.manaCare && main ? std::max(params.manaValueMain, manaPointGold(hero)) : (main ? params.manaValueMain : 0.25 * params.manaValueMain);
+		value += (reward.calculateManaPoints(hero) - hero->mana) * perPoint;
+	}
 	// (movement a visit takes is not a sum of gold: it is the rest of the day, and counted as time
 	// on the way there - see moveLossShare)
 	if(reward.movePoints != 0 || reward.movePercentage >= 0)
@@ -5836,6 +5851,23 @@ bool AdventureAI::surrenderWorth(int cost, double ownValue, double enemyLoss) co
 	const double fightOn = (ownValue - enemyLoss) * params.goldPerArmyValue * economy.armyPremium;
 	const double price = (cost + GameConstants::HERO_GOLD_COST) * economy.goldWeight;
 	return fightOn > price;
+}
+
+void AdventureAI::noteRetreat(const CGHeroInstance * hero)
+{
+	if(!hero || !isMain(hero))
+		return;
+	fledLeader = hero->getHeroTypeID().getNum();
+	fledDay = cb->getDate(Date::DAY);
+}
+
+double AdventureAI::manaPointGold(const CGHeroInstance * hero) const
+{
+	// the battle AI weighs a spell point at manaShare of the army it fights for, spread over the store
+	// of points (FairBattleAI::trySpellByOutcome) - here without the urgency of the moment
+	if(!hero || !hero->hasSpellbook())
+		return 0.0;
+	return params.manaShare * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue / std::max(30, hero->manaLimit());
 }
 
 void AdventureAI::noteSurrender(HeroTypeID hero)
@@ -7997,7 +8029,7 @@ bool AdventureAI::wouldLead(const CGHeroInstance * candidate) const
 	return candidate->level >= current->level + 5 && commanderFactor(candidate) >= 1.1 * commanderFactor(current);
 }
 
-void AdventureAI::takeCommand(const CGHeroInstance * veteran, const CGTownInstance * town)
+void AdventureAI::takeCommand(const CGHeroInstance * veteran, const CGTownInstance * town, bool returning)
 {
 	// (veterans 2) An experienced hero is back - as a rule our own main hero, which fled from a lost
 	// battle and waits in the tavern with its levels, skills, spells and artifacts until the week
@@ -8007,7 +8039,15 @@ void AdventureAI::takeCommand(const CGHeroInstance * veteran, const CGTownInstan
 	// experienced: it takes the troops that stand in this town and those of the hero that led until
 	// now if that one is here, and for a week the lead is its own - whoever holds troops elsewhere
 	// brings them, as heroes do for the main hero.
-	if(!wouldLead(veteran))
+	if(returning)
+	{
+		// (rehireLeader) our main hero back from its retreat leads again unless the one leading now has
+		// risen above it in the meantime
+		const CGHeroInstance * current = ownHero(mainHero);
+		if(current && current != veteran && current->level > veteran->level)
+			return;
+	}
+	else if(!wouldLead(veteran))
 		return;
 	const CGHeroInstance * old = ownHero(mainHero);
 	const ObjectInstanceID id = veteran->id;
@@ -10587,6 +10627,23 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				}
 		logAi->debug("FairAI %s: %s (strength %.0f) has no target; weakest guard in reach %.0f; reachable tiles %d (ignoring guards %d); rejected:%s", me.toString(),
 			hero->getNameTranslated(), ownStrength, weakestRejected, reachableTiles, freeTiles, reasons);
+	}
+
+	// ---- (manaCare) a night in one of our towns with a mage guild fills the main hero's spell points
+	// (the game does so when a hero starts its day there): worth the points it lacks, if it can get
+	// there today; it stays for the night
+	if(params.manaCare && isMain(hero) && hero->hasSpellbook() && hero->manaLimit() > 0 && hero->mana * 3 < hero->manaLimit() * 2)
+	{
+		const double missing = hero->manaLimit() - hero->mana;
+		for(const auto * town : perception.ownTowns())
+		{
+			if(!town->hasBuilt(BuildingID::MAGES_GUILD_1) || town->getVisitingHero())
+				continue;
+			const CGPathNode * node = paths.getPathInfo(town->visitablePos());
+			if(!node || !node->reachable() || node->turns > 0 || failedToday.count({heroNum, town->visitablePos()}))
+				continue;
+			addTarget(town->visitablePos(), town->id, missing * manaPointGold(hero), 0, node->cost, "refill");
+		}
 	}
 
 	// ---- standing where a stronger enemy hero can reach us: get away (own towns preferred).
@@ -14886,6 +14943,11 @@ void AdventureAI::hireHeroes()
 	const bool rehire = waiting >= 0 && today - rehireDay.load() < 7 && (today - 1) / 7 == (rehireDay.load() - 1) / 7;
 	if(waiting >= 0 && !rehire)
 		rehireHero = -1;
+	// (rehireLeader) our main hero that retreated waits in the tavern until the week ends
+	const int fled = fledLeader.load();
+	const bool leaderWaits = params.rehireLeader && fled >= 0 && today - fledDay.load() < 7 && (today - 1) / 7 == (fledDay.load() - 1) / 7;
+	if(fled >= 0 && !leaderWaits)
+		fledLeader = -1;
 
 	std::vector<const CGTownInstance *> taverns;
 	for(const auto * town : perception.ownTowns())
@@ -14909,7 +14971,7 @@ void AdventureAI::hireHeroes()
 		// it will lead them
 		bool offered = false;
 		for(const auto * candidate : cb->getAvailableHeroes(taverns.front()))
-			offered = offered || (candidate->level >= 6 && wouldLead(candidate));
+			offered = offered || (candidate->level >= 6 && wouldLead(candidate)) || (leaderWaits && candidate->getHeroTypeID().getNum() == fled);
 		if(offered)
 		{
 			auto force = [this](const CGTownInstance * town)
@@ -14944,12 +15006,20 @@ void AdventureAI::hireHeroes()
 		const CGHeroInstance * best = nullptr;
 		bool special = false;
 		bool oneStack = false;
+		bool leaderBack = false;
 		for(const auto * candidate : cb->getAvailableHeroes(town))
 		{
 			if(rehire && candidate->getHeroTypeID().getNum() == waiting)
 			{
 				best = candidate;
 				special = true;
+				break;
+			}
+			if(leaderWaits && candidate->getHeroTypeID().getNum() == fled)
+			{
+				best = candidate;
+				special = true;
+				leaderBack = true;
 				break;
 			}
 			if(params.veterans && candidate->level >= 6 && (params.veterans != 2 || wouldLead(candidate)))
@@ -14999,7 +15069,7 @@ void AdventureAI::hireHeroes()
 					continue; // swap refused
 				parked = true;
 			}
-			else if((params.surrender >= 2 && rehire && best->getHeroTypeID().getNum() == waiting) || (params.veterans >= 2 && special && best->level >= 6))
+			else if((params.surrender >= 2 && rehire && best->getHeroTypeID().getNum() == waiting) || (params.veterans >= 2 && special && best->level >= 6) || leaderBack)
 			{
 				// (surrender 2) Gate and garrison are both taken (a town's hero and a visitor), or their
 				// troops do not fit into one army: the visitor steps out of the gate. The army we paid
@@ -15013,9 +15083,11 @@ void AdventureAI::hireHeroes()
 		}
 
 		logAi->info("FairAI %s day %d: hiring %s (level %d) in %s%s", me.toString(), today, best->getNameTranslated(), static_cast<int>(best->level), town->getNameTranslated(),
-			rehire && best->getHeroTypeID().getNum() == waiting ? " (back from its surrender, with its army)" : (special ? " (a veteran)" : ""));
+			leaderBack ? " (our main hero, back from its retreat)" : rehire && best->getHeroTypeID().getNum() == waiting ? " (back from its surrender, with its army)" : (special ? " (a veteran)" : ""));
 		const bool back = rehire && best->getHeroTypeID().getNum() == waiting;
-		const bool veteran = params.veterans >= 2 && special && !back && best->level >= 6;
+		const bool veteran = (params.veterans >= 2 && special && !back && best->level >= 6) || leaderBack;
+		if(leaderBack)
+			fledLeader = -1;
 		const HeroTypeID hiredType = best->getHeroTypeID();
 		if(back)
 			rehireHero = -1;
@@ -15025,7 +15097,7 @@ void AdventureAI::hireHeroes()
 		{
 			const CGHeroInstance * hired = town->getVisitingHero();
 			if(hired && hired->tempOwner == me && hired->getHeroTypeID() == hiredType)
-				takeCommand(hired, town);
+				takeCommand(hired, town, leaderBack);
 			if(parked)
 			{
 				// the hero we moved out of the gate stays in the garrison: the gate is the leader's

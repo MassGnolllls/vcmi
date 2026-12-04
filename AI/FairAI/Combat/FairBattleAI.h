@@ -132,6 +132,7 @@ private:
 	int freeKite = 1;         ///< ... and so is "strike and stay out of reach" with troops nothing strikes back at
 	static constexpr int KITE_ROUNDS = 40; ///< ... played this many rounds ahead (to the end of the battle, as a rule)
 	static constexpr int KITE_TURNS = 6;   ///< ... and turning to fight is tried after each of this many rounds
+	int shooterStayLevel = 0;  ///< 2: no keeping distance or corner either for a shooter that can shoot
 	bool shooterStay = false;  ///< from the player's FairAI parameters: a unit that can shoot does not walk towards the enemy
 	bool spellCharge = false;  ///< from the player's FairAI parameters: spells against guards are weighed with the guards coming at us
 	bool closeIn = false;      ///< from the player's FairAI parameters: troops that cannot shoot close in when the enemy outshoots us

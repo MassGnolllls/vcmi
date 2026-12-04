@@ -179,6 +179,8 @@ public:
 	bool surrenderWorth(int cost, double ownValue, double enemyLoss) const;
 	/// Our hero surrendered and waits in the tavern with its army: hire it back before the week ends
 	void noteSurrender(HeroTypeID hero);
+	/// (rehireLeader) our hero retreated from a lost battle (called from the network thread)
+	void noteRetreat(const CGHeroInstance * hero);
 
 private:
 	FairAIGateway & gateway;
@@ -405,7 +407,9 @@ private:
 	double ownMagicWorth(const CGHeroInstance * hero) const; ///< (magicWorth 2) what our hero's spells add to its army, by the measured values used for enemy heroes
 	double heroEdgeNow() const;         ///< (boldBehind) the edge the main hero asks for before it attacks an enemy hero
 	bool wouldLead(const CGHeroInstance * candidate) const; ///< (veterans 2) clearly the more experienced leader than the hero that leads now
-	void takeCommand(const CGHeroInstance * veteran, const CGTownInstance * town); ///< (veterans 2) an experienced hero hired back leads our troops again
+	void takeCommand(const CGHeroInstance * veteran, const CGTownInstance * town, bool returning = false); ///< (veterans 2) an experienced hero hired back leads our troops again; returning: our main hero back from its retreat (rehireLeader)
+	/// (manaCare) what one spell point of this hero is worth in gold: the price the battle AI pays for it
+	double manaPointGold(const CGHeroInstance * hero) const;
 	/// supply runs (parameter supplyRuns): a hero standing in a town brings what has grown there to the main hero
 	struct SupplyRun
 	{
@@ -597,6 +601,9 @@ private:
 	int guildDay = -1;           ///< day we last looked into the thieves' guild
 	int contactDay = -1;         ///< day we first saw an enemy hero or town (-1: not yet)
 	std::atomic<int> rehireHero{-1}; ///< hero type that surrendered and waits in our tavern with its army
+	std::atomic<int> fledLeader{-1}; ///< (rehireLeader) hero type of our main hero that retreated from a lost battle
+	std::atomic<int> fledDay{-100};
+	int refillNight = -1; ///< (manaCare) the day the main hero sleeps in a town with a mage guild
 	std::atomic<int> rehireDay{-100};
 	ObjectInstanceID veteranMain;       ///< (veterans 2) the leader that came back from the tavern ...
 	int veteranUntil = 0;               ///< ... keeps the lead until this day, whatever army the others hold

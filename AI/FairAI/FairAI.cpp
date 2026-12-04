@@ -410,6 +410,8 @@ std::optional<BattleAction> FairAIGateway::makeSurrenderRetreatDecision(const Ba
 		{
 			logAi->info("FairAI %s: %s (level %d) flees from a battle - staged by FAI_TEST_FLEE", playerID.toString(),
 				battleState.ourHero->getNameTranslated(), static_cast<int>(battleState.ourHero->level));
+			if(adventure)
+				adventure->noteRetreat(battleState.ourHero);
 			return BattleAction::makeRetreat(battleState.ourSide);
 		}
 	}
@@ -433,6 +435,8 @@ std::optional<BattleAction> FairAIGateway::makeSurrenderRetreatDecision(const Ba
 	if(ours / theirs < 0.25 && battleState.ourHero->level >= 4)
 	{
 		logAi->info("FairAI %s: %s retreats from a lost battle (%.0f vs %.0f)", playerID.toString(), battleState.ourHero->getNameTranslated(), ours, theirs);
+		if(adventure)
+			adventure->noteRetreat(battleState.ourHero);
 		return BattleAction::makeRetreat(battleState.ourSide);
 	}
 	return std::nullopt;
