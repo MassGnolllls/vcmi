@@ -1,9 +1,12 @@
 {
  "job": "139-twin-nk2-battleai-spuser-s26",
- "state": "running",
+ "state": "done",
  "commit": "d469c89fb2f551b9aeed901942f1395b72c12a92",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-04T06:57:58",
- "note": "spuser: the owner's start file 'spall' as of 3.12.2026, 21:20 - spall2 + artCarry 3, seerAsk 1000, obeliskValue 2500, slowForecast, spellCharge, shooterStay (formation and useTactics left out: owner's game of 3.12.2026 20:41 - battles worse), heroesByWork 2, firstShooter; closeIn left out (guard bench: +2.5 points of loss against shooting guards). Seed 26. Base: spsupply (089-091)."
+ "note": "spuser: the owner's start file 'spall' as of 3.12.2026, 21:20 - spall2 + artCarry 3, seerAsk 1000, obeliskValue 2500, slowForecast, spellCharge, shooterStay (formation and useTactics left out: owner's game of 3.12.2026 20:41 - battles worse), heroesByWork 2, firstShooter; closeIn left out (guard bench: +2.5 points of loss against shooting guards). Seed 26. Base: spsupply (089-091).",
+ "returncode": 0,
+ "finished": "2026-12-04T07:41:29",
+ "minutes": 43.5
 }
