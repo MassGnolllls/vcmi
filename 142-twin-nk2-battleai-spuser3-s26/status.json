@@ -1,0 +1,9 @@
+{
+ "job": "142-twin-nk2-battleai-spuser3-s26",
+ "state": "running",
+ "commit": "1a322f607baed197f86395ee01e740f584b20571",
+ "host": "DESKTOP-EFJ0RGH",
+ "cpus": 12,
+ "started": "2026-12-04T09:07:47",
+ "note": "spuser3: the owner's start file 'spall' as of 4.12.2026, 8:00 (useTactics back in, safeExits, battleSettle 400; formation and closeIn out). Seed 26. Base: spsupply (089-091)."
+}
