@@ -1190,10 +1190,14 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 	// creeping - Thant, who starts with Mysticism, in every fight. Their points count at a quarter of the
 	// price (an eighth with Mysticism, which brings them back by the next day).
 	// (the units as the hypothetical battles have them: battleGetAllStacks would give the real stacks)
-	const auto ourHealthIn = [this](const CBattleInfoCallback & state)
+	// (no lambda inside the loop head of another: MSVC cannot take it)
+	const BattleSide ownSide = side;
+	const auto ownAlive = [ownSide](const battle::Unit * u) { return u->alive() && !u->isGhost() && !u->isTurret() && u->unitSide() == ownSide; };
+	const auto ourHealthIn = [&ownAlive](const CBattleInfoCallback & state)
 	{
 		double health = 0;
-		for(const auto * unit : state.battleGetUnitsIf([this](const battle::Unit * u) { return u->alive() && !u->isGhost() && !u->isTurret() && u->unitSide() == side; }))
+		const auto units = state.battleGetUnitsIf(ownAlive);
+		for(const auto * unit : units)
 			health += static_cast<double>(unit->getAvailableHealth());
 		return health;
 	};
