@@ -1,9 +1,12 @@
 {
  "job": "137-twin-nk2-battleai-spfirst-s27",
- "state": "running",
+ "state": "done",
  "commit": "d469c89fb2f551b9aeed901942f1395b72c12a92",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-04T05:47:28",
- "note": "spfirst: spsupply + firstShooter (the faction's first creature that shoots, upgraded, is built and bought first and goes to the main hero). Owner's word of 3.12.2026, 19:42. Seed 27. Base: spsupply (089-091)."
+ "note": "spfirst: spsupply + firstShooter (the faction's first creature that shoots, upgraded, is built and bought first and goes to the main hero). Owner's word of 3.12.2026, 19:42. Seed 27. Base: spsupply (089-091).",
+ "returncode": 0,
+ "finished": "2026-12-04T06:19:32",
+ "minutes": 32.0
 }
