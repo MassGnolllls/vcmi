@@ -1,9 +1,12 @@
 {
  "job": "144-all2-m-islands-2p-s66",
- "state": "running",
+ "state": "done",
  "commit": "9f0fbc694b0f22d37d5f97c7ca2acb4b4fa3174c",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-04T10:47:14",
- "note": "m-islands-2p (matrix_kindsh.json): spsupply against spall2, seed 66 - does the drop on two-player island maps repeat? (seed 64 spnew -0.280 +- 0.349, seed 65 spall2 -0.266 +- 0.420)."
+ "note": "m-islands-2p (matrix_kindsh.json): spsupply against spall2, seed 66 - does the drop on two-player island maps repeat? (seed 64 spnew -0.280 +- 0.349, seed 65 spall2 -0.266 +- 0.420).",
+ "returncode": 0,
+ "finished": "2026-12-04T11:08:47",
+ "minutes": 21.5
 }
