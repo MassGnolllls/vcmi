@@ -1274,6 +1274,8 @@ void AdventureAI::playTurn()
 	{
 		for(const auto * hero : perception.ownHeroes())
 			arrangeFormation(hero);
+		for(const auto * town : perception.ownTowns())
+			arrangeGarrisonFormation(town);
 	}
 
 	heroesLastTurn.clear();
@@ -12487,15 +12489,32 @@ void AdventureAI::arrangeFormation(const CGHeroInstance * hero)
 	// (formation) Owner's word of 27.11.2026: the shooters stand at the two ends of the army - little to
 	// attack them from, easy to cover - two kinds of shooters one at each end; the single creatures
 	// beside them as their shell; everything else in the middle. The game sets up an army by the order
-	// of its slots.
-	if(!params.formation || !hero || hero->stacksCount() < 2 || (params.fillSlots < 2 && !isMain(hero) && !leads(hero)))
+	// of its slots. formation 2 (owner's word of 4.12.2026: "always at the edge"): every hero, not only
+	// the main hero.
+	if(!params.formation || !hero || hero->stacksCount() < 2)
+		return;
+	if(params.formation < 2 && params.fillSlots < 2 && !isMain(hero) && !leads(hero))
 		return;
 	const ObjectInstanceID id = hero->id;
+	arrangeFormationOf(hero, [this, id]() -> const CArmedInstance * { return ownHero(id); });
+}
+
+void AdventureAI::arrangeGarrisonFormation(const CGTownInstance * town)
+{
+	// (formation 2) a town's own garrison too: attacked, it stands by the order of its slots as well
+	if(params.formation < 2 || !town || town->getGarrisonHero() || town->stacksCount() < 2)
+		return;
+	const ObjectInstanceID id = town->id;
+	arrangeFormationOf(town, [this, id]() -> const CArmedInstance * { return ownTownById(id); });
+}
+
+void AdventureAI::arrangeFormationOf(const CArmedInstance * army, const std::function<const CArmedInstance *()> & refetch)
+{
 	std::vector<SlotID> slots;
 	std::vector<const CStackInstance *> shooters;
 	std::vector<const CStackInstance *> singles;
 	std::vector<const CStackInstance *> others;
-	for(const auto & [slot, stack] : hero->Slots())
+	for(const auto & [slot, stack] : army->Slots())
 	{
 		if(!stack || !stack->getCreature())
 			continue;
@@ -12536,17 +12555,17 @@ void AdventureAI::arrangeFormation(const CGHeroInstance * hero)
 	}
 	for(size_t i = 0; i < slots.size(); ++i)
 	{
-		hero = ownHero(id);
-		if(!hero)
+		army = refetch();
+		if(!army)
 			return;
-		const CStackInstance * here = hero->getStackPtr(slots[i]);
+		const CStackInstance * here = army->getStackPtr(slots[i]);
 		if(here && here->getCreatureID() == wanted[i] && here->getCount() == counts[i])
 			continue;
 		// where the wanted stack stands now (a later slot)
 		SlotID from;
 		for(size_t j = i + 1; j < slots.size(); ++j)
 		{
-			const CStackInstance * there = hero->getStackPtr(slots[j]);
+			const CStackInstance * there = army->getStackPtr(slots[j]);
 			if(there && there->getCreatureID() == wanted[i] && there->getCount() == counts[i])
 			{
 				from = slots[j];
@@ -12555,7 +12574,7 @@ void AdventureAI::arrangeFormation(const CGHeroInstance * hero)
 		}
 		if(!from.validSlot())
 			continue;
-		cb->swapCreatures(hero, hero, slots[i], from);
+		cb->swapCreatures(army, army, slots[i], from);
 		gateway.waitTillFree();
 	}
 }
