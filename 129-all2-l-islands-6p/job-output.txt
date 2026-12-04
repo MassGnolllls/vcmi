@@ -17,3 +17,29 @@ spsupply: match    4 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=8
 spall2: match    6 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.42 [509.7s]
 spall2: match    5 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.79 [574.7s]
 spall2: match    4 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.96 [641.5s]
+spsupply: match    8 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.96 [405.6s]
+spall2: match    8 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=1.00 [371.7s]
+spsupply: match    9 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.66 [499.0s]
+spall2: match    9 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.44 [485.0s]
+spsupply: match   10 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.97 [538.3s]
+spsupply: match   11 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.64 [602.8s]
+spall2: match   11 FairAI+FairAI as blue,green,purple of 6: timeout winner= day=85 score=0.72 [604.4s]
+spall2: match   10 FairAI+FairAI as red,tan,orange of 6: timeout winner= day=85 score=0.80 [685.8s]
+# A/B test (2 configs, seeds 65)
+
+Paired against `spsupply`: mean difference over the games both played (95% CI). score = army share at the day limit, towns = share of the towns held; both 1 for a win and 0 for a loss.
+
+| config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
+|---|---|---|---|---|---|---|---|---|---|
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 12 | 0 | 0 | 0.760 ± 0.110 | - | 0.611 ± 0.157 | - | 12 |
+| spall2 | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 2, "expPlaces": 1, "artCarry": 2, "pathPickup": 1, "homeFirst": 1, "fightForecast": 2, "spellForecast": 1, "castForecast": 1, "sites": 1, "garrisonBehind": 1, "approachGuards": 1}` | 12 | 1 | 0 | 0.717 ± 0.110 | -0.044 ± 0.116 | 0.639 ± 0.138 | +0.028 ± 0.188 | 12 |
+
+# Matrix test: 5 map categories, configs spsupply, spall2, seeds 65
+
+Score: 1 = win, 0 = loss, otherwise army share per seat at the day limit (0.5 = parity). ± = 95 % interval. Won and lost count the games decided before the day limit.
+
+| category | spsupply (games, score, decided) | spall2 (games, score, decided) | spall2 − spsupply |
+|---|---|---|---|
+| l-islands-6p | 12, 0.760 ± 0.110, 0 won 0 lost | 12, 0.717 ± 0.110, 1 won 0 lost | -0.044 ± 0.116 (12) |
+| **mean of categories** | 0.760 | 0.717 | -0.044 (all games: -0.044 ± 0.116) |
+
