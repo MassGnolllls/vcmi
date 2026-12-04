@@ -1,9 +1,12 @@
 {
  "job": "133-twin-nk2-battleai-spappr-s26",
- "state": "running",
+ "state": "done",
  "commit": "d469c89fb2f551b9aeed901942f1395b72c12a92",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-04T03:28:18",
- "note": "spappr: spsupply + approachGuards alone (a pile visited from beside is guarded only where the hero stands). Seed 26. Owner's third test game of 3.12.2026 (17:28): mercury beside the town priced as guarded, obelisks and seer's huts never visited (sites off), no garrison attacked, the Bow of Elven Cherrywood kept by a secondary hero, the Loins of Legion on the main hero. Base: spsupply (089-091)."
+ "note": "spappr: spsupply + approachGuards alone (a pile visited from beside is guarded only where the hero stands). Seed 26. Owner's third test game of 3.12.2026 (17:28): mercury beside the town priced as guarded, obelisks and seer's huts never visited (sites off), no garrison attacked, the Bow of Elven Cherrywood kept by a secondary hero, the Loins of Legion on the main hero. Base: spsupply (089-091).",
+ "returncode": 0,
+ "finished": "2026-12-04T04:03:26",
+ "minutes": 35.1
 }
