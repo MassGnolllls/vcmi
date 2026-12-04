@@ -20,3 +20,26 @@ spall2: match    6 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=
 spall2: match    7 FairAI+FairAI as blue,green of 4: victory winner=green day=103 score=1.00 [450.7s]
 spall2: match    8 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=0.91 [336.4s]
 spsupply: match    9 FairAI+FairAI as blue,green of 4: timeout winner= day=121 score=0.17 [415.7s]
+spall2: match    9 FairAI+FairAI as blue,green of 4: timeout winner= day=121 score=0.93 [445.8s]
+spsupply: match   10 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=0.36 [428.8s]
+spall2: match   10 FairAI+FairAI as red,tan of 4: timeout winner= day=121 score=0.20 [452.0s]
+spall2: match   11 FairAI+FairAI as blue,green of 4: timeout winner= day=121 score=0.64 [502.0s]
+spsupply: match   11 FairAI+FairAI as blue,green of 4: timeout winner= day=121 score=1.00 [532.8s]
+# A/B test (2 configs, seeds 65)
+
+Paired against `spsupply`: mean difference over the games both played (95% CI). score = army share at the day limit, towns = share of the towns held; both 1 for a win and 0 for a loss.
+
+| config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
+|---|---|---|---|---|---|---|---|---|---|
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 12 | 2 | 0 | 0.705 ± 0.173 | - | 0.667 ± 0.184 | - | 12 |
+| spall2 | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 2, "expPlaces": 1, "artCarry": 2, "pathPickup": 1, "homeFirst": 1, "fightForecast": 2, "spellForecast": 1, "castForecast": 1, "sites": 1, "garrisonBehind": 1, "approachGuards": 1}` | 12 | 3 | 0 | 0.722 ± 0.145 | +0.017 ± 0.228 | 0.667 ± 0.166 | +0.000 ± 0.220 | 12 |
+
+# Matrix test: 5 map categories, configs spsupply, spall2, seeds 65
+
+Score: 1 = win, 0 = loss, otherwise army share per seat at the day limit (0.5 = parity). ± = 95 % interval. Won and lost count the games decided before the day limit.
+
+| category | spsupply (games, score, decided) | spall2 (games, score, decided) | spall2 − spsupply |
+|---|---|---|---|
+| m-islands-4p | 12, 0.705 ± 0.173, 2 won 0 lost | 12, 0.722 ± 0.145, 3 won 0 lost | +0.017 ± 0.228 (12) |
+| **mean of categories** | 0.705 | 0.722 | +0.017 (all games: +0.017 ± 0.228) |
+
