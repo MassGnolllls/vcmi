@@ -431,6 +431,10 @@ void Params::loadOverrides(int playerIndex)
 	read("firstShooter", firstShooter);
 	read("battleSettle", battleSettle);
 	read("rehireLeader", rehireLeader);
+	read("mustPick", mustPick);
+	read("raiseDead", raiseDead);
+	read("drainPlan", drainPlan);
+	read("skeletonCare", skeletonCare);
 	read("manaCare", manaCare);
 	read("safeExits", safeExits);
 	read("spellCharge", spellCharge);
@@ -539,6 +543,8 @@ ResourceSet AdventureAI::spendable() const
 		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 			stock[res] = std::max<TResource>(0, stock[res] - savings[res]);
 	}
+	if(params.rehireLeader && leaderWaitsInTavern())
+		stock[EGameResID::GOLD] = std::max<TResource>(0, stock[EGameResID::GOLD] - GameConstants::HERO_GOLD_COST); // (rehireLeader) its price first
 	if(params.firstShooter)
 	{
 		// (firstShooter) the gold for upgrading the main hero's first shooters is there when it comes to town
@@ -602,6 +608,15 @@ const CGHeroInstance * AdventureAI::ownHero(ObjectInstanceID id) const
 
 void AdventureAI::chooseMainHero()
 {
+	// (rehireLeader) our main hero that retreated waits in the tavern until the week ends: as long as it
+	// can be hired back, nobody else is made the main hero (owner's word of 4.12.2026)
+	if(params.rehireLeader && leaderWaitsInTavern())
+	{
+		if(mainHero.hasValue() && !ownHero(mainHero))
+			logAi->info("FairAI %s day %d: the main hero waits in the tavern - no new main hero until it is back", me.toString(), today);
+		mainHero = ObjectInstanceID();
+		return;
+	}
 	const CGHeroInstance * current = ownHero(mainHero);
 	const CGHeroInstance * strongest = nullptr;
 	for(const auto * hero : perception.ownHeroes())
@@ -1663,6 +1678,39 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		auto targets = supply && supply->courier == heroId ? supplyTargets(hero, *paths) : collectTargets(hero, *paths, *freePaths);
 		applyOwnerPlan(hero, targets, *paths);
 		applyHeroShare(hero, targets);
+		// (firstShooter 2) owner's rule 1 of 4.12.2026, first week only: as soon as the upgraded first
+		// shooters stand ready, the main hero goes home himself - takes all new troops, has his own shooters
+		// upgraded and put together into one stack at the edge
+		// (a trip home begun on the last day of the week is finished the next morning)
+		if(params.firstShooter >= 2 && (today <= 7 || (today == 8 && fetchLog == 7)) && isMain(hero))
+		{
+			if(auto fetch = shooterFetchTarget(hero, *paths))
+			{
+				const bool danger = std::any_of(targets.begin(), targets.end(), [](const Target & t)
+				{
+					return t.description == "retreat" || t.description == "flee" || t.description == "evacuate";
+				});
+				if(!danger)
+				{
+					targets.clear();
+					targets.push_back(*fetch);
+				}
+			}
+		}
+		// (mustPick) owner's rules 2 and 3 of 4.12.2026: what lies unguarded within reach is taken first -
+		// checked again after every step (a safe way out of danger still comes before it)
+		if(auto forced = mustPickTarget(hero, *paths))
+		{
+			const bool danger = std::any_of(targets.begin(), targets.end(), [](const Target & t)
+			{
+				return t.description == "retreat" || t.description == "flee" || t.description == "evacuate";
+			});
+			if(!danger)
+			{
+				targets.clear();
+				targets.push_back(*forced);
+			}
+		}
 		// (muster) More waits in the town than the main hero leads: while that town is among its
 		// targets, nothing else is worth more than half a day - a town next door that changed hands
 		// every other day kept a leader of 130,000 from the 380,000 waiting four days away.
@@ -2326,6 +2374,13 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		// cannot enter is visited from the tile next to it: the hero stays where it was and the visit costs movement)
 		const bool atSite = hero->visitablePos() == best.tile
 			|| (sent && hero->visitablePos() == posBefore && hero->movementPointsRemaining() != mpBefore && posBefore.z == best.tile.z && posBefore.dist2d(best.tile) < 1.6);
+		if(best.description == "must pick" && best.object.hasValue())
+		{
+			// (mustPick) been there: not forced again today, whatever it gave
+			const bool gone = !perception.visibleObject(best.object) && cb->isVisible(best.tile);
+			if(atSite || gone)
+				mustPickTried.insert({heroId.getNum(), best.object.getNum()});
+		}
 		if(params.sites && best.object.hasValue() && !meetingOwnHero && atSite && !hero->getVisitedTown())
 		{
 			const bool asked = quests.count(best.object) > 0;
@@ -3353,6 +3408,7 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 Combat::ForecastOptions AdventureAI::guardForecastOptions() const
 {
 	Combat::ForecastOptions options;
+	options.drain = params.drainPlan != 0;
 	if(!params.forecastPlans)
 		return options;
 	options.ownStances = 4;
@@ -5853,6 +5909,213 @@ bool AdventureAI::surrenderWorth(int cost, double ownValue, double enemyLoss) co
 	return fightOn > price;
 }
 
+bool AdventureAI::mustPickKind(const CGHeroInstance * hero, const ObservedObject & object, const CGObjectInstance * instance) const
+{
+	const bool main = isMain(hero);
+	switch(object.type.toEnum())
+	{
+	// what is picked up or flagged
+	case Obj::RESOURCE: case Obj::TREASURE_CHEST: case Obj::CAMPFIRE: case Obj::ARTIFACT: case Obj::SPELL_SCROLL:
+	case Obj::FLOTSAM: case Obj::SEA_CHEST: case Obj::SHIPWRECK_SURVIVOR: case Obj::WAGON: case Obj::LEAN_TO: case Obj::CORPSE:
+		return true;
+	case Obj::MINE: case Obj::ABANDONED_MINE:
+	case Obj::CREATURE_GENERATOR1: case Obj::CREATURE_GENERATOR2: case Obj::CREATURE_GENERATOR3: case Obj::CREATURE_GENERATOR4:
+	case Obj::LIGHTHOUSE:
+		return object.owner != me;
+	// weekly producers: not visited this week (the value says so)
+	case Obj::WINDMILL: case Obj::WATER_WHEEL: case Obj::MYSTICAL_GARDEN:
+		return true;
+	// not visited yet
+	case Obj::OBELISK:
+		return instance && !instance->wasVisited(me);
+	case Obj::SEER_HUT:
+	{
+		// a seer counts as visited once it is in our quest log (the game keeps no other mark for it)
+		if(!instance || sitesDone.count(object.id))
+			return false;
+		for(const QuestInfo & entry : cb->getMyQuests())
+			if(entry.obj == object.id)
+				return false;
+		return true;
+	}
+	// spell points: missing, not today, and no Mysticism
+	case Obj::MAGIC_WELL:
+		return hero->mana < hero->manaLimit() && !(instance && instance->wasVisited(hero)) && hero->getSecSkillLevel(SecondarySkill::MYSTICISM) == 0;
+	// stables: not this week's bonus yet, and not on the last day of the week
+	case Obj::STABLES:
+		return !hero->hasBonusFrom(BonusSource::OBJECT_TYPE, BonusSourceID(Obj(Obj::STABLES))) && today % 7 != 0;
+	// for the main hero only: what costs a price, and the scholar
+	case Obj::SCHOLAR: case Obj::SCHOOL_OF_MAGIC: case Obj::SCHOOL_OF_WAR: case Obj::UNIVERSITY:
+		return main;
+	case Obj::TREE_OF_KNOWLEDGE:
+		return main || (object.priceShown && object.shownPrice.empty());
+	// free skills, luck, morale, sight
+	case Obj::LEARNING_STONE: case Obj::MARLETTO_TOWER: case Obj::MERCENARY_CAMP: case Obj::GARDEN_OF_REVELATION: case Obj::STAR_AXIS:
+	case Obj::ARENA: case Obj::WITCH_HUT: case Obj::SHRINE_OF_MAGIC_INCANTATION: case Obj::SHRINE_OF_MAGIC_GESTURE:
+	case Obj::SHRINE_OF_MAGIC_THOUGHT: case Obj::FOUNTAIN_OF_FORTUNE: case Obj::FOUNTAIN_OF_YOUTH: case Obj::FAERIE_RING:
+	case Obj::IDOL_OF_FORTUNE: case Obj::TEMPLE: case Obj::OASIS: case Obj::WATERING_HOLE: case Obj::RALLY_FLAG: case Obj::MERMAID:
+	case Obj::BUOY: case Obj::REDWOOD_OBSERVATORY: case Obj::PILLAR_OF_FIRE: case Obj::KEYMASTER: case Obj::PRISON:
+		return true;
+	// a hill fort when there are troops to upgrade and the gold for it
+	case Obj::HILL_FORT:
+	{
+		if(spendable()[EGameResID::GOLD] < 500)
+			return false;
+		for(const auto & [slot, stack] : hero->Slots())
+			if(stack && stack->getCreature() && !stack->getCreature()->upgrades.empty())
+				return true;
+		return false;
+	}
+	default:
+		// never by this rule: libraries of enlightenment, swan ponds, freelancers' guilds, trading posts,
+		// black markets, cartographers, refugee camps, sirens, warriors' tombs, banks, our towns and heroes...
+		return false;
+	}
+}
+
+std::optional<Target> AdventureAI::shooterFetchTarget(const CGHeroInstance * hero, const CPathsInfo & paths)
+{
+	for(const auto * town : perception.ownTowns())
+	{
+		const int level = firstShooterLevel(town);
+		const BuildingID goal = firstShooterGoal(town);
+		if(level < 0 || goal == BuildingID::NONE || !town->hasBuilt(goal))
+			continue;
+		// one trip home in the first week: once the main hero has been there with the shooters ready,
+		// the weekly ones come by courier (rule 4) - without this the hero went home after every step
+		// all week long (the town kept a few of them it could not take or pay)
+		if(fetchDone.count(town->id))
+			continue;
+		const auto & kinds = town->getTown()->creatures[level];
+		if(kinds.empty())
+			continue;
+		if(hero->getVisitedTown() == town)
+		{
+			fetchDone.insert(town->id); // there already: the town visit takes, buys, upgrades and merges
+			continue;
+		}
+		const int64_t gold = spendable()[GameResID::GOLD];
+		// ready: in the garrison and the hero has room for them, or in the dwelling and we can pay for some
+		bool ready = false;
+		for(const auto & [slot, stack] : town->getUpperArmy()->Slots())
+			ready = ready || (stack && vstd::contains(kinds, stack->getCreatureID()) && hero->getSlotFor(stack->getCreatureID()).validSlot());
+		if(level < static_cast<int>(town->creatures.size()) && town->creatures[level].first > 0
+			&& gold >= kinds.back().toCreature()->getRecruitCost(GameResID::GOLD))
+			ready = true;
+		// the hero's own shooters of the base form want the upgrade there (and we can pay for it)
+		bool baseOnHero = false;
+		const int64_t upgradePrice = kinds.size() > 1 ? kinds.back().toCreature()->getRecruitCost(GameResID::GOLD) - kinds.front().toCreature()->getRecruitCost(GameResID::GOLD) : 0;
+		for(const auto & [slot, stack] : hero->Slots())
+			baseOnHero = baseOnHero || (stack && kinds.size() > 1 && stack->getCreatureID() == kinds.front() && gold >= upgradePrice * stack->getCount());
+		if(!ready && !baseOnHero)
+			continue;
+		const CGPathNode * node = paths.getPathInfo(town->visitablePos());
+		if(!node || !node->reachable() || failedToday.count({hero->id.getNum(), town->visitablePos()}))
+			continue;
+		Target t;
+		t.tile = town->visitablePos();
+		t.object = town->id;
+		t.value = 1e6;
+		t.loss = 0;
+		t.travel = node->cost;
+		t.score = 1e7;
+		t.description = "fetch shooters";
+		if(fetchLogged != today)
+			logAi->info("FairAI %s day %d: %s goes home to %s for the first shooters (%s)", me.toString(), today, hero->getNameTranslated(), town->getNameTranslated(),
+				kinds.back().toCreature()->getNamePluralTranslated());
+		fetchLogged = today;
+		if(today <= 7)
+			fetchLog = today; // (the last day of the first week with a trip home under way)
+		return t;
+	}
+	return std::nullopt;
+}
+
+std::optional<Target> AdventureAI::mustPickTarget(const CGHeroInstance * hero, const CPathsInfo & paths)
+{
+	if(!params.mustPick || !hero)
+		return std::nullopt;
+	if(mustPickDay != today)
+	{
+		mustPickTried.clear();
+		mustPickLogged.clear();
+		mustPickDay = today;
+	}
+	const bool firstWeek = today <= 7;
+	if(!firstWeek && isMain(hero))
+		return std::nullopt; // (rule 3) from day 8 on the main hero follows its own way
+	if(supply && supply->courier == hero->id)
+		return std::nullopt; // (rule 3) the courier brings the main hero its troops first
+	const int radius = firstWeek ? 3 : 5;
+	const int maxSteps = firstWeek ? 5 : 7;
+	const int3 pos = hero->visitablePos();
+	std::optional<Target> best;
+	int bestSteps = 1000;
+	double bestValue = 0;
+	for(const auto & [id, object] : perception.knownObjects())
+	{
+		const int3 tile = object.visitablePos;
+		if(tile.z != pos.z || tile == pos || std::max(std::abs(tile.x - pos.x), std::abs(tile.y - pos.y)) > radius)
+			continue;
+		if(mustPickTried.count({hero->id.getNum(), id.getNum()}) || failedToday.count({hero->id.getNum(), tile}))
+			continue;
+		if(auto f = fruitless.find({hero->id.getNum(), id}); f != fruitless.end() && f->second == today)
+			continue; // been there today and gained nothing
+		const CGObjectInstance * instance = perception.visibleObject(id);
+		if(!mustPickKind(hero, object, instance))
+			continue;
+		const CGPathNode * node = paths.getPathInfo(tile);
+		if(!node || !node->reachable() || node->turns > 0)
+			continue;
+		int steps = 0;
+		for(const CGPathNode * n = node; n && n->theNodeBefore; n = n->theNodeBefore)
+			++steps;
+		if(steps > maxSteps)
+			continue;
+		// no fight: nothing guards the tile it is taken from, and nothing waits at the place
+		const int3 standTile = instance && instance->isBlockedVisitable() && node->theNodeBefore ? node->theNodeBefore->coord : tile;
+		if(!cb->getGuardingCreatures(standTile).empty() || fightsAtVisit(tile))
+			continue;
+		bool otherOnItsWay = false; // another hero of ours is on its way there
+		for(const auto & entry : reservedBy)
+			otherOnItsWay = otherOnItsWay || (entry.first != hero->id && entry.second == id && ownHero(entry.first));
+		if(otherOnItsWay)
+			continue;
+		const double value = objectValue(hero, object, instance);
+		const bool always = object.type == Obj::SEER_HUT || object.type == Obj::OBELISK;
+		if(value <= 0 && !always)
+			continue;
+		if(steps < bestSteps || (steps == bestSteps && value > bestValue))
+		{
+			bestSteps = steps;
+			bestValue = value;
+			Target t;
+			t.tile = tile;
+			t.object = id;
+			t.value = std::max(value, 1.0);
+			t.loss = 0;
+			t.travel = node->cost;
+			t.score = 1e7;
+			t.description = "must pick";
+			best = t;
+		}
+	}
+	if(best && mustPickLogged.insert({hero->id.getNum(), best->object.getNum()}).second)
+	{
+		// (struck off once the hero has been there - in the step loop - or when the way there failed)
+		logAi->debug("FairAI %s day %d: %s must take what lies at %s first (%d steps, value %.0f)", me.toString(), today, hero->getNameTranslated(),
+			best->tile.toString(), bestSteps, best->value);
+	}
+	return best;
+}
+
+bool AdventureAI::leaderWaitsInTavern() const
+{
+	const int fled = fledLeader.load();
+	const int day = cb->getDate(Date::DAY);
+	return fled >= 0 && day - fledDay.load() < 7 && (day - 1) / 7 == (fledDay.load() - 1) / 7 && !perception.ownTowns().empty();
+}
+
 void AdventureAI::noteRetreat(const CGHeroInstance * hero)
 {
 	if(!hero || !isMain(hero))
@@ -8039,15 +8302,9 @@ void AdventureAI::takeCommand(const CGHeroInstance * veteran, const CGTownInstan
 	// experienced: it takes the troops that stand in this town and those of the hero that led until
 	// now if that one is here, and for a week the lead is its own - whoever holds troops elsewhere
 	// brings them, as heroes do for the main hero.
-	if(returning)
-	{
-		// (rehireLeader) our main hero back from its retreat leads again unless the one leading now has
-		// risen above it in the meantime
-		const CGHeroInstance * current = ownHero(mainHero);
-		if(current && current != veteran && current->level > veteran->level)
-			return;
-	}
-	else if(!wouldLead(veteran))
+	// (rehireLeader) our main hero back from its retreat always leads again (owner's word of 4.12.2026:
+	// the main hero stays the same)
+	if(!returning && !wouldLead(veteran))
 		return;
 	const CGHeroInstance * old = ownHero(mainHero);
 	const ObjectInstanceID id = veteran->id;
@@ -10944,7 +11201,10 @@ double AdventureAI::skillValueAs(const CGHeroInstance * hero, SecondarySkill ski
 	const double perPercent = fighter ? 900.0 : 15.0; // one percent more fighting strength
 	const double perMove = fighter ? 600.0 : 120.0;   // one percent more movement
 	const double magicScale = fighter ? 3.0 : 1.0;    // spells work on the army's scale, too
-	const bool necromancer = hero->getFactionID().hasValue() && hero->getFactionID().toEntity(LIBRARY)->getJsonKey() == "necropolis";
+	// (identifiers carry their mod - "core:necropolis" - and the plain name never matched: with skeletonCare,
+	// the skeleton farm of owner's rule 8 of 4.12.2026, a Necropolis hero values Necromancy as meant)
+	const std::string heroFaction = hero->getFactionID().hasValue() ? hero->getFactionID().toEntity(LIBRARY)->getJsonKey() : std::string();
+	const bool necromancer = heroFaction == "necropolis" || (params.skeletonCare && heroFaction == "core:necropolis");
 
 	double value = 0;
 	for(const auto & bonus : info->at(level).effects)
@@ -11982,7 +12242,8 @@ void AdventureAI::recruitInTown(const CGTownInstance * town, const CArmedInstanc
 	if(params.firstShooter)
 	{
 		const int first = firstShooterLevel(town);
-		const bool leaderHas = leaderHasFirstShooters(town, ownHero(mainHero));
+		// (firstShooter 2) owner's rule 4 of 4.12.2026: every week they come first
+		const bool leaderHas = params.firstShooter < 2 && leaderHasFirstShooters(town, ownHero(mainHero));
 		if(first >= 0 && first < static_cast<int>(town->creatures.size()) && !leaderHas)
 		{
 			std::erase(order, first);
@@ -11991,7 +12252,11 @@ void AdventureAI::recruitInTown(const CGTownInstance * town, const CArmedInstanc
 	}
 	// (firstShooter) while this town builds their upgrade, the first shooters wait in the dwelling: bought
 	// tomorrow they come upgraded (the dwelling keeps them until they are bought)
-	const int waitForUpgrade = params.firstShooter && firstShooterTown == town->id && !town->hasBuilt(firstShooterGoal(town)) ? firstShooterLevel(town) : -1;
+	int waitForUpgrade = params.firstShooter && firstShooterTown == town->id && !town->hasBuilt(firstShooterGoal(town)) ? firstShooterLevel(town) : -1;
+	// (firstShooter 2) only while the upgrade is the next building: four vampires waited four days for the
+	// Estate's upgrade while the main hero fought without them - bought now, they are upgraded later
+	if(waitForUpgrade >= 0 && params.firstShooter >= 2 && nextStepTo(town, firstShooterGoal(town)).second > 1)
+		waitForUpgrade = -1;
 	for(int level : order)
 	{
 		gateway.checkInterruption();
@@ -12646,7 +12911,24 @@ void AdventureAI::fillSingles(const CGHeroInstance * hero, ObjectInstanceID targ
 		return;
 	int keepFree = 0;
 	if(hero->valOfBonuses(BonusType::UNDEAD_RAISE_PERCENTAGE) > 0)
+	{
 		keepFree = 1;
+		if(params.skeletonCare)
+		{
+			// (skeletonCare) owner's rule 8 of 4.12.2026: the raised join their stack - and skeleton warriors
+			// take them in when there is no room for skeletons (the game raises warriors then): no free slot needed
+			CreatureID raised = CreatureID::NONE;
+			for(const auto & bonus : *hero->getBonusesOfType(BonusType::IMPROVED_NECROMANCY))
+			{
+				const CreatureID kind = bonus->subtype.as<CreatureID>();
+				if(kind.hasValue() && (!raised.hasValue() || kind.toCreature()->getLevel() > raised.toCreature()->getLevel()))
+					raised = kind;
+			}
+			for(const auto & [slot, stack] : hero->Slots())
+				if(raised.hasValue() && stack && (stack->getCreatureID() == raised || raised.toCreature()->isMyDirectOrIndirectUpgrade(stack->getCreature())))
+					keepFree = 0;
+		}
+	}
 	if(target.hasValue())
 	{
 		const auto known = perception.knownObjects();
@@ -12951,6 +13233,9 @@ void AdventureAI::manageTownVisit(const CGHeroInstance * hero, const CGTownInsta
 	}
 	if(main)
 	{
+		// (firstShooter 2) the week-1 trip for the first shooters is made with this visit
+		if(params.firstShooter >= 2 && firstShooterLevel(town) >= 0 && town->hasBuilt(firstShooterGoal(town)))
+			fetchDone.insert(town->id);
 		mergeBaits(hero);
 		hero = ownHero(hero->id);
 		if(!hero)
@@ -13170,6 +13455,18 @@ void AdventureAI::upgradeArmy(const CArmedInstance * hero)
 			}
 			if(!done)
 				break;
+		}
+		// (firstShooter 2) owner's rule 1 of 4.12.2026: all shooters in one stack, at the edge of the army
+		if(params.firstShooter >= 2)
+		{
+			const ObjectInstanceID id = hero->id;
+			mergeDuplicates(hero);
+			gateway.waitTillFree();
+			if(const auto * now = ownHero(id); now && now->stacksCount() > 1)
+				arrangeFormationOf(now, [this, id]() -> const CArmedInstance * { return ownHero(id); });
+			hero = ownHero(id);
+			if(!hero)
+				return;
 		}
 	}
 	// best value gain per gold first; keep a reserve while gold is the bottleneck
@@ -13480,8 +13777,8 @@ bool AdventureAI::firstShootersWaiting(const CGTownInstance * town, const CGHero
 	if(level < 0 || !leader)
 		return false;
 	const auto & kinds = town->getTown()->creatures[level];
-	if(leaderHasFirstShooters(town, leader))
-		return false;
+	if(params.firstShooter < 2 && leaderHasFirstShooters(town, leader))
+		return false; // (firstShooter 2: owner's rule 4 - the new ones go to it every week)
 	for(const auto & [slot, stack] : town->getUpperArmy()->Slots())
 		if(stack && vstd::contains(kinds, stack->getCreatureID()))
 			return true;
@@ -13493,6 +13790,19 @@ int AdventureAI::firstShooterLevel(const CGTownInstance * town) const
 	if(!town || !town->getTown())
 		return -1;
 	const auto & levels = town->getTown()->creatures;
+	// (firstShooter 2) owner's rules 5 and 6 of 4.12.2026: Tower the Arch Magi, Necropolis (shooters only
+	// from the fifth level) the Vampire Lords - Conflux's first shooters are the Storm Elementals anyway
+	if(params.firstShooter >= 2)
+	{
+		// (identifiers carry their mod: "core:tower")
+		const std::string faction = town->getFactionID().toFaction()->getJsonKey();
+		const std::string wanted = faction == "core:tower" ? "core:archMage" : faction == "core:necropolis" ? "core:vampireLord" : "";
+		if(!wanted.empty())
+			for(size_t level = 0; level < levels.size(); ++level)
+				for(const auto & kind : levels[level])
+					if(kind.toCreature()->getJsonKey() == wanted)
+						return static_cast<int>(level);
+	}
 	for(size_t level = 0; level < levels.size(); ++level)
 		for(const auto & kind : levels[level])
 			if(kind.toCreature()->hasBonusOfType(BonusType::SHOOTER))
@@ -14945,9 +15255,25 @@ void AdventureAI::hireHeroes()
 		rehireHero = -1;
 	// (rehireLeader) our main hero that retreated waits in the tavern until the week ends
 	const int fled = fledLeader.load();
-	const bool leaderWaits = params.rehireLeader && fled >= 0 && today - fledDay.load() < 7 && (today - 1) / 7 == (fledDay.load() - 1) / 7;
+	bool leaderWaits = params.rehireLeader && leaderWaitsInTavern();
 	if(fled >= 0 && !leaderWaits)
 		fledLeader = -1;
+	if(leaderWaits)
+	{
+		// not offered in any tavern of ours from the day after its retreat on: it cannot be got back -
+		// then a new main hero leads (owner's word of 4.12.2026)
+		bool offered = false;
+		for(const auto * town : perception.ownTowns())
+			if(town->hasBuilt(BuildingID::TAVERN))
+				for(const auto * candidate : cb->getAvailableHeroes(town))
+					offered = offered || candidate->getHeroTypeID().getNum() == fled;
+		if(!offered && today > fledDay.load())
+		{
+			logAi->info("FairAI %s day %d: our main hero is in no tavern of ours - a new main hero leads", me.toString(), today);
+			fledLeader = -1;
+			leaderWaits = false;
+		}
+	}
 
 	std::vector<const CGTownInstance *> taverns;
 	for(const auto * town : perception.ownTowns())
@@ -15051,7 +15377,9 @@ void AdventureAI::hireHeroes()
 			return;
 		if(static_cast<int>(perception.ownHeroes().size()) >= params.maxHeroes)
 			return; // (with town heroes left out of the count above: never more than the game allows)
-		if(spendable()[GameResID::GOLD] < GameConstants::HERO_GOLD_COST + (special ? 0 : reserve))
+		// (rehireLeader) our main hero comes back from all the gold there is
+		if(leaderBack ? cb->getResourceAmount(EGameResID::GOLD) < GameConstants::HERO_GOLD_COST
+			: spendable()[GameResID::GOLD] < GameConstants::HERO_GOLD_COST + (special ? 0 : reserve))
 			return;
 
 		// our hero stands in the gate: park him in the garrison while hiring, then swap back

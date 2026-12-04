@@ -181,6 +181,19 @@ public:
 	void noteSurrender(HeroTypeID hero);
 	/// (rehireLeader) our hero retreated from a lost battle (called from the network thread)
 	void noteRetreat(const CGHeroInstance * hero);
+	/// (rehireLeader) our main hero retreated this week and can still be hired back
+	bool leaderWaitsInTavern() const;
+	/// (mustPick) what lies so near that it must be taken now (owner's rules 2 and 3 of 4.12.2026)
+	std::optional<Target> mustPickTarget(const CGHeroInstance * hero, const CPathsInfo & paths);
+	/// (firstShooter 2) first week: the main hero goes home himself for the first shooters
+	std::optional<Target> shooterFetchTarget(const CGHeroInstance * hero, const CPathsInfo & paths);
+	int fetchLog = -1;    ///< (firstShooter 2) the last day of the first week a trip home for the first shooters was under way
+	int fetchLogged = -1; ///< ... the day it was last logged
+	bool mustPickKind(const CGHeroInstance * hero, const ObservedObject & object, const CGObjectInstance * instance) const;
+	std::set<std::pair<int, int>> mustPickTried; ///< (mustPick) hero, object - been there today (not forced again)
+	std::set<std::pair<int, int>> mustPickLogged; ///< (mustPick) hero, object - logged today
+	std::set<ObjectInstanceID> fetchDone; ///< (firstShooter 2) towns the main hero fetched its first shooters from in week 1
+	int mustPickDay = -1;
 
 private:
 	FairAIGateway & gateway;

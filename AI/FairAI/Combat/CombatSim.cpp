@@ -843,12 +843,12 @@ double SimState::sideValue(BattleSide side) const
 		const double WOUND_WEIGHT = 0.1;
 		for(const auto & u : units)
 			if(u.side == side && u.alive())
-				total += u.value * (u.count - WOUND_WEIGHT * (1.0 - static_cast<double>(u.firstHP) / u.maxHP));
+				total += u.worthScale * u.value * (u.count - WOUND_WEIGHT * (1.0 - static_cast<double>(u.firstHP) / u.maxHP));
 		return total;
 	}
 	for(const auto & u : units)
 		if(u.side == side)
-			total += u.remainingValue();
+			total += u.worthScale * u.remainingValue();
 	return total;
 }
 
@@ -2153,6 +2153,9 @@ void SimState::playDefault(int unit)
 		if(over)
 			own = stanceAfterKite[static_cast<int>(u.side)];
 	}
+	// (drainPlan) the units that drain life go for the enemy, the others hold their ground
+	if(own == Stance::DRAIN)
+		own = u.lifeDrain > 0 ? Stance::CHARGE : Stance::HOLD;
 
 	if(canShoot(unit))
 	{
@@ -2658,8 +2661,23 @@ Forecast forecastBattle(const std::vector<StackSpec> & stacks, BattleSide ownSid
 	Forecast result;
 	result.ownBefore = base.sideValue(ownSide);
 	result.enemyBefore = base.sideValue(other);
-	static const std::array<Stance, 4> ownPlans = {Stance::HOLD, Stance::CHARGE, Stance::AMBUSH, Stance::GUARD};
-	const int stances = std::clamp(options.ownStances, 2, 4);
+	std::vector<Stance> ownPlans = {Stance::HOLD, Stance::CHARGE, Stance::AMBUSH, Stance::GUARD};
+	ownPlans.resize(std::clamp(options.ownStances, 2, 4));
+	if(options.drain)
+	{
+		// (drainPlan) troops that drain life, and others that could hold back
+		bool drainer = false;
+		bool other = false;
+		for(const auto & u : base.units)
+		{
+			if(u.side != ownSide || !u.alive())
+				continue;
+			(u.lifeDrain > 0 ? drainer : other) = true;
+		}
+		if(drainer && other)
+			ownPlans.push_back(Stance::DRAIN);
+	}
+	const int stances = static_cast<int>(ownPlans.size());
 	result.plans = ownSpells.empty() ? stances : 2 * stances;
 	for(int plan = 0; plan < result.plans; ++plan)
 	{
