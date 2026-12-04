@@ -1,0 +1,17 @@
+== m-islands-2p
+$ /usr/bin/python3 /home/alex/fairai/vcmi/arena/run_tournament.py play --client /home/alex/fairai/snap/9f0fbc694b/vcmiclient --ai FairAI+FairAI --opponent Nullkiller2+BattleAI --jobs 8 --seed 66 --out /home/alex/fairai/runs/144-all2-m-islands-2p-s66/m-islands-2p --variants {"spsupply": {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}, "spall2": {"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 2, "expPlaces": 1, "artCarry": 2, "pathPickup": 1, "homeFirst": 1, "fightForecast": 2, "spellForecast": 1, "castForecast": 1, "sites": 1, "garrisonBehind": 1, "approachGuards": 1}} --pool mixh1-m-islands-2p --max-days 300 --timeout 7200 --stall-seconds 300 --base-port 7000 --mods hota
+playing 24 matches (2 variants x 12 on 6 maps) with 8 parallel job(s)
+spsupply: match    1 FairAI+FairAI as blue of 2: victory winner=blue day=57 score=1.00 [138.7s]
+spall2: match    2 FairAI+FairAI as red of 2: victory winner=red day=73 score=1.00 [208.1s]
+spsupply: match    4 FairAI+FairAI as red of 2: victory winner=red day=63 score=1.00 [123.8s]
+spsupply: match    2 FairAI+FairAI as red of 2: victory winner=red day=80 score=1.00 [321.6s]
+spall2: match    0 FairAI+FairAI as red of 2: victory winner=red day=102 score=1.00 [326.2s]
+spsupply: match    0 FairAI+FairAI as red of 2: victory winner=red day=108 score=1.00 [333.3s]
+spall2: match    4 FairAI+FairAI as red of 2: victory winner=red day=73 score=1.00 [189.1s]
+spall2: match    1 FairAI+FairAI as blue of 2: victory winner=red day=134 score=0.00 [407.7s]
+spall2: match    3 FairAI+FairAI as blue of 2: victory winner=red day=122 score=0.00 [431.2s]
+spsupply: match    7 FairAI+FairAI as blue of 2: victory winner=blue day=71 score=1.00 [91.1s]
+spall2: match    8 FairAI+FairAI as red of 2: victory winner=red day=46 score=1.00 [44.8s]
+spsupply: match    6 FairAI+FairAI as red of 2: victory winner=red day=92 score=1.00 [233.5s]
+spsupply: match    9 FairAI+FairAI as blue of 2: victory winner=blue day=59 score=1.00 [60.8s]
+spall2: match    9 FairAI+FairAI as blue of 2: victory winner=red day=42 score=0.00 [60.6s]
