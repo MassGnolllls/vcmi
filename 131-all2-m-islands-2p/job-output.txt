@@ -23,3 +23,23 @@ spsupply: match    5 FairAI+FairAI as blue of 2: victory winner=red day=151 scor
 spall2: match    7 FairAI+FairAI as blue of 2: victory winner=blue day=70 score=1.00 [162.7s]
 spsupply: match   11 FairAI+FairAI as blue of 2: victory winner=blue day=89 score=1.00 [186.1s]
 spall2: match   10 FairAI+FairAI as red of 2: victory winner=red day=119 score=1.00 [343.1s]
+spsupply: match   10 FairAI+FairAI as red of 2: victory winner=red day=160 score=1.00 [517.7s]
+spall2: match   11 FairAI+FairAI as blue of 2: victory winner=red day=206 score=0.00 [633.1s]
+# A/B test (2 configs, seeds 65)
+
+Paired against `spsupply`: mean difference over the games both played (95% CI). score = army share at the day limit, towns = share of the towns held; both 1 for a win and 0 for a loss.
+
+| config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
+|---|---|---|---|---|---|---|---|---|---|
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 12 | 9 | 2 | 0.828 ± 0.219 | - | 0.819 ± 0.218 | - | 12 |
+| spall2 | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 2, "expPlaces": 1, "artCarry": 2, "pathPickup": 1, "homeFirst": 1, "fightForecast": 2, "spellForecast": 1, "castForecast": 1, "sites": 1, "garrisonBehind": 1, "approachGuards": 1}` | 12 | 5 | 5 | 0.562 ± 0.282 | -0.266 ± 0.420 | 0.556 ± 0.280 | -0.264 ± 0.415 | 12 |
+
+# Matrix test: 5 map categories, configs spsupply, spall2, seeds 65
+
+Score: 1 = win, 0 = loss, otherwise army share per seat at the day limit (0.5 = parity). ± = 95 % interval. Won and lost count the games decided before the day limit.
+
+| category | spsupply (games, score, decided) | spall2 (games, score, decided) | spall2 − spsupply |
+|---|---|---|---|
+| m-islands-2p | 12, 0.828 ± 0.219, 9 won 2 lost | 12, 0.562 ± 0.282, 5 won 5 lost | -0.266 ± 0.420 (12) |
+| **mean of categories** | 0.828 | 0.562 | -0.266 (all games: -0.266 ± 0.420) |
+
