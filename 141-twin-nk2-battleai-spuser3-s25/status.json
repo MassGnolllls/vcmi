@@ -1,9 +1,12 @@
 {
  "job": "141-twin-nk2-battleai-spuser3-s25",
- "state": "running",
+ "state": "done",
  "commit": "1a322f607baed197f86395ee01e740f584b20571",
  "host": "DESKTOP-EFJ0RGH",
  "cpus": 12,
  "started": "2026-12-04T08:28:11",
- "note": "spuser3: the owner's start file 'spall' as of 4.12.2026, 8:00 (useTactics back in, safeExits, battleSettle 400; formation and closeIn out). Seed 25. Base: spsupply (089-091)."
+ "note": "spuser3: the owner's start file 'spall' as of 4.12.2026, 8:00 (useTactics back in, safeExits, battleSettle 400; formation and closeIn out). Seed 25. Base: spsupply (089-091).",
+ "returncode": 0,
+ "finished": "2026-12-04T09:07:39",
+ "minutes": 39.4
 }
