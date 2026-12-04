@@ -432,6 +432,8 @@ void Params::loadOverrides(int playerIndex)
 	read("battleSettle", battleSettle);
 	read("rehireLeader", rehireLeader);
 	read("mustPick", mustPick);
+	read("riskCheck", riskCheck);
+	read("riskSafeShare", riskSafeShare);
 	read("raiseDead", raiseDead);
 	read("drainPlan", drainPlan);
 	read("skeletonCare", skeletonCare);
@@ -3385,13 +3387,16 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 		// by army values such fights were lost outright too often; the simulator may overrule that -
 		// when the fight against the largest number is a clear win as simulated (not scaled down).
 		const FightForecast top = most > result.highCount ? fight(most) : result.high;
-		if(!top.win || top.lossShare > params.forecastSafeShare)
+		// (riskCheck) such a fight must keep 70 % of the army, not half: the battle is close, and close
+		// battles go either way (the same one 42 times: 31 % lost on average, twice the whole army)
+		if(!top.win || top.lossShare > (params.riskCheck ? params.riskSafeShare : params.forecastSafeShare))
 		{
 			result.verdict = "may be as strong as we are";
 			return result;
 		}
 	}
-	const double scale = result.calibration;
+	// (riskCheck) what our cheaper fights cost below their forecast says nothing about a close one
+	const double scale = params.riskCheck && belowWorstCase ? std::max(1.0, result.calibration) : result.calibration;
 	result.share = 0.5 * (std::min(1.0, scale * result.low.lossShare) + std::min(1.0, scale * result.high.lossShare));
 	const double mana = 0.5 * (result.low.manaShare + result.high.manaShare); // the spell points the fight takes, priced like troops
 	const double limit = isMain(hero) ? std::min(0.6, params.maxLossShare + params.maxLossShareIdle * idleDays) : (leads(hero) ? params.maxLossShare : params.maxLossShareSecondary);
@@ -12783,6 +12788,10 @@ void AdventureAI::shedMisfits(const CGHeroInstance * hero)
 		const int count = stack->getCount();
 		const CGTownInstance * town = hero->getVisitedTown();
 		const CArmedInstance * keep = town && town->tempOwner == me ? town->getUpperArmy() : nullptr;
+		// the hero is the town's garrison itself: no other army there to keep them, and a stack merged
+		// into its own slot crashes the server (map::at in joinStack - run of 5.12.2026)
+		if(keep == hero)
+			return;
 		const SlotID room = keep ? keep->getSlotFor(kind) : SlotID();
 		logAi->info("FairAI %s: %s %s %d %s: the rest of the army fights better without them (+%.0f)", me.toString(), hero->getNameTranslated(),
 			room.validSlot() ? "leaves in the garrison" : "lets go", count, kind.toCreature()->getJsonKey(), bestGain);
@@ -13845,6 +13854,29 @@ std::pair<BuildingID, int> AdventureAI::nextStepTo(const CGTownInstance * town, 
 	return {candidate, steps};
 }
 
+ResourceSet AdventureAI::missingChainCost(const CGTownInstance * town, BuildingID goal) const
+{
+	ResourceSet total;
+	if(!town || goal == BuildingID::NONE)
+		return total;
+	const auto & buildings = town->getTown()->buildings;
+	std::set<BuildingID> counted;
+	std::vector<BuildingID> open = {goal};
+	while(!open.empty() && counted.size() < 40)
+	{
+		const BuildingID building = open.back();
+		open.pop_back();
+		if(town->hasBuilt(building) || !buildings.count(building) || !counted.insert(building).second)
+			continue;
+		total += buildings.at(building)->resources;
+		// what it needs directly (its predecessor too); what those need comes with them
+		const auto needs = town->genBuildingRequirements(building, false).getFulfillmentCandidates([town](const BuildingID & b) { return town->hasBuilt(b); });
+		for(const BuildingID & need : needs)
+			open.push_back(need);
+	}
+	return total;
+}
+
 void AdventureAI::buildInTown(const CGTownInstance * town)
 {
 	const CTown * info = town->getTown();
@@ -13954,7 +13986,31 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 	if(params.firstShooter && firstShooterTown == town->id)
 	{
 		const BuildingID goal = firstShooterGoal(town);
-		if(goal != BuildingID::NONE && !town->hasBuilt(goal))
+		// (firstShooter 2) owner's word of 4.12.2026 23:38: while we cannot afford them - the rare resources
+		// of every building still missing up to them are not in stock (gold, wood and ore come daily: 5 wood
+		// held the Grand Elves back for two days) - the usual build order goes on (the Arch Magi want
+		// mercury, sulfur, crystal and gems)
+		bool affordable = true;
+		if(params.firstShooter >= 2 && goal != BuildingID::NONE && !town->hasBuilt(goal))
+		{
+			const ResourceSet need = missingChainCost(town, goal);
+			const ResourceSet have = spendable();
+			std::string lacking;
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			{
+				if(res == GameResID::GOLD || res == GameResID::WOOD || res == GameResID::ORE || need[res] <= have[res])
+					continue;
+				affordable = false;
+				lacking += boost::str(boost::format("%s%d %s") % (lacking.empty() ? "" : ", ") % (need[res] - have[res]) % res.toResource()->getJsonKey());
+			}
+			if(!affordable && shooterChainLogDay != today)
+			{
+				shooterChainLogDay = today;
+				logAi->info("FairAI %s day %d: %s cannot be afforded yet in %s (missing %s) - the usual build order until then", me.toString(), today,
+					info->buildings.at(goal)->getNameTranslated(), town->getNameTranslated(), lacking);
+			}
+		}
+		if(affordable && goal != BuildingID::NONE && !town->hasBuilt(goal))
 		{
 			const auto [step, steps] = nextStepTo(town, goal);
 			const EBuildingState state = cb->canBuildStructure(town, step);

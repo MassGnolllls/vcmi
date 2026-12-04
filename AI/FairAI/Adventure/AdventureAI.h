@@ -872,6 +872,9 @@ private:
 	ResourceSet firstShooterReserve() const;
 	/// (firstShooter) the dwelling of that creature in its upgraded form
 	BuildingID firstShooterGoal(const CGTownInstance * town) const;
+	/// what the buildings still missing up to (and with) the goal cost together
+	ResourceSet missingChainCost(const CGTownInstance * town, BuildingID goal) const;
+	int shooterChainLogDay = -1; ///< (firstShooter 2) the day "not affordable yet" was last logged
 	/// (firstShooter) the next building on the way to a goal, and how many steps the way has
 	std::pair<BuildingID, int> nextStepTo(const CGTownInstance * town, BuildingID goal) const;
 	double buildingValue(const CGTownInstance * town, BuildingID building) const;
