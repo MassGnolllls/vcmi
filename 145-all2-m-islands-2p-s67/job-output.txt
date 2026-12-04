@@ -18,3 +18,28 @@ spsupply: match    8 FairAI+FairAI as red of 2: victory winner=blue day=77 score
 spall2: match    9 FairAI+FairAI as blue of 2: victory winner=red day=36 score=0.00 [48.4s]
 spall2: match    8 FairAI+FairAI as red of 2: victory winner=red day=95 score=1.00 [193.2s]
 spall2: match    6 FairAI+FairAI as red of 2: victory winner=red day=101 score=1.00 [239.3s]
+spall2: match    5 FairAI+FairAI as blue of 2: victory winner=blue day=124 score=1.00 [435.9s]
+spsupply: match   11 FairAI+FairAI as blue of 2: victory winner=blue day=104 score=1.00 [226.4s]
+spall2: match   10 FairAI+FairAI as red of 2: victory winner=red day=131 score=1.00 [343.8s]
+spall2: match    7 FairAI+FairAI as blue of 2: victory winner=red day=183 score=0.00 [522.3s]
+spsupply: match    6 FairAI+FairAI as red of 2: timeout winner= day=301 score=0.41 [665.2s]
+spsupply: match   10 FairAI+FairAI as red of 2: timeout winner= day=301 score=0.19 [603.8s]
+spall2: match   11 FairAI+FairAI as blue of 2: victory winner=blue day=171 score=1.00 [648.6s]
+# A/B test (2 configs, seeds 67)
+
+Paired against `spsupply`: mean difference over the games both played (95% CI). score = army share at the day limit, towns = share of the towns held; both 1 for a win and 0 for a loss.
+
+| config | params | games | won | lost | score | diff vs base | towns | diff vs base | pairs |
+|---|---|---|---|---|---|---|---|---|---|
+| spsupply | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2}` | 12 | 8 | 2 | 0.717 ± 0.244 | - | 0.681 ± 0.268 | - | 12 |
+| spall2 | `{"statPlaces": 1, "collectorRing": 2, "dwellingRounds": 1, "supplyRuns": 2, "supplyShare": 0.1, "supplyWeek": 1, "scouts": -2, "payEval": 2, "expPlaces": 1, "artCarry": 2, "pathPickup": 1, "homeFirst": 1, "fightForecast": 2, "spellForecast": 1, "castForecast": 1, "sites": 1, "garrisonBehind": 1, "approachGuards": 1}` | 12 | 10 | 2 | 0.833 ± 0.220 | +0.117 ± 0.375 | 0.833 ± 0.220 | +0.153 ± 0.397 | 12 |
+
+# Matrix test: 5 map categories, configs spsupply, spall2, seeds 67
+
+Score: 1 = win, 0 = loss, otherwise army share per seat at the day limit (0.5 = parity). ± = 95 % interval. Won and lost count the games decided before the day limit.
+
+| category | spsupply (games, score, decided) | spall2 (games, score, decided) | spall2 − spsupply |
+|---|---|---|---|
+| m-islands-2p | 12, 0.717 ± 0.244, 8 won 2 lost | 12, 0.833 ± 0.220, 10 won 2 lost | +0.117 ± 0.375 (12) |
+| **mean of categories** | 0.717 | 0.833 | +0.117 (all games: +0.117 ± 0.375) |
+
