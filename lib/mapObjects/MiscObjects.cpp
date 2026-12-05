@@ -56,7 +56,9 @@ void CTeamVisited::setPropertyDer(ObjProperty what, ObjPropertyID identifier)
 
 bool CTeamVisited::wasVisited(PlayerColor player) const
 {
-	return wasVisited(cb->getPlayerState(player)->team);
+	// no player state (a spectator, a neutral colour): visited nothing - see CRewardableObject::wasVisited
+	const auto * state = cb->getPlayerState(player, false);
+	return state && wasVisited(state->team);
 }
 
 bool CTeamVisited::wasVisited(const CGHeroInstance * h) const
