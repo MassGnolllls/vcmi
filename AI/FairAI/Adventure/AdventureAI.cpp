@@ -16417,15 +16417,24 @@ bool AdventureAI::expedition() const
 	}
 	if(!islandReached)
 		return false;
-	// the home island first: a town on it that is not ours (nor an ally's) is taken before the voyage
+	// the home island first: a town on it that is not ours (nor an ally's) is taken before the voyage - one
+	// our main hero can get to at all (the map has towns walled in by mountains: on the owner's map a neutral
+	// castle that nobody took in 300 days kept the main hero at home)
 	const auto known = perception.knownObjects();
 	bool awayTown = false;
+	std::shared_ptr<CPathsInfo> way;
 	for(const auto & [id, object] : known)
 	{
 		if(object.type != Obj::TOWN || object.owner == me || isAlly(object.owner))
 			continue;
 		if(homeTile(object.visitablePos))
 		{
+			const auto * leader = ownHero(mainHero);
+			if(leader && !way)
+				way = computePaths(leader, true, 30);
+			const CGPathNode * node = way ? way->getPathInfo(object.visitablePos) : nullptr;
+			if(leader && (!node || !node->reachable()))
+				continue;
 			if(expeditionLog != today)
 				logAi->info("FairAI %s day %d: no voyage yet - the town at %s on our island is not ours", me.toString(), today, object.visitablePos.toString());
 			expeditionLog = today;
