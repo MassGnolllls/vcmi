@@ -1228,6 +1228,9 @@ void AIGateway::battleEnd(const BattleID & battleID, const BattleResult * br, Qu
 	battlename.clear();
 
 	CAdventureAI::battleEnd(battleID, br, queryID);
+	// (FairAI fork) the battle AI shares our callback and may leave waitTillRealize off - our requests are
+	// answered before we go on (else the end of the turn is requested again and again, without end)
+	myCb->waitTillRealize = true;
 
 	// gosolo
 	if(queryID != QueryID::NONE && myCb->getPlayerState(playerID)->isHuman())

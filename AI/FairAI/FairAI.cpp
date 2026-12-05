@@ -755,6 +755,9 @@ void FairAIGateway::battleEnd(const BattleID & battleID, const BattleResult * br
 		}
 	}
 	CAdventureAI::battleEnd(battleID, br, queryID);
+	// the battle AI shares our callback (another one than FairAI's, e.g. MMAI with its fallback, may leave
+	// waitTillRealize switched off): our requests are answered before we go on
+	cb->waitTillRealize = true;
 
 	if(queryID != QueryID::NONE && cb->getPlayerState(playerID)->isHuman())
 	{

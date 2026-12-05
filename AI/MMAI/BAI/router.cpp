@@ -138,7 +138,14 @@ Router::Router()
 Router::~Router()
 {
 	info("--- destructor ---");
-	cb->waitTillRealize = wasWaitingForRealize;
+	// The scripted fallback (BattleAI, StupidAI) was given the same callback after this router had switched
+	// waitTillRealize off - it remembers "off" and puts it back when it is destroyed. Destroyed after this
+	// body (as a member), it left the adventure AI's callback switched off for good: Nullkiller2 then sent
+	// "end turn" without waiting for the answer, forever (FairAI fork, 5.12.2026: crash on day 1 whenever
+	// the MMAI models could not be loaded). The fallback goes first, then the flag is restored.
+	bai.reset();
+	if(cb)
+		cb->waitTillRealize = wasWaitingForRealize;
 }
 
 void Router::initBattleInterface(std::shared_ptr<Environment> ENV, std::shared_ptr<CBattleCallback> CB)
