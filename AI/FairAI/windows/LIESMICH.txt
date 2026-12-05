@@ -25,6 +25,8 @@ Wo stellt man die KI ein?
 
 Was liegt wo?
   VCMI-FairAI\      das Programm (wird bei jedem Update ersetzt)
+                    darin MMAI-models\: die beiden offiziellen Modelle der Mod MMAI 1.5. MMAI nimmt
+                    sie nur, wenn die Modelle deiner MMAI-Mod nicht geladen werden können.
   Einstellungen\    die Einstellungen dieses VCMI (beim ersten Mal eine Kopie deiner bisherigen;
                     bleiben bei Updates erhalten)
   Gemeinsam mit deiner bisherigen Installation genutzt werden die Spieldaten, Karten, Mods und

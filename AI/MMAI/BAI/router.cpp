@@ -14,6 +14,7 @@
 #include "callback/CDynLibHandler.h"
 #include "callback/IGameInfoCallback.h"
 #include "filesystem/Filesystem.h"
+#include "VCMIDirs.h"
 #include "json/JsonUtils.h"
 
 #include "BAI/base.h"
@@ -41,6 +42,55 @@ namespace
 		std::string fallbackName;
 	};
 
+	// FairAI package: the official models of the MMAI mod (version 1.5, Apache License 2.0; the archive the build
+	// takes is pinned by its SHA-256) lie in the folder MMAI-models next to the game. They are used only when the
+	// models the mod's settings name cannot be loaded - missing, or of a format this MMAI does not read (a newer
+	// mod's models have version 15, this code reads 13) - so that MMAI fights instead of its scripted fallback.
+	std::string packagedModel(const std::string & key, const std::string & wanted)
+	{
+		boost::system::error_code ec;
+		const auto dir = boost::filesystem::absolute(VCMIDirs::get().binaryPath() / "MMAI-models", ec);
+		if(ec || !boost::filesystem::is_directory(dir, ec))
+			return {};
+		std::vector<std::string> found;
+		for(boost::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+		{
+			const auto name = it->path().filename().string();
+			if(name.size() > key.size() + 6 && name.compare(0, key.size() + 1, key + "-") == 0
+			   && name.compare(name.size() - 5, 5, ".onnx") == 0)
+				found.push_back(name);
+		}
+		if(found.empty())
+			return {};
+		std::sort(found.begin(), found.end());
+		// the model the settings name, if it is there; otherwise the newest by name
+		std::string pick = found.back();
+		const auto stem = wanted.substr(0, wanted.rfind(".onnx"));
+		for(const auto & name : found)
+			if(!stem.empty() && name.compare(0, stem.size(), stem) == 0)
+				pick = name;
+		return (dir / pick).string();
+	}
+
+	void loadPackagedModel(ModelRepository & repo, const std::string & key, const std::string & wanted)
+	{
+		const auto file = packagedModel(key, wanted);
+		if(file.empty())
+			return;
+		logAi->info("MMAI: the %s model of the mod could not be loaded - using the one that comes with the FairAI package: %s", key, file);
+		try
+		{
+			if(file.find("-stochastic") != std::string::npos)
+				repo.models.try_emplace(key, std::make_unique<NNModelStochastic>(file, repo.temperature, repo.seed));
+			else
+				repo.models.try_emplace(key, std::make_unique<NNModel>(file, repo.temperature, repo.seed));
+		}
+		catch(std::exception & e)
+		{
+			logAi->error("MMAI: error loading the packaged " + key + " model: " + std::string(e.what()));
+		}
+	}
+
 	std::unique_ptr<ModelRepository> InitModelRepository()
 	{
 		auto repo = std::make_unique<ModelRepository>();
@@ -48,6 +98,11 @@ namespace
 		if(!json.isStruct())
 		{
 			logAi->error("Could not load MMAI config. Is MMAI mod enabled?");
+			// the packaged models with the mod's own settings (temperature 0.5, a random seed)
+			repo->temperature = 0.5;
+			repo->seed = CRandomGenerator::getDefault().nextInt();
+			for(const std::string key : {"attacker", "defender"})
+				loadPackagedModel(*repo, key, "");
 			std::string fallback = "BattleAI";
 			logAi->debug("MMAI: preparing fallback model: %s", fallback);
 			repo->fallbackModel = std::make_unique<ScriptedModel>(fallback);
@@ -100,6 +155,9 @@ namespace
 			{
 				logAi->error("MMAI: error loading " + key + ": " + std::string(e.what()));
 			}
+
+			if(!repo->models.count(key))
+				loadPackagedModel(*repo, key, json["models"][key].String());
 		}
 
 		auto fallback = json["fallback"].isNull() ? "BattleAI" : json["fallback"].String();
