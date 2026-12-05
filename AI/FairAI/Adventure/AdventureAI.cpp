@@ -2028,7 +2028,8 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				targets.push_back(t);
 			}
 		}
-		if(targets.empty() && !isMain(hero) && !hero->getVisitedTown() && !(chainActive && chainLinkOf(heroId)))
+		if(targets.empty() && !isMain(hero) && !hero->getVisitedTown() && !(chainActive && chainLinkOf(heroId))
+			&& !sanctuaries.count(hero->visitablePos())) // (sheltering in a Sanctuary it stays: else out, threatened, back in - all day)
 		{
 			// An idle hero does not stay out in the open: a hero cannot walk through another, so one
 			// standing in a pass locks our own heroes in (a whole game was lost with the main hero
