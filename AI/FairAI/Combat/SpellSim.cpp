@@ -356,4 +356,65 @@ std::vector<SimSpell> describeSpells(const HeroSpec & spec, BattleSide side, con
 	return result;
 }
 
+std::vector<CasterSpell> describeCreatureSpells(const std::vector<StackSpec> & stacks, int caster)
+{
+	std::vector<CasterSpell> result;
+	if(caster < 0 || caster >= static_cast<int>(stacks.size()) || !stacks[caster].bearer || stacks[caster].count <= 0)
+		return result;
+	const StackSpec & spec = stacks[caster];
+	const IBonusBearer & bearer = *spec.bearer->getBonusBearer();
+	// how often it may cast in a battle, and its power: the game counts it by the number of creatures
+	if(bearer.valOfBonuses(BonusType::CASTS) <= 0)
+		return result;
+	const int power = bearer.valOfBonuses(BonusType::CREATURE_SPELL_POWER) * spec.count / 100;
+	const auto known = bearer.getBonusesOfType(BonusType::SPELLCASTER);
+	for(const auto & bonus : *known)
+	{
+		const SpellID id = bonus->subtype.as<SpellID>();
+		const CSpell * spell = id.hasValue() ? id.toSpell() : nullptr;
+		if(!spell || !spell->isCombat() || !spell->isDamage())
+			continue;
+		const int mastery = std::clamp(bonus->val, 0, 3);
+		const auto & info = spell->getLevelInfo(mastery);
+		const JsonNode * effect = nullptr;
+		for(const auto & [name, node] : info.battleEffects.Struct())
+		{
+			if(node["type"].String() == "core:damage" && !node["indirect"].Bool())
+				effect = &node;
+		}
+		if(!effect || (*effect)["killByPercentage"].Bool() || (*effect)["killByCount"].Bool())
+			continue;
+		CasterSpell entry;
+		entry.spell.id = spell->getIndex();
+		entry.spell.everyUnit = info.range.empty();
+		entry.spell.sparesOwn = info.smartTarget;
+		for(int distance : info.range)
+		{
+			if(distance >= 0 && distance < static_cast<int>(entry.spell.layer.size()))
+				entry.spell.layer[distance] = true;
+		}
+		if((*effect)["chainLength"].Integer() > 1)
+		{
+			entry.spell.chain = static_cast<int>((*effect)["chainLength"].Integer());
+			entry.spell.chainFactor = (*effect)["chainFactor"].Float();
+		}
+		const int64_t raw = spell->calculateRawEffectValue(mastery, power, 1);
+		bool harmsEnemy = false;
+		entry.spell.damage.reserve(stacks.size());
+		for(const auto & stack : stacks)
+		{
+			const IBonusBearer & target = *stack.bearer->getBonusBearer();
+			const double damage = raw * spellDamageShare(*spell, target, stack.type ? stack.type->getId() : CreatureID());
+			entry.spell.damage.push_back(damage);
+			harmsEnemy = harmsEnemy || (damage > 0 && stack.side != spec.side);
+		}
+		// the game draws one of the spells with a weight at random each turn (faerie dragons); one without
+		// may be chosen
+		entry.weight = bonus->parameters && bonus->parameters->toNumber() > 0 ? bonus->parameters->toNumber() : 0;
+		if(harmsEnemy)
+			result.push_back(std::move(entry));
+	}
+	return result;
+}
+
 }

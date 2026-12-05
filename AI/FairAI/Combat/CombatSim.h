@@ -140,6 +140,7 @@ struct SimUnit
 	bool alive() const { return count > 0; }
 	int64_t totalHP() const { return count > 0 ? static_cast<int64_t>(count - 1) * maxHP + firstHP : 0; }
 	double worthScale = 1.0; ///< (skeletonCare) what the unit is worth to its own side beyond its AI value - counted where a battle's end is judged (sideValue) only
+	int casts = 0;           ///< (casterForecast) spells it may still cast by itself in this battle (faerie dragons); forecasts only
 	double remainingValue() const { return count > 0 ? value * (count - 1 + static_cast<double>(firstHP) / maxHP) : 0.0; }
 };
 
@@ -154,6 +155,15 @@ struct SimSpell
 	int chain = 1;                ///< jumps on until it has hit this many units, friend or foe (chain lightning) ...
 	double chainFactor = 1.0;     ///< ... each with this share of the damage before
 	std::vector<double> damage;   ///< per unit: health it takes off a unit it hits first; 0 = the unit is immune. Without the chance to resist
+};
+
+/// (casterForecast) A damage spell a creature casts by itself (faerie dragons): what it does at the
+/// stack's full number, and its weight among the spells the game draws at random for it each turn
+/// (0: a spell it may choose freely)
+struct CasterSpell
+{
+	SimSpell spell;
+	double weight = 0;
 };
 
 /// The hero of one side in a forecast
@@ -295,6 +305,8 @@ public:
 	const DamageTable * damage = nullptr;
 	std::array<Stance, 2> stance = {Stance::CHARGE, Stance::CHARGE}; ///< indexed by side
 	std::array<SimHero, 2> heroes; ///< attacker, defender (forecasts; a battle's own search does not play the heroes yet)
+	/// (casterForecast) per unit: the spells it casts by itself (forecasts only; owned by the caller)
+	const std::vector<std::vector<CasterSpell>> * casterSpells = nullptr;
 
 	/// Build from the real battle. `units` order must match the damage table.
 	void init(const CBattleInfoCallback & cb, const std::vector<const battle::Unit *> & battleUnits, const DamageTable & table, bool abilities = true);
@@ -405,6 +417,11 @@ private:
 	void afterHit(int attacker, int target, bool ranged, double share, bool far = false);
 	/// fear spread by one side's units takes turns from the other side (called once the units are described)
 	void applyFear();
+	/// (casterForecast) A creature that casts by itself casts instead of its blow when the spell is worth
+	/// more - the spell the game draws for it at random, as an expected value. True if it did.
+	bool creatureCast(int unit);
+	/// The aim where a spell of `side` does most: its gain, and the units it hits
+	double bestSpellAim(const SimSpell & spell, BattleSide side, std::vector<std::pair<int, double>> & hits) const;
 	/// What a spell does if it is aimed at unit `aim` or hex `hex`: the units it hits and the health each
 	/// loses (resisting counted in as an expected value). Returns the caster's gain in value.
 	double spellHits(const SimSpell & spell, BattleSide caster, int aim, BattleHex hex, std::vector<std::pair<int, double>> & hits) const;
@@ -456,6 +473,7 @@ struct ForecastOptions
 	int guardRounds = 6;  ///< ... for this many rounds, by its stance afterwards (the opening decides; the model costs time)
 	int kiteTurns = 0;    ///< > 0 (with guardTurns): one more plan, "shoot and stay out of reach" (playKite), turning to fight tried after each of this many rounds; the guards by the model to the end
 	bool drain = false;   ///< (drainPlan) one more plan where we have troops that drain life: they alone go for the enemy, the others hold back
+	bool casters = false; ///< (casterForecast) creatures that cast damage spells by themselves (faerie dragons) cast them
 };
 
 Forecast forecastBattle(const std::vector<StackSpec> & stacks, BattleSide ownSide, const JsonNode & layout, int maxRounds = 30, Stance enemyStance = Stance::CHARGE,
