@@ -704,7 +704,9 @@ private:
 	HomeCall homeCallFor(const CGHeroInstance * leader) const;
 	/// the main hero's targets on an expedition: on the home island only what the rule allows; true: nothing
 	/// beyond the water is among them - the sea is the way on
-	bool expeditionFilter(const CGHeroInstance * hero, std::vector<Target> & targets);
+	bool expeditionFilter(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets);
+	int expeditionFetchLog = -1;
+	std::map<ObjectInstanceID, int> fetchedAt; ///< (islandRule) town -> the day the main hero was there for its troops
 	/// Town Portal on an expedition (Advanced or Expert Earth Magic): to a town to defend, to a town next to an
 	/// enemy hero to beat, home for troops, and back. True if it took the hero somewhere
 	bool expeditionPortal(const CGHeroInstance * hero);
@@ -713,6 +715,8 @@ private:
 	int3 reservedBoat{-1, -1, -1}; ///< (islandRule) where the boat bought for the main hero lies
 	int boatDay = -1;
 	int boatsToday = 0;
+	std::set<std::pair<int, int3>> yardTried; ///< hero, shipyard it stood at today without buying
+	int yardDay = -1;
 	int reservedBoatDay = -100;
 	int expeditionFilterLog = -1;
 	/// (islandRule) towns beyond the home island count this much more to the main hero on an expedition
