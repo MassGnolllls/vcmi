@@ -139,6 +139,23 @@ private:
 	bool drainPlan = false;    ///< (drainPlan) owner's rule 5 of 4.12.2026: one more plan - only our life drainers go for the enemy, the others hold back
 	bool skeletonCare = false; ///< (skeletonCare) owner's rule 8 of 4.12.2026: skeletons count more in a necromancer's army, less among living troops
 	bool ourNecromancer = false; ///< our hero of this battle raises the dead afterwards (Necromancy)
+	int raiseHold = 0;            ///< (raiseHold) owner's rule 4 of 5.12.2026: no last blow while the hero can still raise our dead
+	bool holdLogged = false;      ///< (raiseHold) said once per battle
+	const CGHeroInstance * ourHero = nullptr; ///< our hero in this battle (the game's object: its mana is current)
+	struct RaiseChance
+	{
+		const CSpell * spell = nullptr;
+		double lostHealth = 0; ///< what of our troops it could bring back
+		double power = 0;      ///< health one cast brings back at most
+	};
+	/// (raiseHold) a raising spell our hero has the mana for, and dead or hurt troops of ours it can bring back
+	std::optional<RaiseChance> raiseChance(const CBattleInfoCallback & battle) const;
+	/// (raiseHold) the enemy's last stack, when only one is left (war machines aside)
+	const battle::Unit * lastEnemyStack(const CBattleInfoCallback & battle) const;
+	/// (raiseHold) the last blow waits: the enemy's last stack could fall this round and the hero can still raise our dead
+	bool holdLastBlow(const CBattleInfoCallback & battle) const;
+	/// (raiseHold) cast the raising spell where it brings back most
+	bool castRaiseFirst(const BattleID & battleID);
 	void careForSkeletons(SimState & state, const CBattleInfoCallback & battle) const;
 	bool closeIn = false;      ///< from the player's FairAI parameters: troops that cannot shoot close in when the enemy outshoots us
 	bool planVsPlayers = false; ///< from the player's FairAI parameters: the battle plan is also used against the army of a player

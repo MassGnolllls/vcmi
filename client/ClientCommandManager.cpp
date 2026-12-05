@@ -9,6 +9,7 @@
  */
 #include "StdInc.h"
 #include "ClientCommandManager.h"
+#include "ArenaHarness.h"
 
 #include "Client.h"
 #include "adventureMap/CInGameConsole.h"
@@ -217,9 +218,13 @@ void ClientCommandManager::handleGoSolo(const std::string & argument, const std:
 	client.removeGUI();
 	for(const PlayerColor & color : humans)
 	{
-		messages.push_back("gosolo: " + color.toString() + " spielt jetzt " + ai + " (nochmal /gosolo: du uebernimmst wieder; /gosolo7: noch 7 Tage; /gosoloBUILD: Bau-Meldungen an/aus; /gosolo kampf: ihre Kaempfe zeigen oder nicht; /gosolo alle: auch die Kaempfe der anderen; /gosolo folgen: Helden folgen oder nicht)");
-		logGlobal->info("gosolo: player %s will be lead by %s", color.toString(), ai);
-		if(ai == "FairAI" && color == humans.front())
+		// a start file that gives the colours their AIs (FAI_SEATS) decides for this colour too
+		std::string colourAI = ai;
+		if(argument.empty() && !Arena::aiForPlayer(color).empty() && boost::filesystem::exists(VCMIDirs::get().fullLibraryPath("AI", Arena::aiForPlayer(color))))
+			colourAI = Arena::aiForPlayer(color);
+		messages.push_back("gosolo: " + color.toString() + " spielt jetzt " + colourAI + " (nochmal /gosolo: du uebernimmst wieder; /gosolo7: noch 7 Tage; /gosoloBUILD: Bau-Meldungen an/aus; /gosolo kampf: ihre Kaempfe zeigen oder nicht; /gosolo alle: auch die Kaempfe der anderen; /gosolo folgen: Helden folgen oder nicht)");
+		logGlobal->info("gosolo: player %s will be lead by %s", color.toString(), colourAI);
+		if(colourAI == "FairAI" && color == humans.front())
 		{
 			// which FairAI switches the start file turned on (FAI_PARAMS) - the owner sees at once whether
 			// the start file he used reached the game (3.12.2026: a test ran without them)
@@ -227,7 +232,7 @@ void ClientCommandManager::handleGoSolo(const std::string & argument, const std:
 			messages.push_back(extra && *extra ? std::string("gosolo: FairAI-Schalter aus der Startdatei: ") + extra
 				: std::string("gosolo: FairAI ohne Zusatz-Schalter (normale Version)"));
 		}
-		client.installNewPlayerInterface(CDynLibHandler::getNewAI(ai), color);
+		client.installNewPlayerInterface(CDynLibHandler::getNewAI(colourAI), color);
 		client.soloColors.insert(color);
 	}
 	session["aiSolo"].Bool() = true;

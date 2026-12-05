@@ -836,6 +836,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	raiseDead = params.raiseDead;
 	drainPlan = params.drainPlan != 0;
 	skeletonCare = params.skeletonCare != 0;
+	raiseHold = params.raiseHold;
 	modelSearch = params.modelSearch != 0;
 	kitePlan = params.kitePlan;
 	freeKite = params.freeKite;
@@ -856,6 +857,7 @@ void FairBattleAI::battleStart(const BattleID & battleID, const CCreatureSet * a
 		// callbacks of the look-ahead do not hand out the heroes)
 		const CGHeroInstance * ours = Side == BattleSide::ATTACKER ? hero1 : hero2;
 		ourNecromancer = ours && ours->hasBonusOfType(BonusType::IMPROVED_NECROMANCY) && ours->valOfBonuses(BonusType::UNDEAD_RAISE_PERCENTAGE) > 0;
+		ourHero = ours;
 	}
 	actionsSeen = 0;
 	Puppet::battleBegins();
@@ -868,6 +870,7 @@ void FairBattleAI::battleStart(const BattleID & battleID, const CCreatureSet * a
 	setBattleVerdict(playerID, BattleVerdict()); // (BattleAI asks the adventure AI too: never with the verdict of an earlier battle)
 	forecastLogged = false;
 	closeInLogged = false;
+	holdLogged = false;
 	spellCheckDone = false;
 	lastHealth.clear();
 	if(fallback)
@@ -1342,10 +1345,143 @@ bool FairBattleAI::trySpellSearch(const BattleID & battleID, const CStack * stac
 	return true;
 }
 
+const battle::Unit * FairBattleAI::lastEnemyStack(const CBattleInfoCallback & battle) const
+{
+	const battle::Unit * last = nullptr;
+	for(const auto * unit : battle.battleGetUnitsIf([this](const battle::Unit * u) { return u->alive() && !u->isGhost() && !u->isTurret() && u->unitSide() != side; }))
+	{
+		if(unit->hasBonusOfType(BonusType::SIEGE_WEAPON))
+			continue; // (a war machine does not hold a battle open)
+		if(last)
+			return nullptr;
+		last = unit;
+	}
+	return last;
+}
+
+std::optional<FairBattleAI::RaiseChance> FairBattleAI::raiseChance(const CBattleInfoCallback & battle) const
+{
+	const CGHeroInstance * hero = ourHero;
+	if(!hero || !hero->hasSpellbook())
+		return std::nullopt;
+	std::optional<RaiseChance> best;
+	for(SpellID id : {SpellID(SpellID::ANIMATE_DEAD), SpellID(SpellID::RESURRECTION)})
+	{
+		const CSpell * spell = id.toSpell();
+		if(!spell || !hero->canCastThisSpell(spell) || hero->mana < battle.battleGetSpellCost(spell, hero))
+			continue;
+		// Resurrection below Earth Magic advanced: the raised vanish after the battle
+		if(id == SpellID::RESURRECTION && hero->getSpellSchoolLevel(spell) < 2)
+			continue;
+		spells::BattleCast probe(&battle, hero, spells::Mode::HERO, spell);
+		const double power = static_cast<double>(spell->battleMechanics(&probe)->getEffectValue());
+		double lost = 0;
+		for(const auto * unit : battle.battleGetUnitsIf([this](const battle::Unit * u) { return u->unitSide() == side && !u->isGhost() && !u->isTurret(); }))
+		{
+			const bool undead = unit->hasBonusOfType(BonusType::UNDEAD);
+			const bool raisable = id == SpellID::ANIMATE_DEAD ? undead
+				: !undead && !unit->hasBonusOfType(BonusType::NON_LIVING) && !unit->hasBonusOfType(BonusType::MECHANICAL)
+					&& !unit->hasBonusOfType(BonusType::SIEGE_WEAPON);
+			if(!raisable || unit->isClone() || unit->unitBaseAmount() <= 0)
+				continue;
+			// a dead stack whose place another took cannot be raised
+			if(!unit->alive() && (!unit->getPosition().isValid() || battle.battleGetUnitByPos(unit->getPosition(), true)))
+				continue;
+			const double missing = static_cast<double>(unit->unitBaseAmount()) * unit->getMaxHealth() - static_cast<double>(unit->alive() ? unit->getAvailableHealth() : 0);
+			// (a whole creature at least: the spell brings back no fraction)
+			if(missing >= unit->getMaxHealth() && power >= unit->getMaxHealth())
+				lost += missing;
+		}
+		if(lost > 0 && (!best || lost > best->lostHealth))
+			best = RaiseChance{spell, lost, power};
+	}
+	return best;
+}
+
+bool FairBattleAI::holdLastBlow(const CBattleInfoCallback & battle) const
+{
+	if(!raiseHold)
+		return false;
+	const battle::Unit * last = lastEnemyStack(battle);
+	if(!last)
+		return false;
+	const auto chance = raiseChance(battle);
+	if(!chance)
+		return false;
+	// it could fall this round: what all of ours can do to it at most
+	double reach = 0;
+	double harm = 0;
+	for(const auto * unit : battle.battleGetUnitsIf([this](const battle::Unit * u) { return u->alive() && !u->isGhost() && !u->isTurret() && u->unitSide() == side; }))
+	{
+		BattleAttackInfo ours(unit, last, 0, battle.battleCanShoot(unit));
+		reach += static_cast<double>(battle.battleEstimateDamage(ours).damage.max);
+		// what it does to us in a round at most (against the weakest of ours, in the worst case)
+		BattleAttackInfo theirs(last, unit, 0, last->isShooter());
+		harm = std::max(harm, static_cast<double>(battle.battleEstimateDamage(theirs).damage.max));
+	}
+	if(reach < static_cast<double>(last->getAvailableHealth()))
+		return false;
+	// not while it takes more from us in a round than one cast brings back
+	if(harm >= std::min(chance->power, chance->lostHealth))
+		return false;
+	return true;
+}
+
+bool FairBattleAI::castRaiseFirst(const BattleID & battleID)
+{
+	auto battle = cb->getBattle(battleID);
+	const CGHeroInstance * hero = battle->battleGetMyHero();
+	if(!hero || battle->battleCanCastSpell(hero, spells::Mode::HERO) != ESpellCastProblem::OK)
+		return false;
+	const auto chance = raiseChance(*battle);
+	if(!chance || !chance->spell->canBeCast(battle.get(), spells::Mode::HERO, hero))
+		return false;
+	// where it brings back most
+	const BattleSide ownSide = side;
+	const auto ownAlive = [ownSide](const battle::Unit * u) { return u->alive() && !u->isGhost() && !u->isTurret() && u->unitSide() == ownSide; };
+	double before = 0;
+	const auto unitsBefore = battle->battleGetUnitsIf(ownAlive);
+	for(const auto * unit : unitsBefore)
+		before += static_cast<double>(unit->getAvailableHealth());
+	spells::BattleCast probe(battle.get(), hero, spells::Mode::HERO, chance->spell);
+	const auto mechanics = chance->spell->battleMechanics(&probe);
+	std::optional<spells::Target> best;
+	double bestGain = 0;
+	for(const auto & target : SpellTargetEvaluator::getViableTargets(mechanics.get()))
+	{
+		auto state = std::make_shared<HypotheticBattle>(env.get(), battle);
+		spells::BattleCast apply(state.get(), hero, spells::Mode::HERO, chance->spell);
+		apply.castEval(state->getServerCallback(), target);
+		double after = 0;
+		const auto unitsAfter = state->battleGetUnitsIf(ownAlive);
+		for(const auto * unit : unitsAfter)
+			after += static_cast<double>(unit->getAvailableHealth());
+		if(after - before > bestGain)
+		{
+			bestGain = after - before;
+			best = target;
+		}
+	}
+	if(!best)
+		return false;
+	logAi->info("FairBattleAI: before the last blow %s brings back %.0f health (mana %d)", chance->spell->getNameTranslated(), bestGain, hero->mana);
+	BattleAction spellcast;
+	spellcast.actionType = EActionType::HERO_SPELL;
+	spellcast.spell = chance->spell->id;
+	spellcast.setTarget(*best);
+	spellcast.side = side;
+	spellcast.stackNumber = -1;
+	cb->battleMakeSpellAction(battleID, spellcast);
+	return true;
+}
+
 bool FairBattleAI::tryHeroSpell(const BattleID & battleID, const CStack * stack)
 {
 	if(!preferences.enableSpellsUsage)
 		return false;
+	// (raiseHold) owner's rule 4 of 5.12.2026: before the last blow the dead are raised
+	if(raiseHold && holdLastBlow(*cb->getBattle(battleID)) && castRaiseFirst(battleID))
+		return true;
 	if(spellMode >= 2)
 		return trySpellByOutcome(battleID, stack);
 	if(spellSearchEnabled())
@@ -2126,7 +2262,34 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		});
 	}
 
-	if(!forbidPassive || candidates.empty())
+	// (raiseHold) owner's rule 4 of 5.12.2026: nobody strikes the last enemy stack while our hero can still
+	// raise our dead - it is spared until the mana is gone or everything is back
+	bool holding = false;
+	if(raiseHold && roundsAhead < 0 && holdLastBlow(*battle))
+	{
+		if(const battle::Unit * last = lastEnemyStack(*battle))
+		{
+			const auto before = candidates.size();
+			vstd::erase_if(candidates, [&base, last](const Candidate & c)
+			{
+				if(c.sim.type != SimActionType::ATTACK && c.sim.type != SimActionType::SHOOT)
+					return false;
+				if(c.sim.target >= 0 && c.sim.target < static_cast<int>(base.units.size()) && base.units[c.sim.target].id == last->unitId())
+					return true;
+				// a blast that reaches it as well
+				return c.outcome && std::any_of(c.outcome->affected.begin(), c.outcome->affected.end(), [&base, last](const auto & hit)
+					{ return std::get<0>(hit) >= 0 && std::get<0>(hit) < static_cast<int>(base.units.size()) && base.units[std::get<0>(hit)].id == last->unitId(); });
+			});
+			holding = candidates.size() != before;
+			if(holding && !holdLogged)
+			{
+				holdLogged = true;
+				logAi->info("FairBattleAI: the last blow waits - our hero can still raise our dead");
+			}
+		}
+	}
+
+	if(!forbidPassive || candidates.empty() || holding)
 	{
 		if(!stack->waited())
 			candidates.push_back({{SimActionType::WAIT, -1, BattleHex()}, BattleAction::makeWait(stack), "wait"});
