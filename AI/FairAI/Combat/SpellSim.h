@@ -33,4 +33,8 @@ double spellResistance(const IBonusBearer & target);
 /// every stack of the battle. `mana` returns the hero's spell points.
 std::vector<SimSpell> describeSpells(const HeroSpec & hero, BattleSide side, const std::vector<StackSpec> & stacks, int & mana);
 
+/// (casterForecast) The damage spells stack `caster` casts by itself (faerie dragons), with what each does
+/// to every stack of the battle at the stack's full number. Empty for creatures that cast none.
+std::vector<CasterSpell> describeCreatureSpells(const std::vector<StackSpec> & stacks, int caster);
+
 }

@@ -2343,6 +2343,9 @@ void SimState::playout(int lastRound)
 		// or kill the very unit whose turn it is (a chain, a blast on its own side)
 		if(heroCast(units[unit].side) && (battleOver() || !units[unit].alive()))
 			continue;
+		// (casterForecast) a creature that casts by itself: the spell instead of its blow, when worth more
+		if(casterSpells && units[unit].casts > 0 && creatureCast(unit))
+			continue;
 		if(oracle && units[unit].side == oracleSide && round <= oracleLastRound)
 		{
 			// BattleAI with nothing to attack in this turn waits - always, so nobody needs to be asked
@@ -2458,6 +2461,137 @@ double SimState::spellHits(const SimSpell & spell, BattleSide caster, int aim, B
 		gain += u.side == caster ? -killed : killed;
 	}
 	return gain;
+}
+
+double SimState::bestSpellAim(const SimSpell & spell, BattleSide side, std::vector<std::pair<int, double>> & best) const
+{
+	// (as heroCast aims: every unit for a bolt or a chain, every hex an enemy stands on and the hexes
+	// around for a blast)
+	const int n = static_cast<int>(units.size());
+	double bestGain = 0;
+	best.clear();
+	std::vector<std::pair<int, double>> hits;
+	auto consider = [&](int aim, BattleHex hex)
+	{
+		const double gain = spellHits(spell, side, aim, hex, hits);
+		if(gain > bestGain + 1e-9)
+		{
+			bestGain = gain;
+			best = hits;
+		}
+	};
+	if(spell.everyUnit)
+		consider(-1, BattleHex());
+	else if(spell.chain > 1 || (!spell.layer[1] && !spell.layer[2]))
+	{
+		for(int i = 0; i < n; ++i)
+		{
+			if(units[i].alive() && units[i].side != side && i < static_cast<int>(spell.damage.size()) && spell.damage[i] > 0)
+				consider(i, units[i].pos);
+		}
+	}
+	else
+	{
+		std::array<bool, FIELD_SIZE> tried{};
+		for(int i = 0; i < n; ++i)
+		{
+			if(!units[i].alive() || units[i].side == side)
+				continue;
+			for(const BattleHex & part : unitHexes(i, units[i].pos))
+			{
+				for(int direction = -1; direction < 6; ++direction)
+				{
+					const BattleHex hex = direction < 0 ? part : part.cloneInDirection(static_cast<BattleHex::EDir>(direction), false);
+					if(!hex.isValid() || tried[hex.toInt()])
+						continue;
+					tried[hex.toInt()] = true;
+					consider(-1, hex);
+				}
+			}
+		}
+	}
+	return bestGain;
+}
+
+bool SimState::creatureCast(int unit)
+{
+	auto & u = units[unit];
+	if(u.casts <= 0 || !casterSpells || unit >= static_cast<int>(casterSpells->size()) || !u.alive() || !u.active)
+		return false;
+	const auto & list = (*casterSpells)[unit];
+	if(list.empty())
+		return false;
+	const int n = static_cast<int>(units.size());
+	// The spells were described at the stack's full number; the power - and with it the damage - shrinks
+	// with the stack (the formula is affine: a shrunk stack is counted a little low).
+	const double scale = u.baseCount > 0 ? std::clamp(static_cast<double>(u.count) / u.baseCount, 0.0, 1.0) : 1.0;
+	// what its own blow is worth: the best trade on the field (the reach not counted - faerie dragons fly)
+	double blow = 0;
+	for(int i = 0; i < n; ++i)
+	{
+		if(units[i].alive() && units[i].side != u.side)
+			blow = std::max(blow, canShoot(unit) ? shotValue(unit, i) : meleeTradeValue(unit, i));
+	}
+	struct Option
+	{
+		double gain = 0;
+		double weight = 0;
+		std::vector<std::pair<int, double>> hits;
+	};
+	std::vector<Option> options;
+	Option chosen; // the best of the spells it may choose freely
+	double drawn = 0;
+	for(const CasterSpell & entry : list)
+	{
+		SimSpell now = entry.spell;
+		for(double & d : now.damage)
+			d *= scale;
+		Option option;
+		option.weight = entry.weight;
+		option.gain = bestSpellAim(now, u.side, option.hits);
+		if(entry.weight > 0)
+		{
+			drawn += entry.weight;
+			options.push_back(std::move(option));
+		}
+		else if(option.gain > chosen.gain)
+			chosen = std::move(option);
+	}
+	// The game draws one spell by the weights each turn; the unit casts it (or a free one) when that is
+	// worth more than its blow. As an expected value: cast when that is the likelier case, the damage the
+	// mean of the spells it casts.
+	std::map<int, double> damage;
+	double castShare = 0;
+	if(drawn > 0)
+	{
+		for(const Option & option : options)
+		{
+			const Option & used = option.gain >= chosen.gain ? option : chosen;
+			if(used.gain <= blow || used.gain <= 0)
+				continue;
+			const double share = option.weight / drawn;
+			castShare += share;
+			for(const auto & [victim, health] : used.hits)
+				damage[victim] += share * health;
+		}
+	}
+	else if(chosen.gain > blow && chosen.gain > 0)
+	{
+		castShare = 1;
+		for(const auto & [victim, health] : chosen.hits)
+			damage[victim] += health;
+	}
+	if(castShare < 0.5)
+		return false;
+	for(const auto & [victim, health] : damage)
+	{
+		units[victim].stunned = 0; // what is hit wakes up
+		removeHealth(victim, health / castShare);
+	}
+	units[unit].casts--;
+	lastAction = {SimActionType::DEFEND, -1, BattleHex()};
+	finishTurn(unit, false);
+	return true;
 }
 
 bool SimState::heroCast(BattleSide side)
@@ -2656,6 +2790,25 @@ Forecast forecastBattle(const std::vector<StackSpec> & stacks, BattleSide ownSid
 		enemySpells = describeSpells(*enemyHero, other, stacks, base.heroes[1 - ownIndex].mana);
 		base.heroes[1 - ownIndex].spells = &enemySpells;
 		base.heroes[1 - ownIndex].casts = !enemySpells.empty();
+	}
+
+	// (casterForecast) creatures that cast damage spells by themselves
+	std::vector<std::vector<CasterSpell>> casterSpells;
+	if(options.casters)
+	{
+		bool any = false;
+		casterSpells.resize(stacks.size());
+		for(int i = 0; i < static_cast<int>(stacks.size()); ++i)
+		{
+			casterSpells[i] = describeCreatureSpells(stacks, i);
+			if(!casterSpells[i].empty() && i < static_cast<int>(base.units.size()))
+			{
+				base.units[i].casts = stacks[i].bearer->getBonusBearer()->valOfBonuses(BonusType::CASTS);
+				any = true;
+			}
+		}
+		if(any)
+			base.casterSpells = &casterSpells;
 	}
 
 	Forecast result;

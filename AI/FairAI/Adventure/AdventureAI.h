@@ -272,6 +272,7 @@ private:
 	bool seekBoat(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, const CPathsInfo * freePaths = nullptr, bool enemyOverSea = false);
 	int boatGuardLog = -1;
 	int seaLog = -1; ///< (seaAccess) the day the reason was written down
+	int supplyStayLog = -1; ///< (supplyWeek) the day the home keeper's stay in town was written down
 	std::map<ObjectInstanceID, int> scoutSeaLog; ///< (seaScouts) the day a scout took to the sea, written down
 	std::map<ObjectInstanceID, int> seaGuardWanted; ///< (seaScouts 2) guards before a shipyard a scout cannot beat, and the day it asked
 	int seaGuardLog = -1;
@@ -660,6 +661,62 @@ private:
 	std::map<ObjectInstanceID, std::set<CreatureID>> upgradeErrands; ///< (upgradeRun) hero -> the plain shooters it carries for the main hero
 	int duelLogDay = -1;
 	std::set<std::pair<int, int>> courierCareLog; ///< (courierCare) day, hero - said once a day
+
+	// ---- (islandRule) owner's rule of 5.12.2026 16:29 for maps of islands
+	/// Our home island as far as we have seen it: the land around the town we began with
+	struct IslandView
+	{
+		int day = -100;
+		int3 anchor{-1, -1, -1};      ///< the town we began with (before any town: the main hero)
+		bool anchorTown = false;
+		bool island = false;          ///< water we have seen lies along its coast
+		double explored = 0;          ///< estimated share of it uncovered
+		int land = 0;                 ///< tiles of it we have seen
+		int unseen = 0;               ///< unseen tiles at its edge and a little behind
+		int coast = 0;                ///< seen water next to it
+		std::vector<uint8_t> home;    ///< tiles of its level (y * width + x): 1 = seen land of the home island
+	};
+	mutable IslandView islandView;
+	mutable bool islandReached = false; ///< the share was reached once: it stays reached (hidden land does not undo it)
+	const IslandView & homeIsland() const;
+	/// a tile of our home island (land we have seen)
+	bool homeTile(const int3 & tile) const;
+	/// the home island is explored and taken, and a way to sea is known: the main hero's work lies over the water
+	bool expedition() const;
+	mutable int expeditionDay = -100;
+	mutable bool expeditionOn = false;
+	mutable int expeditionLog = -100;
+	/// scouts to explore the other islands and pick up treasure: by the map's size and how much of it is unseen
+	int expeditionScouts() const;
+	/// a shipyard or boat we know of, or a town of ours that has or can have a Shipyard
+	bool seaWayKnown() const;
+	/// What calls the main hero back to the home island: an enemy there that our secondary heroes cannot
+	/// beat, or troops that make its army half again as strong
+	struct HomeCall
+	{
+		bool threat = false;
+		bool fetch = false;
+		double reinforce = 0;
+		double enemy = 0;
+		ObjectInstanceID threatTown;  ///< the town of ours nearest to that enemy
+		ObjectInstanceID troopsTown;  ///< the town of ours where most troops wait
+	};
+	HomeCall homeCallFor(const CGHeroInstance * leader) const;
+	/// the main hero's targets on an expedition: on the home island only what the rule allows; true: nothing
+	/// beyond the water is among them - the sea is the way on
+	bool expeditionFilter(const CGHeroInstance * hero, std::vector<Target> & targets);
+	/// Town Portal on an expedition (Advanced or Expert Earth Magic): to a town to defend, to a town next to an
+	/// enemy hero to beat, home for troops, and back. True if it took the hero somewhere
+	bool expeditionPortal(const CGHeroInstance * hero);
+	int portalDay = -1;
+	int portalsToday = 0;
+	int3 reservedBoat{-1, -1, -1}; ///< (islandRule) where the boat bought for the main hero lies
+	int boatDay = -1;
+	int boatsToday = 0;
+	int reservedBoatDay = -100;
+	int expeditionFilterLog = -1;
+	/// (islandRule) towns beyond the home island count this much more to the main hero on an expedition
+	double expeditionTownFactor(const CGHeroInstance * hero, const int3 & tile) const;
 	/// our hero's strength as it counts against another hero: army times what its attack and defence
 	/// add (parameter heroModel; else the game's total strength, which also counts spell power and knowledge)
 	double fieldStrength(const CGHeroInstance * hero) const;
