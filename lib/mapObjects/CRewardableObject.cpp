@@ -167,6 +167,10 @@ bool CRewardableObject::wasVisitedBefore(const CGHeroInstance * contextHero) con
 
 bool CRewardableObject::wasVisited(PlayerColor player) const
 {
+	// A colour without a player state (the spectator of a game the AIs play, a hero that has just died and
+	// is neutral now) has visited nothing. The map's object-name overlay (Alt held) asked for the spectator
+	// and the game crashed (FairAI fork, 5.12.2026).
+	const auto * state = cb->getPlayerState(player, false);
 	switch (configuration.visitMode)
 	{
 		case Rewardable::VISIT_UNLIMITED:
@@ -176,9 +180,9 @@ bool CRewardableObject::wasVisited(PlayerColor player) const
 			return false;
 		case Rewardable::VISIT_ONCE:
 		case Rewardable::VISIT_PLAYER:
-			return cb->getPlayerState(player)->visitedObjects.count(ObjectInstanceID(id)) != 0;
+			return state && state->visitedObjects.count(ObjectInstanceID(id)) != 0;
 		case Rewardable::VISIT_PLAYER_GLOBAL:
-			return cb->getPlayerState(player)->visitedObjectsGlobal.count({ID, subID}) != 0;
+			return state && state->visitedObjectsGlobal.count({ID, subID}) != 0;
 		default:
 			return false;
 	}
@@ -186,7 +190,8 @@ bool CRewardableObject::wasVisited(PlayerColor player) const
 
 bool CRewardableObject::wasScouted(PlayerColor player) const
 {
-	return vstd::contains(cb->getPlayerTeam(player)->scoutedObjects, ObjectInstanceID(id));
+	const auto * team = cb->getPlayerTeam(player);
+	return team && vstd::contains(team->scoutedObjects, ObjectInstanceID(id));
 }
 
 bool CRewardableObject::wasVisited(const CGHeroInstance * h) const

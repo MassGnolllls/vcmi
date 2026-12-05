@@ -338,7 +338,7 @@ ColorRGBA MapRendererAdventureContext::overlayTextColor(const int3 & coordinates
 		if (object->wasVisited(hero))
 			return { 160, 160, 160 };
 	}
-	else
+	else if (GAME->interface()->playerID.isValidPlayer()) // not for the spectator (/gosolo): no player, no visits
 	{
 		if (object->wasVisited(GAME->interface()->playerID))
 			return { 160, 160, 160 };
