@@ -2311,6 +2311,17 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		const int mpBefore = hero->movementPointsRemaining();
 		const auto objectBefore = perception.knownObjects();
 		const bool meetingOwnHero = best.object.hasValue() && ownHero(best.object) != nullptr;
+		if(meetingOwnHero)
+		{
+			// A meeting with our hero in a town (in the gate, or in its garrison) is tried twice a day at most: a
+			// hero that could not get at the main hero in the garrison walked into the town and out again all day
+			// (a test game on the owner's map, day 15)
+			if(const auto * other = ownHero(best.object); other && other->getVisitedTown())
+			{
+				auto & tries = townMeetTries[{heroId.getNum(), best.object.getNum()}];
+				tries = tries.first == today ? std::make_pair(today, tries.second + 1) : std::make_pair(today, 1);
+			}
+		}
 		const int exchangesBefore = exchanges.load();
 		const uint64_t ownArmyBefore = hero->getArmyStrength();
 		// heading for a guarded building: at its door the game shows the guards and asks (confirmVisit)
@@ -9695,6 +9706,10 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 			const CGHeroInstance * other = ownHero(object.id);
 			if(!other || other == hero)
 				return 0;
+			// (tried twice today to meet it in its town)
+			if(other->getVisitedTown())
+				if(auto tries = townMeetTries.find({hero->id.getNum(), other->id.getNum()}); tries != townMeetTries.end() && tries->second.first == today && tries->second.second >= 2)
+					return 0;
 			// the two met already and had nothing for each other; nothing has changed since
 			if(auto met = fruitlessMeetings.find({std::min(hero->id.getNum(), other->id.getNum()), std::max(hero->id.getNum(), other->id.getNum())});
 				met != fruitlessMeetings.end())
@@ -13850,6 +13865,19 @@ void AdventureAI::manageTownVisit(const CGHeroInstance * hero, const CGTownInsta
 	} noteGuild{*this, hero->id, town};
 	if(!main)
 	{
+		// The main hero in this town's garrison: the two meet here (heroes in one town may trade). Before,
+		// nothing changed hands - and the visitor came back again and again for the meeting it never had.
+		if(const auto * guard = town->getGarrisonHero(); guard && guard != hero && guard->tempOwner == me && isMain(guard))
+		{
+			const uint64_t mine = hero->getArmyStrength();
+			const uint64_t theirs = guard->getArmyStrength();
+			onHeroExchange(guard->id, hero->id);
+			hero = ownHero(hero->id);
+			if(!hero)
+				return;
+			if(const auto * now = ownHero(guard->id); now && now->getArmyStrength() == theirs && hero->getArmyStrength() == mine)
+				fruitlessMeetings[{std::min(hero->id.getNum(), now->id.getNum()), std::max(hero->id.getNum(), now->id.getNum())}] = {mine, theirs};
+		}
 		// (firstShooter) they wait here for the main hero
 		leaveFirstShooters(hero, town);
 		hero = ownHero(hero->id);

@@ -707,6 +707,7 @@ private:
 	bool expeditionFilter(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets);
 	int expeditionFetchLog = -1;
 	std::map<ObjectInstanceID, int> fetchedAt; ///< (islandRule) town -> the day the main hero was there for its troops
+	std::map<std::pair<int, int>, std::pair<int, int>> townMeetTries; ///< hero, own hero in a town -> day, meetings tried that day
 	/// Town Portal on an expedition (Advanced or Expert Earth Magic): to a town to defend, to a town next to an
 	/// enemy hero to beat, home for troops, and back. True if it took the hero somewhere
 	bool expeditionPortal(const CGHeroInstance * hero);
