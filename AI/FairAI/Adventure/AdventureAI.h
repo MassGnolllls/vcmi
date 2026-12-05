@@ -660,6 +660,7 @@ private:
 	bool upgradesHere(const CGTownInstance * town, CreatureID creature) const;
 	std::map<ObjectInstanceID, std::set<CreatureID>> upgradeErrands; ///< (upgradeRun) hero -> the plain shooters it carries for the main hero
 	int duelLogDay = -1;
+	std::map<ObjectInstanceID, int> duelHome; ///< (heroDuel) hero -> the day it turned for home before a stronger enemy hero
 	std::set<std::pair<int, int>> courierCareLog; ///< (courierCare) day, hero - said once a day
 
 	// ---- (islandRule) owner's rule of 5.12.2026 16:29 for maps of islands
@@ -675,6 +676,7 @@ private:
 		int unseen = 0;               ///< unseen tiles at its edge and a little behind
 		int coast = 0;                ///< seen water next to it
 		std::vector<uint8_t> home;    ///< tiles of its level (y * width + x): 1 = seen land of the home island
+		std::vector<uint8_t> walk;    ///< ... 1 = a hero of ours can walk there from the anchor (guards are fought): the island of the rule
 	};
 	mutable IslandView islandView;
 	mutable bool islandReached = false; ///< the share was reached once: it stays reached (hidden land does not undo it)
@@ -684,6 +686,10 @@ private:
 	/// the home island is explored and taken, and a way to sea is known: the main hero's work lies over the water
 	bool expedition() const;
 	mutable int expeditionDay = -100;
+	mutable std::vector<std::pair<ObjectInstanceID, int3>> expeditionBlockers; ///< towns on the home island not ours: taken before the voyage
+	/// (islandRule) the towns on the home island that hold back the voyage: the main hero goes for them and for the guard on its way
+	void islandGateTargets(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets);
+	int gateLog = -1;
 	mutable bool expeditionOn = false;
 	mutable int expeditionLog = -100;
 	/// scouts to explore the other islands and pick up treasure: by the map's size and how much of it is unseen
