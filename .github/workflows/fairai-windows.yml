@@ -274,6 +274,16 @@ jobs:
         cpack -C ${{matrix.pack_type}}
       shell: pwsh
 
+    # The official models of the MMAI mod go into the package, folder MMAI-models next to VCMI_launcher.exe.
+    # MMAI uses them only when the models of the installed mod cannot be loaded (AI/MMAI/BAI/router.cpp).
+    # The archive is the one pinned in arena/worker/mods.json: the step stops if its SHA-256 differs.
+    - name: Add the MMAI models to the package
+      if: ${{ matrix.pack == 1 }}
+      run: |
+        python3 AI/FairAI/windows/add_mmai_models.py \
+          "${{github.workspace}}/out/build/${{matrix.preset}}/${{ env.VCMI_PACKAGE_FILE_NAME }}.${{ matrix.extension }}" \
+          arena/worker/mods.json
+
     - name: Notarize macOS dmg
       if: ${{ startsWith(matrix.platform, 'mac-') }}
       env: 

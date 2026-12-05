@@ -14,6 +14,7 @@
 #include "BAI/model/util/common.h"
 #include "BAI/model/util/sampling.h"
 #include "NNModelStochastic.h"
+#include "filesystem/CFileInputStream.h"
 #include "filesystem/Filesystem.h"
 #include "vstd/CLoggerBase.h"
 #include "json/JsonNode.h"
@@ -211,6 +212,17 @@ namespace
 std::unique_ptr<Ort::Session> NNModelStochastic::loadModel(const std::string & path, const Ort::SessionOptions & opts)
 {
 	static const auto env = Ort::Env{ORT_LOGGING_LEVEL_WARNING, "vcmi"};
+
+	// A model file given by its full path is no resource of a mod: the official models that come with the
+	// FairAI package (folder MMAI-models next to the game), used when the mod's own models cannot be loaded
+	// (see router.cpp).
+	if(boost::filesystem::path(path).is_absolute())
+	{
+		CFileInputStream file{boost::filesystem::path(path)};
+		const auto & [data, length] = file.readAll();
+		return std::make_unique<Ort::Session>(env, data.get(), length, opts);
+	}
+
 	const auto rpath = ResourcePath(path, EResType::AI_MODEL);
 	const auto * rhandler = CResourceHandler::get();
 	if(!rhandler->existsResource(rpath))
