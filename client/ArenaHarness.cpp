@@ -256,6 +256,34 @@ void storeOptions(const po::variables_map & vm)
 			list.Vector().emplace_back(name);
 		arena["ai"] = list;
 	}
+
+	// The owner's start files (5.12.2026): the AIs of the colours without a command line - the launcher
+	// starts the game. FAI_SEATS lists "Adventure+Combat" per colour from red on, separated by commas;
+	// the last entry stands for every colour after it ("FairAI+FairAI,Nullkiller2+BattleAI": red FairAI,
+	// blue to pink Nullkiller2 with BattleAI). The guards' combat AI: ARENA_NEUTRAL_AI.
+	const char * seats = std::getenv("FAI_SEATS");
+	if(seats && *seats && !vm.count("ai") && !vm.count("arena-battle-ai"))
+	{
+		std::vector<std::string> labels;
+		const std::string text = seats;
+		boost::split(labels, text, boost::is_any_of(","));
+		vstd::erase_if(labels, [](const std::string & label) { return boost::trim_copy(label).empty(); });
+		if(!labels.empty())
+		{
+			JsonNode adventure;
+			JsonNode combat;
+			for(int i = 0; i < PlayerColor::PLAYER_LIMIT_I; ++i)
+			{
+				const std::string label = boost::trim_copy(labels[std::min<size_t>(i, labels.size() - 1)]);
+				const auto plus = label.find('+');
+				adventure.Vector().emplace_back(boost::trim_copy(label.substr(0, plus)));
+				combat.Vector().emplace_back(plus == std::string::npos ? std::string() : boost::trim_copy(label.substr(plus + 1)));
+			}
+			arena["ai"] = adventure;
+			arena["battleAI"] = combat;
+			logGlobal->info("FAI_SEATS: the colours are played by %s", text);
+		}
+	}
 }
 
 std::string aiForPlayer(const PlayerColor & color)

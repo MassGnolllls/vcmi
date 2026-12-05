@@ -129,6 +129,8 @@ public:
 	// ---- answers to queries (called from worker threads with the gamestate lock held)
 	/// Hero level-up: index of the preferred skill in `skills` (0 if none)
 	int chooseSkill(const CGHeroInstance * hero, const std::vector<SecondarySkill> & skills) const;
+	/// (skillOrder) the place of a skill in the owner's list for this hero (0 first; the rest last)
+	int skillPlace(const CGHeroInstance * hero, SecondarySkill skill) const;
 	/// what holding a secondary skill at a level is worth to this hero in its role (parameter skillChoice)
 	double skillValue(const CGHeroInstance * hero, SecondarySkill skill, int level) const;
 	double skillValueAs(const CGHeroInstance * hero, SecondarySkill skill, int level, bool fighter) const;
@@ -646,7 +648,18 @@ private:
 	std::array<double, 4> heroSkillsEstimate(const ObservedObject & hero) const;
 	/// expected loss (gold) of attacking an enemy hero in the open field, by simulating the battle with
 	/// the hero's estimated attack and defence on its troops; -1: leave it alone (parameter heroForecast)
-	double heroFightLoss(const CGHeroInstance * hero, const ObservedObject & enemy) const;
+	double heroFightLoss(const CGHeroInstance * hero, const ObservedObject & enemy, double * shareOut = nullptr) const;
+	/// (heroDuel) owner's rule 1 of 5.12.2026: the enemy hero to attack today, or the town to go home to
+	std::optional<Target> duelTarget(const CGHeroInstance * hero, const CPathsInfo & paths, bool & stay);
+	/// (courierCare) owner's rule 3 of 5.12.2026: a courier keeps out of a stronger enemy's reach
+	void courierCareFor(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, bool & stay);
+	/// (upgradeRun) owner's rule 2 of 5.12.2026: plain shooters to have upgraded and brought back
+	std::optional<Target> errandTarget(const CGHeroInstance * hero, const CPathsInfo & paths);
+	void handOverForUpgrade(const CGHeroInstance * main, const CGHeroInstance * other);
+	bool upgradesHere(const CGTownInstance * town, CreatureID creature) const;
+	std::map<ObjectInstanceID, std::set<CreatureID>> upgradeErrands; ///< (upgradeRun) hero -> the plain shooters it carries for the main hero
+	int duelLogDay = -1;
+	std::set<std::pair<int, int>> courierCareLog; ///< (courierCare) day, hero - said once a day
 	/// our hero's strength as it counts against another hero: army times what its attack and defence
 	/// add (parameter heroModel; else the game's total strength, which also counts spell power and knowledge)
 	double fieldStrength(const CGHeroInstance * hero) const;

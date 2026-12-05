@@ -432,6 +432,11 @@ void Params::loadOverrides(int playerIndex)
 	read("battleSettle", battleSettle);
 	read("rehireLeader", rehireLeader);
 	read("mustPick", mustPick);
+	read("heroDuel", heroDuel);
+	read("upgradeRun", upgradeRun);
+	read("courierCare", courierCare);
+	read("raiseHold", raiseHold);
+	read("skillOrder", skillOrder);
 	read("riskCheck", riskCheck);
 	read("riskSafeShare", riskSafeShare);
 	read("raiseDead", raiseDead);
@@ -1712,6 +1717,50 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				targets.clear();
 				targets.push_back(*forced);
 			}
+		}
+		// (heroDuel) owner's rule 1 of 5.12.2026: an enemy hero the main hero meets is attacked below 95 %
+		// of its army; one too strong sends it home behind the walls, where it buys troops
+		bool stayHome = false;
+		if(params.heroDuel && isMain(hero))
+		{
+			if(auto duel = duelTarget(hero, *paths, stayHome))
+			{
+				targets.clear();
+				targets.push_back(*duel);
+			}
+		}
+		// (upgradeRun) owner's rule 2 of 5.12.2026: plain shooters of the main hero to have upgraded and bring back
+		if(params.upgradeRun && !isMain(hero))
+		{
+			if(auto errand = errandTarget(hero, *paths))
+			{
+				const bool danger = std::any_of(targets.begin(), targets.end(), [](const Target & t)
+				{
+					return t.description == "retreat" || t.description == "flee" || t.description == "evacuate";
+				});
+				if(!danger)
+				{
+					targets.clear();
+					targets.push_back(*errand);
+				}
+			}
+			hero = ownHero(heroId);
+			if(!hero)
+				return;
+		}
+		// (courierCare) owner's rule 3 of 5.12.2026: the troops on their way keep out of a stronger enemy's reach
+		if(params.courierCare && !isMain(hero))
+			courierCareFor(hero, *paths, targets, stayHome);
+		if(stayHome)
+		{
+			// behind the walls - in the gate's garrison, where the town's troops fight along
+			const CGTownInstance * town = hero->getVisitedTown();
+			if(town && town->tempOwner == me && !hero->isGarrisoned() && !town->getGarrisonHero() && isMain(hero))
+			{
+				cb->swapGarrisonHero(town);
+				gateway.waitTillFree();
+			}
+			return;
 		}
 		// (muster) More waits in the town than the main hero leads: while that town is among its
 		// targets, nothing else is worth more than half a day - a town next door that changed hands
@@ -4000,13 +4049,17 @@ void AdventureAI::onUniversity(const IMarket * market, const CGHeroInstance * vi
 			return;
 		SecondarySkill best(SecondarySkill::NONE);
 		double bestValue = price * goldFactor;
+		int bestPlace = 1000;
 		for(const auto & item : market->availableItemsIds(EMarketMode::RESOURCE_SKILL))
 		{
 			const SecondarySkill skill = item.as<SecondarySkill>();
 			const double value = universitySkillValue(hero, skill);
-			if(value > bestValue)
+			// (skillOrder) of the skills worth their price, the higher place in the owner's list
+			const int place = params.skillOrder ? skillPlace(hero, skill) : 0;
+			if(value > price * goldFactor && (place < bestPlace || (place == bestPlace && value > bestValue)))
 			{
 				bestValue = value;
+				bestPlace = place;
 				best = skill;
 			}
 		}
@@ -5794,8 +5847,10 @@ void AdventureAI::noteHeroSpell(HeroTypeID hero, SpellID spell, int affected)
 	}
 }
 
-double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObject & enemy) const
+double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObject & enemy, double * shareOut) const
 {
+	if(shareOut)
+		*shareOut = -1.0; // (its army unknown: nothing to say)
 	if(!hero || !enemy.army || enemy.army->units.empty() || hero->stacksCount() == 0)
 		return -1;
 	const auto skills = heroSkillsEstimate(enemy);
@@ -5862,11 +5917,18 @@ double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObj
 	const FightForecast likely = simulate(false);
 	const FightForecast worst = simulate(true);
 	if(!likely.win || !worst.win)
+	{
+		if(shareOut)
+			*shareOut = 2.0; // (lost)
 		return -1;
+	}
 	const double share = std::min(1.0, (0.7 * likely.lossShare + 0.3 * worst.lossShare) * magic);
+	if(shareOut)
+		*shareOut = share;
 	logAi->debug("FairAI %s: %s against hero %d: forecast loss %.2f (at most %.2f), enemy attack %d defence %d, magic x%.2f, our spells %d points, its spells known %d", me.toString(),
 		hero->getNameTranslated(), enemy.subtype.getNum(), likely.lossShare, worst.lossShare, attack, defence, magic, likely.mana, static_cast<int>(enemySpec.spells.size()));
-	if(share > (isMain(hero) ? 0.6 : 0.3))
+	// (heroDuel) owner's rule 1 of 5.12.2026: the main hero attacks below 95 per cent of its army
+	if(share > (isMain(hero) ? (params.heroDuel ? 0.95 : 0.6) : 0.3))
 		return -1;
 	return share * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue * params.lossAversion * std::sqrt(economy.armyPremium);
 }
@@ -6034,6 +6096,374 @@ std::optional<Target> AdventureAI::shooterFetchTarget(const CGHeroInstance * her
 		return t;
 	}
 	return std::nullopt;
+}
+
+bool AdventureAI::upgradesHere(const CGTownInstance * town, CreatureID creature) const
+{
+	// (upgradeRun) a town of ours where the creature's upgraded dwelling stands
+	if(!town || town->tempOwner != me || !creature.hasValue())
+		return false;
+	const auto & levels = town->getTown()->creatures;
+	for(size_t level = 0; level < levels.size(); ++level)
+	{
+		if(levels[level].empty() || levels[level].front() != creature)
+			continue;
+		for(int upgrade = 1; upgrade < 3; ++upgrade)
+			if(town->hasBuilt(BuildingID::getDwellingFromLevel(static_cast<int>(level), upgrade)))
+				return true;
+	}
+	return false;
+}
+
+void AdventureAI::handOverForUpgrade(const CGHeroInstance * main, const CGHeroInstance * other)
+{
+	// (upgradeRun) owner's rule 2 of 5.12.2026: shooters of a kind both upgraded and plain in the main
+	// hero's army - the plain ones go to the other hero, who has them upgraded and brings them back
+	if(!params.upgradeRun || !main || !other || main == other || !isMain(main) || isMain(other))
+		return;
+	const ObjectInstanceID mainId = main->id;
+	const ObjectInstanceID otherId = other->id;
+	for(int round = 0; round < GameConstants::ARMY_SIZE; ++round)
+	{
+		main = ownHero(mainId);
+		other = ownHero(otherId);
+		if(!main || !other || main->stacksCount() < 2)
+			return;
+		SlotID plain;
+		CreatureID kind;
+		for(const auto & [slot, stack] : main->Slots())
+		{
+			if(!stack || !stack->getCreature())
+				continue;
+			const CCreature * type = stack->getCreature();
+			for(const auto & [slot2, stack2] : main->Slots())
+			{
+				if(slot2 == slot || !stack2 || !stack2->getCreature())
+					continue;
+				const CCreature * better = stack2->getCreature();
+				if(better->hasBonusOfType(BonusType::SHOOTER) && type->isMyDirectOrIndirectUpgrade(better))
+				{
+					plain = slot;
+					kind = type->getId();
+				}
+			}
+			if(plain.validSlot())
+				break;
+		}
+		if(!plain.validSlot())
+			return;
+		// only where a town of ours can upgrade them
+		bool somewhere = false;
+		for(const auto * town : perception.ownTowns())
+			somewhere = somewhere || upgradesHere(town, kind);
+		const SlotID room = other->getSlotFor(kind);
+		if(!somewhere || !room.validSlot())
+			return;
+		logAi->info("FairAI %s: %s gives %d %s to %s - upgraded in a town of ours, they come back", me.toString(), main->getNameTranslated(),
+			main->getStackCount(plain), kind.toCreature()->getNamePluralTranslated(), other->getNameTranslated());
+		// (no waiting for open queries here: this runs while the meeting's own query is open)
+		cb->mergeOrSwapStacks(main, other, plain, room);
+		upgradeErrands[otherId].insert(kind);
+	}
+}
+
+std::optional<Target> AdventureAI::errandTarget(const CGHeroInstance * hero, const CPathsInfo & paths)
+{
+	auto errand = upgradeErrands.find(hero ? hero->id : ObjectInstanceID());
+	if(!params.upgradeRun || errand == upgradeErrands.end())
+		return std::nullopt;
+	// what it still carries of the errand: plain, or upgraded on the way
+	std::set<CreatureID> plain;
+	bool carries = false;
+	for(const auto & [slot, stack] : hero->Slots())
+	{
+		if(!stack || !stack->getCreature())
+			continue;
+		for(const CreatureID & kind : errand->second)
+		{
+			if(stack->getCreatureID() == kind)
+			{
+				plain.insert(kind);
+				carries = true;
+			}
+			else if(kind.toCreature()->isMyDirectOrIndirectUpgrade(stack->getCreature()))
+				carries = true;
+		}
+	}
+	if(!carries)
+	{
+		upgradeErrands.erase(errand);
+		return std::nullopt;
+	}
+	// in a town that upgrades them: done here, with what gold there is
+	if(const auto * town = hero->getVisitedTown(); town && !plain.empty())
+	{
+		for(int round = 0; round < GameConstants::ARMY_SIZE; ++round)
+		{
+			bool done = false;
+			for(const auto & [slot, stack] : hero->Slots())
+			{
+				if(!stack || !plain.count(stack->getCreatureID()))
+					continue;
+				UpgradeInfo info(stack->getCreatureID());
+				cb->fillUpgradeInfo(hero, slot, info);
+				if(!info.canUpgrade())
+					continue;
+				const ResourceSet cost = info.getUpgradeCosts() * stack->getCount();
+				if(!cb->getResourceAmount().canAfford(cost))
+					continue;
+				logAi->info("FairAI %s: %s has the main hero's %d %s upgraded in %s", me.toString(), hero->getNameTranslated(), stack->getCount(),
+					stack->getCreature()->getNamePluralTranslated(), town->getNameTranslated());
+				cb->upgradeCreature(hero, slot, info.getUpgrade());
+				gateway.waitTillFree();
+				done = true;
+				break;
+			}
+			hero = ownHero(errand->first);
+			if(!hero || !done)
+				break;
+		}
+		if(!hero)
+			return std::nullopt;
+		plain.clear();
+		for(const auto & [slot, stack] : hero->Slots())
+			for(const CreatureID & kind : errand->second)
+				if(stack && stack->getCreatureID() == kind)
+					plain.insert(kind);
+	}
+	Target t;
+	t.score = 1e7;
+	if(!plain.empty())
+	{
+		// (only with the gold for it: else the hero goes about its work and comes when there is)
+		int64_t price = 0;
+		for(const auto & [slot, stack] : hero->Slots())
+		{
+			if(!stack || !plain.count(stack->getCreatureID()))
+				continue;
+			int64_t cheapest = -1;
+			for(const auto & upgrade : stack->getCreature()->upgrades)
+			{
+				const int64_t step = std::max<int64_t>(0, upgrade.toCreature()->getRecruitCost(GameResID::GOLD) - stack->getCreature()->getRecruitCost(GameResID::GOLD));
+				cheapest = cheapest < 0 ? step : std::min(cheapest, step);
+			}
+			price += std::max<int64_t>(0, cheapest) * stack->getCount();
+		}
+		if(price > spendable()[GameResID::GOLD])
+			return std::nullopt;
+		// to the nearest town of ours that upgrades them
+		const CGTownInstance * best = nullptr;
+		float bestCost = 1e9;
+		for(const auto * town : perception.ownTowns())
+		{
+			bool fits = false;
+			for(const CreatureID & kind : plain)
+				fits = fits || upgradesHere(town, kind);
+			const CGPathNode * node = fits ? paths.getPathInfo(town->visitablePos()) : nullptr;
+			if(!node || !node->reachable() || failedToday.count({hero->id.getNum(), town->visitablePos()}))
+				continue;
+			if(const auto * visitor = town->getVisitingHero(); visitor && visitor != hero)
+				continue;
+			if(node->cost < bestCost)
+			{
+				best = town;
+				bestCost = node->cost;
+			}
+		}
+		if(!best || hero->getVisitedTown() == best)
+			return std::nullopt; // (no town for it, or no gold yet: the hero goes about its work)
+		t.tile = best->visitablePos();
+		t.object = best->id;
+		t.value = 1000;
+		t.travel = bestCost;
+		t.description = "to be upgraded";
+		return t;
+	}
+	// upgraded: back to the main hero
+	const CGHeroInstance * leader = ownHero(mainHero);
+	const CGPathNode * node = leader ? paths.getPathInfo(leader->visitablePos()) : nullptr;
+	if(!node || !node->reachable() || failedToday.count({hero->id.getNum(), leader->visitablePos()}))
+		return std::nullopt;
+	t.tile = leader->visitablePos();
+	t.object = leader->id;
+	t.value = 1000;
+	t.travel = node->cost;
+	t.description = "upgraded back";
+	return t;
+}
+
+std::optional<Target> AdventureAI::duelTarget(const CGHeroInstance * hero, const CPathsInfo & paths, bool & stay)
+{
+	stay = false;
+	if(!params.heroDuel || !hero || !isMain(hero))
+		return std::nullopt;
+	const auto known = perception.knownObjects();
+	std::set<int3> gates;
+	for(const auto & [id, object] : known)
+		if(object.type == Obj::TOWN)
+			gates.insert(object.visitablePos);
+	const int3 here = hero->visitablePos();
+	auto reaches = [this](ObjectInstanceID enemy, const int3 & tile)
+	{
+		for(const auto & t : threats)
+			if(t.hero == enemy)
+				return enemyDistance(t.hero, t.pos, t.strength, tile, t.radius) <= t.radius;
+		return false;
+	};
+	std::optional<Target> attack;
+	double bestShare = 0.95;
+	std::string outmatched;
+	for(const auto & [id, object] : known)
+	{
+		// an enemy hero in the open (in a town's gate it is a siege)
+		if(object.type != Obj::HERO || !isEnemy(object.owner) || !object.visibleNow || gates.count(object.visitablePos))
+			continue;
+		double share = -1.0;
+		heroFightLoss(hero, object, &share);
+		if(share < 0)
+			continue; // (its army is not known)
+		const CGPathNode * node = paths.getPathInfo(object.visitablePos);
+		const bool today = node && node->reachable() && node->turns == 0 && guardDanger(object.visitablePos) <= 0
+			&& !failedToday.count({hero->id.getNum(), object.visitablePos});
+		if(today && share < bestShare)
+		{
+			bestShare = share;
+			Target t;
+			t.tile = object.visitablePos;
+			t.object = id;
+			t.value = std::max(1.0, observedDanger(object));
+			t.travel = node->cost;
+			t.score = 1e7;
+			t.description = "duel";
+			attack = t;
+		}
+		else if(share >= 0.95 && reaches(id, here))
+			outmatched = boost::str(boost::format("hero at %s (forecast loss %s)") % object.visitablePos.toString() % (share > 1.0 ? std::string("all") : boost::str(boost::format("%.0f%%") % (100 * share))));
+	}
+	if(attack)
+	{
+		if(duelLogDay != today)
+			logAi->info("FairAI %s day %d: %s meets the enemy hero at %s - forecast loss %.0f%% of the army: attacks", me.toString(), today,
+				hero->getNameTranslated(), attack->tile.toString(), 100 * bestShare);
+		duelLogDay = today;
+		return attack;
+	}
+	if(outmatched.empty())
+		return std::nullopt;
+	// too strong: home to the walls, buying troops there
+	if(const auto * town = hero->getVisitedTown(); town && town->tempOwner == me)
+	{
+		if(duelLogDay != today)
+			logAi->info("FairAI %s day %d: %s stays behind the walls of %s - the %s is too strong", me.toString(), today, hero->getNameTranslated(),
+				town->getNameTranslated(), outmatched);
+		duelLogDay = today;
+		stay = true;
+		return std::nullopt;
+	}
+	const CGTownInstance * best = nullptr;
+	double bestScore = -1;
+	float bestCost = 0;
+	for(const auto * town : perception.ownTowns())
+	{
+		const CGPathNode * node = paths.getPathInfo(town->visitablePos());
+		if(!node || !node->reachable() || failedToday.count({hero->id.getNum(), town->visitablePos()}))
+			continue;
+		if(const auto * visitor = town->getVisitingHero(); visitor && visitor != hero)
+			continue;
+		const double walls = town->fortLevel() >= CGTownInstance::CASTLE ? 1.6 : town->fortLevel() >= CGTownInstance::CITADEL ? 1.4
+			: town->fortLevel() >= CGTownInstance::FORT ? 1.2 : 1.0;
+		const double score = walls / (1.0 + node->cost);
+		if(score > bestScore)
+		{
+			best = town;
+			bestScore = score;
+			bestCost = node->cost;
+		}
+	}
+	if(!best)
+		return std::nullopt;
+	if(duelLogDay != today)
+		logAi->info("FairAI %s day %d: %s goes home to %s - the %s is too strong", me.toString(), today, hero->getNameTranslated(),
+			best->getNameTranslated(), outmatched);
+	duelLogDay = today;
+	Target t;
+	t.tile = best->visitablePos();
+	t.object = best->id;
+	t.value = 1000;
+	t.travel = bestCost;
+	t.score = 1e7;
+	t.description = "home";
+	return t;
+}
+
+void AdventureAI::courierCareFor(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, bool & stay)
+{
+	stay = false;
+	if(!params.courierCare || !hero || isMain(hero))
+		return;
+	const bool courier = (supply && supply->courier == hero->id) || upgradeErrands.count(hero->id);
+	if(!courier)
+		return;
+	const double own = fieldStrength(hero);
+	// (in the reach of a seen enemy until our next turn)
+	auto stronger = [this, own](const int3 & tile) { return threatAt(tile) > own; };
+	auto dayEnd = [&paths](const int3 & tile) -> int3
+	{
+		const CGPathNode * node = paths.getPathInfo(tile);
+		while(node && node->turns > 0 && node->theNodeBefore)
+			node = node->theNodeBefore;
+		return node ? node->coord : tile;
+	};
+	const auto before = targets.size();
+	vstd::erase_if(targets, [&](const Target & t)
+	{
+		const std::string & d = t.description;
+		if(d == "retreat" || d == "flee" || d == "home" || d == "fortress" || d == "evacuate" || d == "aside" || d == "way out" || d == "relocate")
+			return false;
+		// handed over today, next to the main hero
+		if(t.object.hasValue() && t.object == mainHero && t.travel < 1.0)
+			return false;
+		return stronger(t.travel < 1.0 ? t.tile : dayEnd(t.tile));
+	});
+	if(targets.size() != before)
+		logAi->debug("FairAI %s: %s (courier) keeps out of the reach of stronger enemies: %d targets dropped", me.toString(), hero->getNameTranslated(),
+			static_cast<int>(before - targets.size()));
+	if(!stronger(hero->visitablePos()))
+		return;
+	// threatened where it stands: into the nearest town of ours
+	if(const auto * town = hero->getVisitedTown(); town && town->tempOwner == me)
+	{
+		stay = true;
+		return;
+	}
+	const CGTownInstance * best = nullptr;
+	float bestCost = 1e9;
+	for(const auto * town : perception.ownTowns())
+	{
+		const CGPathNode * node = paths.getPathInfo(town->visitablePos());
+		if(!node || !node->reachable() || failedToday.count({hero->id.getNum(), town->visitablePos()}))
+			continue;
+		if(const auto * visitor = town->getVisitingHero(); visitor && visitor != hero)
+			continue;
+		if(node->cost < bestCost)
+		{
+			best = town;
+			bestCost = node->cost;
+		}
+	}
+	if(!best)
+		return;
+	if(courierCareLog.insert({today, hero->id.getNum()}).second)
+		logAi->info("FairAI %s day %d: %s (courier) shuts itself into %s - a stronger enemy reaches it", me.toString(), today, hero->getNameTranslated(), best->getNameTranslated());
+	Target t;
+	t.tile = best->visitablePos();
+	t.object = best->id;
+	t.value = 1000;
+	t.travel = bestCost;
+	t.score = 1e7;
+	t.description = "home";
+	targets.clear();
+	targets.push_back(t);
 }
 
 std::optional<Target> AdventureAI::mustPickTarget(const CGHeroInstance * hero, const CPathsInfo & paths)
@@ -10168,7 +10598,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				? guardLoss(hero, standTile)
 				: expectedLoss(hero, danger, desperate, versusHero);
 			// an enemy hero in the open: the simulated battle, with what we assume about the hero, has the last word
-			if(params.heroForecast && loss >= 0 && object.type == Obj::HERO && versusHero && !siegedTown.hasValue() && !desperate
+			if((params.heroForecast || (params.heroDuel && isMain(hero))) && loss >= 0 && object.type == Obj::HERO && versusHero && !siegedTown.hasValue() && !desperate
 				&& guardDanger(object.visitablePos) <= 0)
 			{
 				const double simulated = heroFightLoss(hero, object);
@@ -11325,10 +11755,79 @@ double AdventureAI::skillValueAs(const CGHeroInstance * hero, SecondarySkill ski
 	return value;
 }
 
+int AdventureAI::skillPlace(const CGHeroInstance * hero, SecondarySkill skill) const
+{
+	using S = SecondarySkill;
+	std::vector<std::vector<SecondarySkill>> places;
+	if(!isMain(hero))
+		places = {{S::ESTATES}, {S::SCOUTING, S::PATHFINDING, S::LOGISTICS}, {S::DIPLOMACY, S::SCHOLAR, S::LEARNING, S::WISDOM, S::AIR_MAGIC}};
+	else
+	{
+		// a warrior: attack and defence grow faster than spell power and knowledge
+		const auto * type = hero->getHeroClass();
+		const auto & chance = type->primarySkillLowLevel;
+		const auto at = [&chance](PrimarySkill skill) { return static_cast<int>(skill) < static_cast<int>(chance.size()) ? chance[static_cast<int>(skill)] : 0; };
+		const bool warrior = at(PrimarySkill::ATTACK) + at(PrimarySkill::DEFENSE) > at(PrimarySkill::SPELL_POWER) + at(PrimarySkill::KNOWLEDGE);
+		if(warrior)
+			places = {{S::WISDOM, S::EARTH_MAGIC, S::AIR_MAGIC}, {S::OFFENCE, S::ARMORER, S::TACTICS, S::ARCHERY}, {S::LOGISTICS, S::PATHFINDING, S::FIRST_AID},
+				{S::RESISTANCE, S::LEADERSHIP, S::LUCK}};
+		else
+			places = {{S::AIR_MAGIC, S::EARTH_MAGIC, S::WATER_MAGIC, S::WISDOM}, {S::FIRE_MAGIC, S::ARMORER, S::SORCERY, S::TACTICS, S::MYSTICISM},
+				{S::RESISTANCE, S::ARCHERY, S::OFFENCE, S::FIRST_AID, S::PATHFINDING, S::LOGISTICS}};
+	}
+	for(size_t place = 0; place < places.size(); ++place)
+		if(vstd::contains(places[place], skill))
+			return static_cast<int>(place);
+	// Necromancy for the heroes of Necropolis, Runes for those of Bulwark: just before the rest
+	const std::string faction = hero->getFactionID().hasValue() ? hero->getFactionID().toFaction()->getJsonKey() : std::string();
+	const std::string key = skill.toSkill()->getJsonKey();
+	const bool runes = key.size() >= 6 && key.compare(key.size() - 6, 6, ":runes") == 0;
+	const bool bulwark = faction.size() >= 8 && faction.compare(faction.size() - 8, 8, ":bulwark") == 0;
+	if((skill == S::NECROMANCY && faction == "core:necropolis") || (runes && bulwark))
+		return static_cast<int>(places.size());
+	return static_cast<int>(places.size()) + 1;
+}
+
 int AdventureAI::chooseSkill(const CGHeroInstance * hero, const std::vector<SecondarySkill> & skills) const
 {
 	if(skills.size() < 2)
 		return 0;
+	if(params.skillOrder && hero)
+	{
+		// (skillOrder) owner's lists of 5.12.2026 12:29: the higher place wins; on the same place the skill
+		// not learned yet; of two new ones Earth Magic; else what the game makes it worth
+		int best = 0;
+		std::string text;
+		const auto gainOf = [this, hero](SecondarySkill skill)
+		{
+			const int have = hero->getSecSkillLevel(skill);
+			return skillValue(hero, skill, std::min(3, have + 1)) - skillValue(hero, skill, have);
+		};
+		for(size_t i = 0; i < skills.size(); ++i)
+		{
+			text += boost::str(boost::format(" %s (place %d%s)") % skills[i].toSkill()->getJsonKey() % (skillPlace(hero, skills[i]) + 1)
+				% (hero->getSecSkillLevel(skills[i]) > 0 ? ", learned" : ""));
+			if(i == 0)
+				continue;
+			const SecondarySkill a = skills[i];
+			const SecondarySkill b = skills[best];
+			const int placeA = skillPlace(hero, a);
+			const int placeB = skillPlace(hero, b);
+			bool better = false;
+			if(placeA != placeB)
+				better = placeA < placeB;
+			else if((hero->getSecSkillLevel(a) > 0) != (hero->getSecSkillLevel(b) > 0))
+				better = hero->getSecSkillLevel(a) == 0;
+			else if(hero->getSecSkillLevel(a) == 0 && (a == SecondarySkill::EARTH_MAGIC || b == SecondarySkill::EARTH_MAGIC))
+				better = a == SecondarySkill::EARTH_MAGIC;
+			else
+				better = gainOf(a) > gainOf(b);
+			if(better)
+				best = static_cast<int>(i);
+		}
+		logAi->info("FairAI %s: %s%s learns by the list:%s -> %s", me.toString(), hero->getNameTranslated(), isMain(hero) ? " (main)" : "", text, skills[best].toSkill()->getJsonKey());
+		return best;
+	}
 	if(params.skillChoice && hero)
 	{
 		const int limit = static_cast<int>(cb->getSettings().getInteger(EGameSettings::HEROES_SKILL_PER_HERO));
@@ -11908,6 +12407,21 @@ void AdventureAI::onHeroExchange(ObjectInstanceID first, ObjectInstanceID second
 	}
 	else
 		pickBestCreatures(a, b);
+	// (upgradeRun) owner's rule 2 of 5.12.2026: the main hero's plain shooters go to be upgraded; brought back
+	// upgraded, the errand is done (whatever else of their kind the hero carries)
+	if(params.upgradeRun && receiver == mainHero)
+	{
+		if(auto errand = upgradeErrands.find(giver); errand != upgradeErrands.end())
+		{
+			bool plainLeft = false;
+			if(const auto * other = ownHero(giver))
+				for(const auto & [slot, stack] : other->Slots())
+					plainLeft = plainLeft || (stack && errand->second.count(stack->getCreatureID()));
+			if(!plainLeft)
+				upgradeErrands.erase(errand);
+		}
+		handOverForUpgrade(ownHero(receiver), ownHero(giver));
+	}
 	if(const auto * now = ownHero(receiver); now && logAi->isDebugEnabled())
 	{
 		logAi->debug("FairAI %s: hero meeting, expected gain %.0f, army value %llu -> %llu%s", me.toString(), expected,
@@ -12043,9 +12557,14 @@ void AdventureAI::pickBestCreatures(const CArmedInstance * destination, const CA
 		if(!toLeader && receiver && supply && supply->courier == receiver->id)
 			firstKinds.clear(); // the courier carries everything to the main hero
 	}
+	// (upgradeRun) the main hero's plain shooters on their way to be upgraded stay with the hero carrying them
+	std::set<CreatureID> errandKinds;
+	if(params.upgradeRun && sourceIsHero)
+		if(auto errand = upgradeErrands.find(source->id); errand != upgradeErrands.end())
+			errandKinds = errand->second;
 	auto keptBack = [&](const CStackInstance * stack)
 	{
-		return !toLeader && stack && firstKinds.count(stack->getCreatureID());
+		return stack && (errandKinds.count(stack->getCreatureID()) || (!toLeader && firstKinds.count(stack->getCreatureID())));
 	};
 	for(int guard = 0; guard < 24; ++guard)
 	{
@@ -12057,7 +12576,7 @@ void AdventureAI::pickBestCreatures(const CArmedInstance * destination, const CA
 			// the main hero takes the first shooters before anything else
 			for(const auto & [slot, stack] : source->Slots())
 			{
-				if(!stack || !stack->getCreature() || slot == reserved || !firstKinds.count(stack->getCreatureID()))
+				if(!stack || !stack->getCreature() || slot == reserved || !firstKinds.count(stack->getCreatureID()) || errandKinds.count(stack->getCreatureID()))
 					continue;
 				const bool last = sourceIsHero && source->stacksCount() == 1;
 				if(last && stack->getCount() <= 1)
@@ -13707,6 +14226,9 @@ std::set<CreatureID> AdventureAI::firstShooterKinds() const
 void AdventureAI::leaveFirstShooters(const CGHeroInstance * hero, const CGTownInstance * town)
 {
 	if(!params.firstShooter || !hero || !town || isMain(hero) || (supply && supply->courier == hero->id))
+		return;
+	// (upgradeRun) the main hero's plain shooters it carries are upgraded and brought back by this hero
+	if(params.upgradeRun && upgradeErrands.count(hero->id))
 		return;
 	// into the town's own garrison only: a hero in the garrison is the garrison (a stack moved into its own
 	// army crashed the server), and another hero there would only hold them in our stead
