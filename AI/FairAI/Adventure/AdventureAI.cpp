@@ -10118,6 +10118,9 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				const CGPathNode * before = n->theNodeBefore;
 				if(before->turns >= n->turns || before->turns == 0 || before->coord == tile)
 					continue; // (not the last step of a day; tonight's stop is judged above)
+				// (1: tomorrow night as well - where an enemy hero stands now says little about the nights after that)
+				if(params.nightStops < 2 && before->turns > 1)
+					continue;
 				if(threatAt(before->coord, partner ? ObjectInstanceID() : object, cautious) > tolerance(hero) * defenceAt(hero, before->coord))
 					return true;
 			}
