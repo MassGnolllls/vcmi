@@ -451,6 +451,7 @@ void Params::loadOverrides(int playerIndex)
 	read("tradeGoldWeeks", tradeGoldWeeks);
 	read("skillArtifacts", skillArtifacts);
 	read("teleportCare", teleportCare);
+	read("nightStops", nightStops);
 	read("raiseDead", raiseDead);
 	read("drainPlan", drainPlan);
 	read("skeletonCare", skeletonCare);
@@ -1254,7 +1255,7 @@ void AdventureAI::playTurn()
 				const auto * town = now->getVisitedTown();
 				if(town && town->tempOwner == me && !now->isGarrisoned() && !town->getGarrisonHero() && now->canBeMergedWith(*town))
 				{
-					cb->swapGarrisonHero(town);
+					swapGarrison(town);
 					gateway.waitTillFree();
 				}
 			}
@@ -1270,7 +1271,7 @@ void AdventureAI::playTurn()
 				const auto * town = now->getVisitedTown();
 				if(town && town->tempOwner == me && !now->isGarrisoned() && !town->getGarrisonHero() && now->canBeMergedWith(*town))
 				{
-					cb->swapGarrisonHero(town);
+					swapGarrison(town);
 					gateway.waitTillFree();
 				}
 			}
@@ -1287,7 +1288,7 @@ void AdventureAI::playTurn()
 				const auto * town = now->getVisitedTown();
 				if(town && town->tempOwner == me && !now->isGarrisoned() && !town->getGarrisonHero() && now->canBeMergedWith(*town))
 				{
-					cb->swapGarrisonHero(town);
+					swapGarrison(town);
 					gateway.waitTillFree();
 				}
 			}
@@ -1307,7 +1308,7 @@ void AdventureAI::playTurn()
 				const auto * town = now->getVisitedTown();
 				if(town && town->tempOwner == me && !now->isGarrisoned() && !town->getGarrisonHero() && now->canBeMergedWith(*town))
 				{
-					cb->swapGarrisonHero(town);
+					swapGarrison(town);
 					gateway.waitTillFree();
 				}
 			}
@@ -1330,7 +1331,7 @@ void AdventureAI::playTurn()
 				&& transferGain(leader, hero) >= std::max(800.0, 0.1 * static_cast<double>(leader->getArmyStrength()));
 			if(town && !courier && !hero->isGarrisoned() && !town->getGarrisonHero() && hero->canBeMergedWith(*town))
 			{
-				cb->swapGarrisonHero(town);
+				swapGarrison(town);
 				gateway.waitTillFree();
 			}
 			// A second hero in the gate guards nothing (it would fight outside the walls) and locks
@@ -1657,7 +1658,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			if(visitor && visitor->tempOwner != me)
 				return; // the gate is taken
 			// our own hero in the gate simply swaps places with us
-			cb->swapGarrisonHero(town);
+			swapGarrison(town);
 			gateway.waitTillFree();
 			hero = ownHero(heroId);
 			if(!hero || hero->isGarrisoned())
@@ -1871,7 +1872,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			const CGTownInstance * town = hero->getVisitedTown();
 			if(town && town->tempOwner == me && !hero->isGarrisoned() && !town->getGarrisonHero() && isMain(hero))
 			{
-				cb->swapGarrisonHero(town);
+				swapGarrison(town);
 				gateway.waitTillFree();
 			}
 			return;
@@ -7556,7 +7557,7 @@ void AdventureAI::planSupplyRun()
 	{
 		if(bestTown->getVisitingHero())
 			return;
-		cb->swapGarrisonHero(bestTown);
+		swapGarrison(bestTown);
 		gateway.waitTillFree();
 	}
 	const CGHeroInstance * carrier = ownHero(carrierId);
@@ -7878,7 +7879,7 @@ void AdventureAI::formWardens()
 		// out of the garrison with all of it; what the main hero can use goes back in
 		if(best->getVisitingHero())
 			return; // the gate is taken today
-		cb->swapGarrisonHero(best);
+		swapGarrison(best);
 		gateway.waitTillFree();
 		for(int guard = 0; guard < GameConstants::ARMY_SIZE; ++guard)
 		{
@@ -8121,7 +8122,7 @@ void AdventureAI::loadChain(ObjectInstanceID heroId, const CGTownInstance * town
 		const CGHeroInstance * visitor = town->getVisitingHero();
 		if(visitor && visitor->tempOwner != me)
 			return;
-		cb->swapGarrisonHero(town); // into the gate (a hero of ours there changes places with it)
+		swapGarrison(town); // into the gate (a hero of ours there changes places with it)
 		gateway.waitTillFree();
 		hero = ownHero(heroId);
 		if(!hero || hero->isGarrisoned())
@@ -8532,7 +8533,7 @@ void AdventureAI::relayRun(const std::vector<ObjectInstanceID> & route)
 			const CGTownInstance * town = carrier->getVisitedTown();
 			if(!town || (town->getVisitingHero() && town->getVisitingHero()->tempOwner != me))
 				break;
-			cb->swapGarrisonHero(town);
+			swapGarrison(town);
 			gateway.waitTillFree();
 			carrier = ownHero(carrierId);
 			if(!carrier || carrier->isGarrisoned())
@@ -8544,7 +8545,7 @@ void AdventureAI::relayRun(const std::vector<ObjectInstanceID> & route)
 			const CGTownInstance * town = receiver->getVisitedTown();
 			if(town && !town->getVisitingHero())
 			{
-				cb->swapGarrisonHero(town);
+				swapGarrison(town);
 				gateway.waitTillFree();
 			}
 		}
@@ -8847,6 +8848,33 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 	return targets;
 }
 
+bool AdventureAI::swapGarrison(const CGTownInstance * town)
+{
+	// The server's own rules for the swap (CGameHandler::garrisonSwap): a hero going into the garrison takes the
+	// town's troops into its army - they must fit into its seven slots; a hero coming out must not be one too many
+	// on the map; with nobody in the town there is nothing to swap. A request the server refuses is announced to
+	// every player as "Server encountered a problem" (owner's game of 6.12.2026: such messages every day).
+	if(!town)
+		return false;
+	const CGHeroInstance * inside = town->getGarrisonHero();
+	const CGHeroInstance * gate = town->getVisitingHero();
+	const char * why = nullptr;
+	if(!inside && !gate)
+		why = "nobody is in the town";
+	else if(!inside && !gate->canBeMergedWith(*town))
+		why = "the town's troops do not fit into the army of the hero in the gate";
+	else if(inside && !gate && cb->howManyHeroes(false) >= cb->getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP))
+		why = "no more heroes of ours may stand on the map";
+	if(why)
+	{
+		if(swapLog.insert({today, town->id.getNum()}).second)
+			logAi->debug("FairAI %s day %d: no garrison swap in %s - %s", me.toString(), today, town->getNameTranslated(), why);
+		return false;
+	}
+	cb->swapGarrisonHero(town);
+	return true;
+}
+
 void AdventureAI::clearGate(const CGTownInstance * town, const CGHeroInstance * mainHero)
 {
 	const CGHeroInstance * visitor = town->getVisitingHero();
@@ -8856,7 +8884,7 @@ void AdventureAI::clearGate(const CGTownInstance * town, const CGHeroInstance * 
 	{
 		logAi->debug("FairAI %s: %s steps into the garrison of %s to let %s in", me.toString(), visitor->getNameTranslated(),
 			town->getNameTranslated(), mainHero->getNameTranslated());
-		cb->swapGarrisonHero(town);
+		swapGarrison(town);
 		gateway.waitTillFree();
 		return;
 	}
@@ -9018,7 +9046,7 @@ void AdventureAI::arrangeTowns()
 		const double gateAlone = fieldStrength(visitor);
 		if(visitorCommands)
 		{
-			cb->swapGarrisonHero(town);
+			swapGarrison(town);
 			gateway.waitTillFree();
 		}
 		const CGHeroInstance * inside = ownHero(insideId);
@@ -10077,7 +10105,24 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		}
 		if(threatAt(tile, partner ? ObjectInstanceID() : object, cautious) > tolerance(hero) * (defenceAt(hero, tile) * walls + together))
 			return true;
-		return stop.isValid() && stop != tile && threatAt(stop, partner ? ObjectInstanceID() : object, cautious) > tolerance(hero) * defenceAt(hero, stop);
+		if(stop.isValid() && stop != tile && threatAt(stop, partner ? ObjectInstanceID() : object, cautious) > tolerance(hero) * defenceAt(hero, stop))
+			return true;
+		// (nightStops) Every night on the way counts, not tonight's alone. Judged by tonight's stop only, a trip
+		// of two days was unsafe in the morning (tonight's stop in reach of a stronger enemy hero) and safe half a
+		// day later (tonight's stop now behind a garrison of ours): the main hero walked half a day out and half a
+		// day back, for 17 days, between two garrisons (owner's game of 6.12.2026 12:46).
+		if(params.nightStops && node->turns > 0)
+		{
+			for(const CGPathNode * n = node; n && n->theNodeBefore; n = n->theNodeBefore)
+			{
+				const CGPathNode * before = n->theNodeBefore;
+				if(before->turns >= n->turns || before->turns == 0 || before->coord == tile)
+					continue; // (not the last step of a day; tonight's stop is judged above)
+				if(threatAt(before->coord, partner ? ObjectInstanceID() : object, cautious) > tolerance(hero) * defenceAt(hero, before->coord))
+					return true;
+			}
+		}
+		return false;
 	};
 
 	// standing in a town that cannot hold on its own: only trips that end back home today,
@@ -15829,7 +15874,7 @@ void AdventureAI::guardTowns()
 			guard = ownHero(guardId);
 			if(guard && !guard->isGarrisoned() && !town->getGarrisonHero() && guard->canBeMergedWith(*town))
 			{
-				cb->swapGarrisonHero(town);
+				swapGarrison(town);
 				gateway.waitTillFree();
 			}
 			recruitInTown(town, town->getUpperArmy(), 0);
@@ -16253,7 +16298,7 @@ void AdventureAI::hireHeroes()
 					break;
 				if(hired && hired->canBeMergedWith(*town))
 				{
-					cb->swapGarrisonHero(town);
+					swapGarrison(town);
 					gateway.waitTillFree();
 				}
 				else if(hired)
@@ -16446,7 +16491,7 @@ void AdventureAI::hireHeroes()
 				continue;
 			if(!town->getGarrisonHero() && visitor->canBeMergedWith(*town))
 			{
-				cb->swapGarrisonHero(town);
+				swapGarrison(town);
 				gateway.waitTillFree();
 				if(town->getVisitingHero())
 					continue; // swap refused
@@ -16497,7 +16542,7 @@ void AdventureAI::hireHeroes()
 				// the main hero takes the new hero's troops, then leaves the garrison again
 				if(isMain(parkedHero))
 					pickBestCreatures(parkedHero, hired);
-				cb->swapGarrisonHero(town);
+				swapGarrison(town);
 				gateway.waitTillFree();
 			}
 		}

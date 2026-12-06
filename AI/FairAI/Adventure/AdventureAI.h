@@ -359,6 +359,7 @@ private:
 	double townNeed(const CGTownInstance * town, const CGHeroInstance * mainHero) const;
 	/// Our other hero stands in the gate the main hero wants to enter: move it into the garrison
 	void clearGate(const CGTownInstance * town, const CGHeroInstance * mainHero);
+	bool swapGarrison(const CGTownInstance * town); ///< the garrison swap, only when the server allows it (no "Server encountered a problem")
 	bool leaveGate(const CGTownInstance * town, const int3 & keepFree, const std::string & forWhom); ///< our hero in the gate steps onto a free tile next to it; true when the gate is free now
 	void arrangeTowns();                ///< (nightWatch) end of a turn: in a threatened town with two heroes of ours the better commander goes inside with the best troops of both
 	void restoreNightWatch();           ///< (nightWatch) start of a turn: the troops pooled for the night go back to whom they belong
@@ -873,6 +874,7 @@ private:
 	/// what luck or morale for the next battle is worth to this hero's army
 	double battleEdgeValue(const CGHeroInstance * hero, bool luck, int points) const;
 	mutable std::set<std::tuple<int, int, int>> moveLossLog; ///< diagnostics: day, hero, building
+	std::set<std::pair<int, int>> swapLog; ///< diagnostics: day, town of a garrison swap the server would refuse
 	std::set<int3> sanctuaries; ///< where the Sanctuaries we know stand
 	/// the share of the movement a hero has left that a visit to such a building takes
 	double moveLossShare(const CGHeroInstance * hero, const RewardTable & table) const;
