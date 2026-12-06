@@ -17042,7 +17042,9 @@ bool AdventureAI::expedition() const
 			for(const ObjectInstanceID & oid : harvest.objects)
 			{
 				const auto it = known.find(oid);
-				if(it == known.end() || !homeTile(it->second.visitablePos))
+				// (what lies right behind it: the reach from the far side runs on into the rest of the island - a test
+				// game waited for a pile 25 tiles off)
+				if(it == known.end() || !homeTile(it->second.visitablePos) || it->second.visitablePos.dist2d(gate->second.visitablePos) > 10)
 					continue;
 				const CGObjectInstance * instance = perception.visibleObject(oid);
 				const bool keymaster = it->second.type == Obj::KEYMASTER && instance
@@ -17381,6 +17383,27 @@ void AdventureAI::islandGateTargets(const CGHeroInstance * hero, const CPathsInf
 			t.score = (t.value - t.loss) / (t.travel + params.travelOffset);
 			listed = true;
 		}
+		if(!town && !listed && what != known.end() && (what->second.type == Obj::GARRISON || what->second.type == Obj::GARRISON2))
+		{
+			// (islandTowns) a garrison that holds the voyage back is the main hero's work even beyond the four days
+			// it looks ahead (a test game: held at home for 31 days by a garrison it never went for - from where it
+			// was, the garrison lay further than its targets reach)
+			const CGPathNode * node = paths.getPathInfo(pos);
+			const double loss = node && node->reachable() ? siteLoss(hero, what->second) : -1;
+			if(loss >= 0)
+			{
+				Target t;
+				t.tile = pos;
+				t.object = id;
+				t.value = worth;
+				t.loss = loss;
+				t.travel = node->cost;
+				t.score = (t.value - t.loss) / (t.travel + params.travelOffset);
+				t.description = "object " + std::to_string(what->second.type.getNum());
+				targets.push_back(t);
+			}
+			continue;
+		}
 		if(listed || !town)
 			continue;
 		const CGPathNode * node = paths.getPathInfo(pos);
@@ -17434,45 +17457,63 @@ void AdventureAI::islandGateTargets(const CGHeroInstance * hero, const CPathsInf
 			}
 			if(!start.isValid())
 				continue;
-			// the first tile on from there that the hero does not reach: what stands there
+			// From there on to the town: the first monster that stands on the way or guards it is the guard in the
+			// passage - a monster's own tile is reached (the fight is the step onto it), so the walk does not stop
+			// there by itself (owner's game of 6.12.2026: the main hero went for the arch devils at (12 140) only
+			// while they lay beyond four days, and turned back each time it got nearer - up and down at (25 121)
+			// for weeks). Where the hero's reach ends without one: the fog, or nothing to do here.
 			int3 block = start;
-			while(block != pos && reachedNode(block))
+			const ObservedObject * guard = nullptr;
+			while(true)
 			{
+				if(cb->isVisible(block))
+				{
+					std::vector<ObjectInstanceID> standing;
+					if(const TerrainTile * here = cb->getTile(block, false))
+						standing = here->blockingObjects;
+					for(const auto * creature : cb->getGuardingCreatures(block))
+						standing.push_back(creature->id);
+					for(const ObjectInstanceID & oid : standing)
+					{
+						const auto blocker = known.find(oid);
+						if(blocker != known.end() && blocker->second.type == Obj::MONSTER)
+						{
+							guard = &blocker->second;
+							break;
+						}
+					}
+				}
+				if(guard || block == pos || !reachedNode(block))
+					break;
 				const int next = toward[indexOf(block)];
 				block = int3(next % size.x, next / size.x, pos.z);
 			}
-			const TerrainTile * tile = cb->getTile(block, false);
-			if(tile)
+			if(guard)
 			{
-				for(const ObjectInstanceID & oid : tile->blockingObjects)
-				{
-					const auto blocker = known.find(oid);
-					if(blocker == known.end() || blocker->second.type != Obj::MONSTER)
-						continue;
-					const CGPathNode * at = paths.getPathInfo(blocker->second.visitablePos);
-					if(!at || !at->reachable() || failedToday.count({hero->id.getNum(), blocker->second.visitablePos}))
-						continue;
-					const double loss = monsterLoss(hero, blocker->second, true);
-					if(gateLog != today)
-						logAi->info("FairAI %s day %d: the town at %s holds back the voyage - the guard at %s stands in the passage (%s)", me.toString(), today,
-							pos.toString(), blocker->second.visitablePos.toString(),
-							loss < 0 ? std::string("too strong for now") : boost::str(boost::format("forecast loss %.0f: %s goes for it") % loss % hero->getNameTranslated()));
-					gateLog = today;
-					if(loss < 0)
-						break;
-					Target t;
-					t.tile = blocker->second.visitablePos;
-					t.object = oid;
-					t.value = std::max(worth, 2.0 * loss);
-					t.loss = loss;
-					t.travel = at->cost;
-					t.score = (t.value - t.loss) / (t.travel + params.travelOffset);
-					t.description = "monster";
-					targets.push_back(t);
-					break;
-				}
-				continue; // a guard (or a garrison, a gate: the usual targets) - not the fog
+				const CGPathNode * at = paths.getPathInfo(guard->visitablePos);
+				if(!at || !at->reachable() || failedToday.count({hero->id.getNum(), guard->visitablePos}))
+					continue;
+				const double loss = monsterLoss(hero, *guard, true);
+				if(gateLog != today)
+					logAi->info("FairAI %s day %d: the town at %s holds back the voyage - the guard at %s stands in the passage (%s)", me.toString(), today,
+						pos.toString(), guard->visitablePos.toString(),
+						loss < 0 ? std::string("too strong for now") : boost::str(boost::format("forecast loss %.0f: %s goes for it") % loss % hero->getNameTranslated()));
+				gateLog = today;
+				if(loss < 0)
+					continue;
+				Target t;
+				t.tile = guard->visitablePos;
+				t.object = guard->id;
+				t.value = std::max(worth, 2.0 * loss);
+				t.loss = loss;
+				t.travel = at->cost;
+				t.score = (t.value - t.loss) / (t.travel + params.travelOffset);
+				t.description = "monster";
+				targets.push_back(t);
+				continue;
 			}
+			if(cb->getTile(block, false))
+				continue; // seen, no guard: a garrison, a gate - the usual targets
 			// the fog: the hero looks from the last tile it reaches
 			const CGPathNode * look = reachedNode(start);
 			if(start == hero->visitablePos())
