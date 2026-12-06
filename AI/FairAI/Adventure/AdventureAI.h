@@ -36,6 +36,7 @@
 
 VCMI_LIB_NAMESPACE_BEGIN
 class CArtifact;
+struct Bonus;
 class CCallback;
 class ResourceSet;
 class CGHeroInstance;
@@ -294,6 +295,14 @@ private:
 	std::set<ObjectInstanceID> ownerVisited; ///< (ownerPlan) what the main hero has been at
 	mutable int keeperDay = -1;
 	mutable std::map<ObjectInstanceID, double> garrisonUnlock; ///< (garrisonBehind) garrison -> what its far side holds
+	/// (garrisonBehind) what lay behind a garrison when last looked at - kept when it is ours (islandTowns: picked up before the voyage)
+	struct GateHarvest
+	{
+		std::set<ObjectInstanceID> objects;
+		double value = 0;
+		int day = -100;
+	};
+	std::map<ObjectInstanceID, GateHarvest> gateHarvest;
 	std::map<int3, int> coverDay;                              ///< (coverDark) Cover of Darkness -> the day we were there
 	mutable ObjectInstanceID keeperId;
 	std::map<ObjectInstanceID, double> townLeftover;         ///< own town -> troop value the main hero left behind on its last visit (not a reason to come back)
@@ -712,6 +721,38 @@ private:
 	/// beyond the water is among them - the sea is the way on
 	bool expeditionFilter(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets);
 	int expeditionFetchLog = -1;
+	/// (islandTowns) a garrison on the home island with riches behind it that the main hero beats easily (loss share, -1: not easily)
+	double richGateShare(const CGHeroInstance * leader, const ObservedObject & gate) const;
+	/// (islandTowns) a thing that is picked up (and gone): it does not wall the way
+	bool pickedUp(const CGObjectInstance * object) const;
+	int lookForTownLog = -1;
+	std::set<ObjectInstanceID> townLookedFor; ///< (islandTowns) towns the main hero looked for a way to from as near as it got - none found
+	// ---- (tradeRule) owner's rule of 6.12.2026 01:51 for the market
+	void tradeSurplus();
+	/// gold for every creature of a week in our towns and dwellings
+	double weeklyCreatureGold() const;
+	/// (tradeRule) what a trade of gold may spend now: beyond tradeGoldWeeks of the week's creatures
+	int64_t tradableGold() const;
+	int surplusTradeDay = -1;
+	std::map<int, int> resourceNeedLast; ///< resourceNeed of the day before (tradeRule: what to trade for, before today's buildings are looked at)
+	// ---- (skillArtifacts) owner's rule of 6.12.2026 01:51
+	/// what the hero's own skills give that an artifact for all sides takes (morale, luck, magic resistance), as a negative value
+	double skillLoss(const CGHeroInstance * hero, const Bonus & bonus, double perPercent, double livingShare) const;
+	/// sells, where this town buys artifacts, what our heroes would not wear
+	int sellUselessArtifacts(const IMarket * market, const CGHeroInstance * hero);
+	// ---- (teleportCare) owner's rule of 6.12.2026 01:51
+	std::map<ObjectInstanceID, ObjectInstanceID> oneWayTrips; ///< one-way entrance a scout came through -> the scout (the way back is looked for)
+	std::set<TeleportChannelID> oneWaySafe; ///< one-way channels a scout came through and found the way back from
+	mutable int whirlpoolDay = -1;
+	mutable bool whirlpoolOpen = false; ///< the main hero may take whirlpools today
+	/// the main hero may take one-way monoliths: every one we know of was scouted and has a way back
+	bool oneWayOpen() const;
+	mutable int oneWayDay = -1;
+	mutable size_t oneWaySafeSeen = 0;
+	mutable bool oneWayCached = true;
+	/// the main hero may take whirlpools: no other way to the enemy, or the rest of the map explored
+	bool mainWhirlpools() const;
+	bool enemyOutOfReach = false; ///< (teleportCare) the main hero's ways reached no known enemy town or hero on the last look
 	std::map<ObjectInstanceID, int> fetchedAt; ///< (islandRule) town -> the day the main hero was there for its troops
 	std::map<std::pair<int, int>, std::pair<int, int>> townMeetTries; ///< hero, own hero in a town -> day, meetings tried that day
 	/// Town Portal on an expedition (Advanced or Expert Earth Magic): to a town to defend, to a town next to an

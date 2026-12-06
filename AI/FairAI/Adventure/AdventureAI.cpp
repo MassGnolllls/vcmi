@@ -442,6 +442,15 @@ void Params::loadOverrides(int playerIndex)
 	read("casterForecast", casterForecast);
 	read("islandRule", islandRule);
 	read("islandExplored", islandExplored);
+	read("islandTowns", islandTowns);
+	read("richGateValue", richGateValue);
+	read("richGateLoss", richGateLoss);
+	read("tradeRule", tradeRule);
+	read("tradeWoodOre", tradeWoodOre);
+	read("tradeRare", tradeRare);
+	read("tradeGoldWeeks", tradeGoldWeeks);
+	read("skillArtifacts", skillArtifacts);
+	read("teleportCare", teleportCare);
 	read("raiseDead", raiseDead);
 	read("drainPlan", drainPlan);
 	read("skeletonCare", skeletonCare);
@@ -830,9 +839,10 @@ std::shared_ptr<CPathsInfo> AdventureAI::computePaths(const CGHeroInstance * her
 	// boats we can see and board; monoliths and gates whose exits we know
 	config->options.useEmbarkAndDisembark = params.boats != 0;
 	config->options.useTeleportTwoWay = true;
-	config->options.useTeleportOneWay = true;
+	// (teleportCare) the main hero takes one-way monoliths once scouts found the way back, whirlpools only when no other way is left
+	config->options.useTeleportOneWay = !params.teleportCare || hero->id != mainHero || oneWayOpen();
 	config->options.useTeleportOneWayRandom = false;
-	config->options.useTeleportWhirlpool = false;
+	config->options.useTeleportWhirlpool = params.teleportCare && hero->id == mainHero && mainWhirlpools();
 	config->options.canUseCast = params.moveSpells != 0;
 	if(params.passOwn && !config->rules.empty())
 		config->rules.back() = std::make_shared<OwnHeroesGiveWay>(me, wedgedToday); // in place of the game's rule for moving on from a tile
@@ -1076,7 +1086,45 @@ void AdventureAI::playTurn()
 	logAi->info("FairAI %s day %d economy: income %.0f/week, growth costs %.0f/week, rho %.2f", me.toString(), today,
 		economy.weeklyIncome, economy.weeklyRecruitCost, economy.rho);
 
+	resourceNeedLast = resourceNeed; // (tradeRule) what to trade for before today's buildings are looked at
 	resourceNeed.clear();
+	if(params.teleportCare)
+	{
+		// (teleportCare) a scout that came through a one-way monolith: is there a way back - to a town of ours, or to
+		// where the monolith stands? Then the main hero may take it too.
+		const auto known = perception.knownObjects();
+		for(auto trip = oneWayTrips.begin(); trip != oneWayTrips.end();)
+		{
+			const CGHeroInstance * scout = ownHero(trip->second);
+			const auto channel = teleportChannels.find(trip->first);
+			if(!scout || channel == teleportChannels.end())
+			{
+				trip = oneWayTrips.erase(trip); // (the scout is gone: nothing learned)
+				continue;
+			}
+			auto back = computePaths(scout, true, 30);
+			bool found = false;
+			for(const auto * town : perception.ownTowns())
+			{
+				const CGPathNode * node = back->getPathInfo(town->visitablePos());
+				found = found || (node && node->reachable());
+			}
+			if(const auto entrance = known.find(trip->first); !found && entrance != known.end())
+			{
+				const CGPathNode * node = back->getPathInfo(entrance->second.visitablePos);
+				found = node && node->reachable();
+			}
+			if(found)
+			{
+				oneWaySafe.insert(channel->second);
+				logAi->info("FairAI %s day %d: %s found the way back from where the one-way monolith led - it is open to the main hero", me.toString(), today,
+					scout->getNameTranslated());
+				trip = oneWayTrips.erase(trip);
+			}
+			else
+				++trip;
+		}
+	}
 	if(logAi->isDebugEnabled() && (today % 7 == 1 || today % 7 == 4))
 	{
 		// twice a week (as the week starts, and in the middle of it): where our troops stand, and what
@@ -1716,6 +1764,22 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			continue;
 		auto paths = computePaths(hero, false);
 		auto freePaths = computePaths(hero, true);
+		if(params.teleportCare && isMain(hero) && !whirlpoolOpen)
+		{
+			// (teleportCare) no known enemy town or hero within the main hero's ways: the whirlpools may be the way
+			bool known = false;
+			bool reach = false;
+			for(const auto & [id, object] : perception.knownObjects())
+			{
+				if((object.type != Obj::TOWN && object.type != Obj::HERO) || !isEnemy(object.owner))
+					continue;
+				known = true;
+				const CGPathNode * node = freePaths->getPathInfo(object.visitablePos);
+				reach = reach || (node && node->reachable());
+			}
+			// (whirlpools lie in the sea: only a hero aboard sees every other way there is - a boat it lacks is no reason)
+			enemyOutOfReach = known && !reach && hero->inBoat();
+		}
 		auto targets = supply && supply->courier == heroId ? supplyTargets(hero, *paths) : collectTargets(hero, *paths, *freePaths);
 		applyOwnerPlan(hero, targets, *paths);
 		applyHeroShare(hero, targets);
@@ -1871,7 +1935,9 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			bool scoutSea = false;
 			// (seaWayKnown: a shipyard or boat we know of, or a town of ours that has or can have a Shipyard - not
 			// every faction has one, not every town stands at the water; the town screen shows it)
-			if((params.seaScouts || (params.islandRule && expedition())) && !enemyOverSea && !hero->inBoat() && scoutsToday.count(hero->id) && seaWayKnown()
+			// (islandTowns: one scout may go before the main hero - owner's word of 6.12.2026 01:51)
+			if((params.seaScouts || (params.islandRule && (expedition() || (params.islandTowns && homeIsland().island)))) && !enemyOverSea && !hero->inBoat()
+				&& scoutsToday.count(hero->id) && seaWayKnown()
 				&& std::none_of(targets.begin(), targets.end(), [](const Target & t)
 					{
 						const std::string & d = t.description;
@@ -2441,7 +2507,16 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			for(const auto * obj : cb->getVisitableObjs(hero->visitablePos(), false))
 				usedTeleporters.insert(obj->id);
 			for(const auto * obj : cb->getVisitableObjs(posBefore, false))
+			{
 				usedTeleporters.insert(obj->id);
+				// (teleportCare) a scout came through a one-way monolith: whether a way leads back is looked at from here on
+				if(params.teleportCare && obj->ID == Obj::MONOLITH_ONE_WAY_ENTRANCE && !isMain(hero))
+				{
+					oneWayTrips[obj->id] = hero->id;
+					logAi->info("FairAI %s day %d: %s went through the one-way monolith at %s to %s - looking for the way back", me.toString(), today,
+						hero->getNameTranslated(), posBefore.toString(), hero->visitablePos().toString());
+				}
+			}
 		}
 		if(!progress && sent && best.object.hasValue())
 		{
@@ -3736,6 +3811,7 @@ int AdventureAI::buyArtifacts(const IMarket * market, const CGHeroInstance * vis
 
 void AdventureAI::onMarket(const IMarket * market, const CGHeroInstance * visitor)
 {
+	sellUselessArtifacts(market, visitor); // (skillArtifacts)
 	if(!params.sites || !market || !visitor || visitor->tempOwner != me || !market->allowsTrade(EMarketMode::RESOURCE_ARTIFACT))
 		return;
 	buyArtifacts(market, visitor);
@@ -9573,12 +9649,25 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 		if(params.tables && object.table)
 			return std::max(0.0, tableValue(hero, *object.table, nullptr, object.visitablePos));
 		return main ? 150 : 0;
+	case Obj::WHIRLPOOL:
+		// (teleportCare) where the whirlpools lead: a scout looks (owner's rule of 6.12.2026 01:51); the main hero
+		// takes them only on its ways, when no other way is left (mainWhirlpools)
+		if(!params.teleportCare || usedTeleporters.count(object.id) || !scoutsToday.count(hero->id))
+			return 0;
+		return teleporterWorth(hero, object);
 	case Obj::MONOLITH_TWO_WAY:
 	case Obj::MONOLITH_ONE_WAY_ENTRANCE:
 	case Obj::SUBTERRANEAN_GATE:
 		// stepping in reveals a new region; afterwards the pathfinder knows the way
 		if(usedTeleporters.count(object.id))
 			return 0;
+		if(params.teleportCare && object.type == Obj::MONOLITH_ONE_WAY_ENTRANCE && !scoutsToday.count(hero->id))
+		{
+			// (teleportCare) a scout goes first and looks for the way back
+			const auto channel = teleportChannels.find(object.id);
+			if(channel == teleportChannels.end() || !oneWaySafe.count(channel->second))
+				return 0;
+		}
 		// (scoutAll) by the unseen land behind it - for scouts and the main hero; the collectors stay with their work
 		if(params.scoutAll && (scoutsToday.count(hero->id) || isMain(hero)))
 			return teleporterWorth(hero, object);
@@ -10521,7 +10610,10 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					if((dx == 0 && dy == 0) || !cb->isInTheMap(side))
 						continue;
 					const TerrainTile * t = cb->getTile(side, false);
-					if(t && (t->blocked() || t->isWater()))
+					// a pile of gold or an artifact right behind the gate is no wall: the hero picks it up and
+					// walks on (owner's game of 6.12.2026: the gold behind the garrison at (17 114) was seen, the
+					// tiles counted as blocked, and the garrison was worth no more than its troops for 400 days)
+					if(t && ((t->blocked() && !t->visitable()) || t->isWater()))
 						continue;
 					const CGPathNode * near = paths.getPathInfo(side);
 					if(near && near->reachable())
@@ -10553,6 +10645,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					}
 				}
 			garrisonUnlock[gid] = behind;
+			gateHarvest[gid] = GateHarvest{counted, behind, today};
 		}
 	}
 
@@ -10962,7 +11055,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		if(params.scoutAll && scoutsToday.count(hero->id))
 			decay = std::max(decay, 0.6);
 		tileValue = params.explorationTileValue * decay;
-		const bool voyaging = params.islandRule && (isMain(hero) || scoutsToday.count(hero->id)) && expedition();
+		const bool voyaging = params.islandRule && (isMain(hero) || scoutsToday.count(hero->id))
+			&& (expedition() || (params.islandTowns && scoutsToday.count(hero->id) && homeIsland().island && hero->inBoat()));
 		const int3 size = cb->getMapSize();
 		Target bestExplore;
 		bestExplore.score = 0;
@@ -12167,12 +12261,21 @@ double AdventureAI::artifactValue(const CGHeroInstance * hero, const CArtifact *
 		}
 		case BonusType::MORALE:
 			if(bonus.valType == BonusValueType::INDEPENDENT_MIN)
-				break; // nobody has morale: cuts both ways
+			{
+				// nobody has morale: cuts both ways - and takes what Leadership gives (skillArtifacts)
+				if(params.skillArtifacts)
+					value += skillLoss(hero, bonus, perPercent, livingShare);
+				break;
+			}
 			value += v * 4.2 * livingShare * perPercent;
 			break;
 		case BonusType::LUCK:
 			if(bonus.valType == BonusValueType::INDEPENDENT_MIN)
+			{
+				if(params.skillArtifacts)
+					value += skillLoss(hero, bonus, perPercent, livingShare);
 				break;
+			}
 			value += v * 4.2 * perPercent;
 			break;
 		case BonusType::STACKS_SPEED:
@@ -12221,6 +12324,8 @@ double AdventureAI::artifactValue(const CGHeroInstance * hero, const CArtifact *
 		case BonusType::MAGIC_RESISTANCE:
 			if(bonus.valType != BonusValueType::INDEPENDENT_MIN)
 				value += v * 0.25 * perPercent;
+			else if(params.skillArtifacts)
+				value += skillLoss(hero, bonus, perPercent, livingShare); // the Orb of Vulnerability against Resistance
 			break;
 		case BonusType::SPELL_DAMAGE:
 			value += v * (fighter ? 60.0 * reliance : 2.0);
@@ -13876,6 +13981,13 @@ void AdventureAI::manageTownVisit(const CGHeroInstance * hero, const CGTownInsta
 				ai.guildSeen[{heroId, town->id}] = std::min(now->maxSpellLevel(), town->mageGuildLevel());
 		}
 	} noteGuild{*this, hero->id, town};
+	// (skillArtifacts) Artifact Merchants here: what our heroes would not wear is sold
+	if(params.skillArtifacts && sellUselessArtifacts(town, hero) > 0)
+	{
+		hero = ownHero(hero->id);
+		if(!hero)
+			return;
+	}
 	if(!main)
 	{
 		// The main hero in this town's garrison: the two meet here (heroes in one town may trade). Before,
@@ -14991,6 +15103,201 @@ int64_t AdventureAI::sellForGold(int64_t goldWanted, const ResourceSet & keep, b
 	return gained;
 }
 
+double AdventureAI::weeklyCreatureGold() const
+{
+	// what every creature of a week costs in gold: the growth of each level in our towns (in the best form
+	// built there) and of the dwellings we own. (tradeRule 2: only creatures whose other resources we have -
+	// gold that waits for angels without gems waits for nothing; the gems are what it may buy)
+	const ResourceSet stock = cb->getResourceAmount();
+	auto payable = [&](const CCreature * creature)
+	{
+		if(params.tradeRule < 2)
+			return true;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			if(res != GameResID::GOLD && creature->getRecruitCost(res) > stock[res])
+				return false;
+		return true;
+	};
+	double gold = 0;
+	for(const auto * town : perception.ownTowns())
+	{
+		for(size_t level = 0; level < town->creatures.size(); ++level)
+		{
+			const auto & entry = town->creatures[level];
+			if(entry.second.empty())
+				continue;
+			if(const CCreature * creature = entry.second.back().toCreature(); creature && payable(creature))
+				gold += static_cast<double>(town->creatureGrowth(static_cast<int>(level))) * creature->getRecruitCost(GameResID::GOLD);
+		}
+	}
+	for(const auto & [id, object] : perception.knownObjects())
+	{
+		if(object.owner != me || object.type == Obj::TOWN)
+			continue;
+		const auto * dwelling = dynamic_cast<const CGDwelling *>(perception.visibleObject(id));
+		if(!dwelling)
+			continue;
+		for(const auto & level : dwelling->creatures)
+			if(!level.second.empty())
+				if(const CCreature * creature = level.second.back().toCreature(); creature && payable(creature))
+					gold += static_cast<double>(creature->getGrowth()) * creature->getRecruitCost(GameResID::GOLD);
+	}
+	return gold;
+}
+
+int64_t AdventureAI::tradableGold() const
+{
+	// (tradeRule) gold goes to the market only beyond what pays tradeGoldWeeks times every creature of a week
+	const int64_t gold = cb->getResourceAmount()[GameResID::GOLD];
+	return std::max<int64_t>(0, gold - static_cast<int64_t>(params.tradeGoldWeeks * weeklyCreatureGold()));
+}
+
+void AdventureAI::tradeSurplus()
+{
+	// (tradeRule) owner's rule of 6.12.2026 01:51: wood and ore beyond tradeWoodOre per town of ours, the rare
+	// resources beyond tradeRare per town, go to the market - for the resource we need most now, or for gold
+	// when none is lacking. Gold goes to the market only while it pays tradeGoldWeeks times every creature of a week.
+	if(!params.tradeRule || surplusTradeDay == today)
+		return;
+	surplusTradeDay = today;
+	const IMarket * market = resourceMarket();
+	const int towns = static_cast<int>(perception.ownTowns().size());
+	if(!market || towns == 0)
+		return;
+	const ResourceSet stock = cb->getResourceAmount();
+	const ResourceSet unbound = spendable();
+	// what we lack: what our best buildings lacked (yesterday's look, and today's once the towns were looked
+	// at), and the creatures for sale in our towns and dwellings
+	ResourceSet lack;
+	for(const auto * need : {&resourceNeedLast, &resourceNeed})
+		for(const auto & [res, amount] : *need)
+			lack[GameResID(res)] = std::max(lack[GameResID(res)], amount);
+	ResourceSet forSale;
+	auto addSale = [&](const CGDwelling::TCreaturesSet & creatures)
+	{
+		for(const auto & entry : creatures)
+		{
+			if(entry.first == 0 || entry.second.empty())
+				continue;
+			if(const CCreature * creature = entry.second.back().toCreature())
+				for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+					if(res != GameResID::GOLD)
+						forSale[res] += static_cast<int>(entry.first) * creature->getRecruitCost(res);
+		}
+	};
+	for(const auto * town : perception.ownTowns())
+		addSale(town->creatures);
+	for(const auto & [id, object] : perception.knownObjects())
+		if(object.owner == me && object.type != Obj::TOWN)
+			if(const auto * dwelling = dynamic_cast<const CGDwelling *>(perception.visibleObject(id)))
+				addSale(dwelling->creatures);
+	for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+	{
+		if(res == GameResID::GOLD)
+		{
+			lack[res] = 0;
+			continue;
+		}
+		lack[res] = std::max<TResource>(lack[res], forSale[res] - stock[res]);
+	}
+	// what a unit of each resource costs in gold at this market: the need is weighed by it
+	auto goldPrice = [&](GameResID res)
+	{
+		int give = 0;
+		int get = 0;
+		return market->getOffer(GameResID::GOLD, res, give, get, EMarketMode::RESOURCE_RESOURCE) && give > 0 && get > 0
+			? static_cast<double>(give) / get : 0.0;
+	};
+	auto mostLacking = [&](GameResID except)
+	{
+		GameResID best = GameResID::NONE;
+		double most = 0;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+		{
+			if(res == GameResID::GOLD || res == except || lack[res] <= 0)
+				continue;
+			const double worth = lack[res] * goldPrice(res);
+			if(worth > most)
+			{
+				most = worth;
+				best = res;
+			}
+		}
+		return best;
+	};
+	auto deal = [&](GameResID from, GameResID to, int amount)
+	{
+		cb->trade(market->getObjInstanceID(), EMarketMode::RESOURCE_RESOURCE, from, to, amount);
+		gateway.waitTillFree();
+	};
+	for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+	{
+		if(res == GameResID::GOLD)
+			continue;
+		const int kept = static_cast<int>(((res == GameResID::WOOD || res == GameResID::ORE) ? params.tradeWoodOre : params.tradeRare) * towns);
+		// (what is put aside for a building stays where it is)
+		int surplus = static_cast<int>(stock[res]) - std::max(kept, static_cast<int>(stock[res] - unbound[res]));
+		if(surplus <= 0)
+			continue;
+		for(int round = 0; round < 8 && surplus > 0; ++round)
+		{
+			const GameResID want = mostLacking(res);
+			if(want == GameResID::NONE)
+				break;
+			int give = 0;
+			int get = 0;
+			if(!market->getOffer(res, want, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0 || surplus < give)
+			{
+				lack[want] = 0; // not to be had for this one: the next lacking resource, or gold
+				continue;
+			}
+			const int lots = std::min(surplus / give, (static_cast<int>(lack[want]) + get - 1) / get);
+			if(lots <= 0)
+				break;
+			logAi->info("FairAI %s day %d: trading %d %s for %d %s (we keep %d %s for %d towns; %s is lacking most)", me.toString(), today, lots * give,
+				res.toResource()->getJsonKey(), lots * get, want.toResource()->getJsonKey(), kept, res.toResource()->getJsonKey(), towns, want.toResource()->getJsonKey());
+			deal(res, want, lots * give);
+			surplus -= lots * give;
+			lack[want] -= lots * get;
+		}
+		int give = 0;
+		int get = 0;
+		if(surplus > 0 && market->getOffer(res, GameResID::GOLD, give, get, EMarketMode::RESOURCE_RESOURCE) && give > 0 && get > 0 && surplus >= give)
+		{
+			const int lots = surplus / give;
+			logAi->info("FairAI %s day %d: selling %d %s for %d gold (we keep %d for %d towns, nothing else is lacking)", me.toString(), today, lots * give,
+				res.toResource()->getJsonKey(), lots * get, kept, towns);
+			deal(res, GameResID(GameResID::GOLD), lots * give);
+			if(statsFile)
+				stats[phaseOf(today)]["soldForGold"] += static_cast<double>(lots * get);
+		}
+	}
+	// gold for what is still lacking - only what lies beyond the weeks of creatures
+	int64_t spare = tradableGold();
+	for(int round = 0; round < 8 && spare > 0; ++round)
+	{
+		const GameResID want = mostLacking(GameResID::NONE);
+		if(want == GameResID::NONE)
+			break;
+		int give = 0;
+		int get = 0;
+		if(!market->getOffer(GameResID::GOLD, want, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0 || spare < give)
+		{
+			lack[want] = 0;
+			continue;
+		}
+		const int64_t lots = std::min<int64_t>(spare / give, (static_cast<int64_t>(lack[want]) + get - 1) / get);
+		if(lots <= 0)
+			break;
+		logAi->info("FairAI %s day %d: buying %lld %s for %lld gold (gold beyond %.0f weeks of creatures: %lld)", me.toString(), today,
+			static_cast<long long>(lots * get), want.toResource()->getJsonKey(), static_cast<long long>(lots * give), params.tradeGoldWeeks,
+			static_cast<long long>(spare));
+		deal(GameResID(GameResID::GOLD), want, static_cast<int>(lots * give));
+		spare -= lots * give;
+		lack[want] -= static_cast<TResource>(lots * get);
+	}
+}
+
 double AdventureAI::townThreat(const CGTownInstance * town, double * holdsOut) const
 {
 	// what the town holds today, behind its walls
@@ -15675,6 +15982,8 @@ bool AdventureAI::buyResourcesFor(const CGTownInstance * town, const ResourceSet
 	const int64_t reserve = forEarmark ? 0 : 1000;
 	if(purchases.empty() || goldNeeded + reserve > have[GameResID::GOLD])
 		return false;
+	if(params.tradeRule && goldNeeded - cost[GameResID::GOLD] > tradableGold())
+		return false; // (tradeRule) gold is traded only beyond tradeGoldWeeks of every creature of a week
 	for(const auto & [res, gold] : purchases)
 	{
 		logAi->info("FairAI %s day %d: buying %s for %d gold", me.toString(), today, res.toResource()->getJsonKey(), gold);
@@ -15685,6 +15994,8 @@ bool AdventureAI::buyResourcesFor(const CGTownInstance * town, const ResourceSet
 
 void AdventureAI::manageTowns(bool endOfTurn)
 {
+	tradeSurplus(); // (tradeRule) once a day, before anything is built or bought
+
 	// (firstShooter) the town nearest to its faction's first shooters (fewest buildings missing; the
 	// first of our towns when equal) builds them first - until one of our towns has them
 	firstShooterTown = ObjectInstanceID();
@@ -16431,6 +16742,9 @@ const AdventureAI::IslandView & AdventureAI::homeIsland() const
 				case Obj::MONSTER: case Obj::HERO: case Obj::GARRISON: case Obj::GARRISON2: case Obj::BORDER_GATE: case Obj::BORDERGUARD: case Obj::QUEST_GUARD:
 					break;
 				default:
+					// (islandTowns) a pile of gold, an artifact, a chest: picked up on the way, then the way is open
+					if(params.islandTowns && pickedUp(object))
+						break;
 					return false;
 				}
 			}
@@ -16452,7 +16766,19 @@ const AdventureAI::IslandView & AdventureAI::homeIsland() const
 					if((dx == 0 && dy == 0) || nx < 0 || ny < 0 || nx >= size.x || ny >= size.y)
 						continue;
 					const size_t i = index(nx, ny);
-					if(islandView.walk[i] || kindOf(nx, ny) != 1)
+					if(islandView.walk[i])
+						continue;
+					const int k = kindOf(nx, ny);
+					if(k == -1 && params.islandTowns && label[i] == 1)
+					{
+						// (islandTowns) the fog that belongs to the island (it takes after the nearest tile we have
+						// seen): land a hero may walk - a known town behind it counts as one on the island until
+						// we see otherwise (owner's game of 6.12.2026: the castle at (11 137) lay behind unseen land)
+						islandView.walk[i] = 1;
+						walkQueue.emplace_back(nx, ny);
+						continue;
+					}
+					if(k != 1)
 						continue;
 					const TerrainTile * tile = cb->getTile(int3(nx, ny, z), false);
 					if(!tile || !tile->getTerrain()->isPassable())
@@ -16478,6 +16804,156 @@ bool AdventureAI::homeTile(const int3 & tile) const
 	if(!view.anchor.isValid() || tile.z != view.anchor.z || !cb->isInTheMap(tile) || view.walk.empty())
 		return false;
 	return view.walk[static_cast<size_t>(tile.y) * size.x + tile.x] != 0;
+}
+
+bool AdventureAI::oneWayOpen() const
+{
+	// (teleportCare) every one-way monolith we know of was scouted, and a way back from where it leads was found
+	// (looked at once a day, and again when a way back was found)
+	if(oneWayDay == today && oneWaySafeSeen == oneWaySafe.size())
+		return oneWayCached;
+	oneWayDay = today;
+	oneWaySafeSeen = oneWaySafe.size();
+	oneWayCached = true;
+	for(const auto & [id, channel] : teleportChannels)
+	{
+		const CGObjectInstance * object = perception.visibleObject(id);
+		if(object && object->ID == Obj::MONOLITH_ONE_WAY_ENTRANCE && !oneWaySafe.count(channel))
+			oneWayCached = false;
+	}
+	return oneWayCached;
+}
+
+bool AdventureAI::mainWhirlpools() const
+{
+	// (teleportCare) the main hero takes whirlpools only when no other way leads to the enemy we know of, or
+	// the rest of the map is explored (once open, open for good: the way through the water is then the way)
+	if(whirlpoolOpen || whirlpoolDay == today)
+		return whirlpoolOpen;
+	whirlpoolDay = today;
+	const auto known = perception.knownObjects();
+	if(std::none_of(known.begin(), known.end(), [](const auto & entry) { return entry.second.type == Obj::WHIRLPOOL; }))
+		return false;
+	double unseenShare = 1;
+	if(auto seen = seenTilesOn.find(today); seen != seenTilesOn.end() && mapTiles > 0)
+		unseenShare = 1.0 - static_cast<double>(seen->second) / mapTiles;
+	if(unseenShare < 0.05 || enemyOutOfReach)
+	{
+		whirlpoolOpen = true;
+		logAi->info("FairAI %s day %d: the main hero may take whirlpools from now on - %s", me.toString(), today,
+			unseenShare < 0.05 ? "the map is explored" : "no other way leads to the enemy we know of");
+	}
+	return whirlpoolOpen;
+}
+
+double AdventureAI::skillLoss(const CGHeroInstance * hero, const Bonus & bonus, double perPercent, double livingShare) const
+{
+	// (skillArtifacts) an artifact that caps morale, luck or magic resistance on every side takes from this hero
+	// what its own skills give - Leadership, Luck, Resistance (owner's rule of 6.12.2026 01:51: the Spirit of
+	// Oppression on a hero with Expert Leadership). What the enemy loses with it is not known beforehand.
+	if(!hero || bonus.valType != BonusValueType::INDEPENDENT_MIN)
+		return 0;
+	auto own = [hero](BonusType type)
+	{
+		return hero->valOfBonuses(Selector::type()(type).And(Selector::sourceType()(BonusSource::SECONDARY_SKILL)));
+	};
+	switch(bonus.type)
+	{
+	case BonusType::MORALE:
+		return -std::max(0, own(BonusType::MORALE) - bonus.val) * 4.2 * livingShare * perPercent;
+	case BonusType::LUCK:
+		return -std::max(0, own(BonusType::LUCK) - bonus.val) * 4.2 * perPercent;
+	case BonusType::MAGIC_RESISTANCE:
+		return -std::max(0, own(BonusType::MAGIC_RESISTANCE) - bonus.val) * 0.25 * perPercent;
+	default:
+		return 0;
+	}
+}
+
+int AdventureAI::sellUselessArtifacts(const IMarket * market, const CGHeroInstance * visitor)
+{
+	// (skillArtifacts) where artifacts are bought (Artifact Merchants in a town of ours): what does harm to the main
+	// hero and is of no use to its bearer is sold for gold
+	if(!params.skillArtifacts || !market || !visitor || visitor->tempOwner != me || !market->allowsTrade(EMarketMode::ARTIFACT_RESOURCE))
+		return 0;
+	int sold = 0;
+	for(int round = 0; round < 8; ++round)
+	{
+		const CGHeroInstance * hero = ownHero(visitor->id);
+		if(!hero)
+			break;
+		const CGHeroInstance * leader = ownHero(mainHero);
+		const CArtifactInstance * pick = nullptr;
+		double harm = 0;
+		auto consider = [&](const CArtifactInstance * art)
+		{
+			if(pick || !art || !art->getType()->isTradable() || art->isCombined())
+				return;
+			const double forLeader = artifactValue(leader ? leader : hero, art->getType(), true);
+			if(forLeader < -1 && artifactValue(hero, art->getType(), isMain(hero)) <= 0)
+			{
+				pick = art;
+				harm = forLeader;
+			}
+		};
+		for(const auto & [slot, info] : hero->artifactsWorn)
+			if(!info.locked)
+				consider(info.getArt());
+		for(const auto & slot : hero->artifactsInBackpack)
+			consider(slot.getArt());
+		if(!pick)
+			break;
+		int give = 0;
+		int get = 0;
+		market->getOffer(pick->getTypeId().getNum(), GameResID(GameResID::GOLD).getNum(), give, get, EMarketMode::ARTIFACT_RESOURCE);
+		logAi->info("FairAI %s day %d: %s sells %s for %d gold - it takes from our heroes (worth %.0f to the main hero)", me.toString(), today,
+			hero->getNameTranslated(), pick->getType()->getJsonKey(), get, harm);
+		const int64_t before = cb->getResourceAmount()[GameResID::GOLD];
+		cb->trade(market->getObjInstanceID(), EMarketMode::ARTIFACT_RESOURCE, pick->getId(), GameResID(GameResID::GOLD), 1, hero);
+		if(cb->getResourceAmount()[GameResID::GOLD] <= before)
+			break; // refused: not again
+		++sold;
+	}
+	return sold;
+}
+
+bool AdventureAI::pickedUp(const CGObjectInstance * object) const
+{
+	// gone once visited: resources, artifacts, spell scrolls, Pandora's boxes, events, and every building of
+	// the rewardable kind the rules remove after a visit (treasure chests, campfires, scholars...)
+	if(!object)
+		return false;
+	switch(object->ID.toEnum())
+	{
+	case Obj::RESOURCE: case Obj::ARTIFACT: case Obj::SPELL_SCROLL: case Obj::PANDORAS_BOX: case Obj::EVENT:
+		return true;
+	default:
+		break;
+	}
+	// (by the public table of its kind: what the rules say of such a building, nothing about this one)
+	if(const auto table = perception.rewardTable(object))
+		for(const auto & sample : table->samples)
+			for(const auto & visit : sample.visits)
+				if(visit.reward.removeObject)
+					return true;
+	return false;
+}
+
+double AdventureAI::richGateShare(const CGHeroInstance * leader, const ObservedObject & gate) const
+{
+	// (islandTowns) the share of its army the main hero loses taking a garrison that holds riches behind it;
+	// -1 when it holds little, or the fight is not an easy one (owner's word: "locker freikaempfen")
+	if(!leader || (gate.type != Obj::GARRISON && gate.type != Obj::GARRISON2) || gate.owner == me || isAlly(gate.owner))
+		return -1;
+	const auto harvest = gateHarvest.find(gate.id);
+	if(harvest == gateHarvest.end() || harvest->second.value < params.richGateValue)
+		return -1;
+	const double loss = gate.army && !gate.army->units.empty() ? monsterLoss(leader, gate) : 0.0;
+	if(loss < 0)
+		return -1;
+	const double scale = static_cast<double>(leader->getArmyStrength()) * params.goldPerArmyValue * params.lossAversion * std::sqrt(economy.armyPremium);
+	const double share = scale > 0 ? loss / scale : 1.0;
+	return share <= params.richGateLoss ? share : -1;
 }
 
 bool AdventureAI::seaWayKnown() const
@@ -16525,16 +17001,64 @@ bool AdventureAI::expedition() const
 	{
 		if(object.type != Obj::TOWN || object.owner == me || isAlly(object.owner))
 			continue;
-		if(homeTile(object.visitablePos))
+		if(homeTile(object.visitablePos) && !townLookedFor.count(id))
 			expeditionBlockers.emplace_back(id, object.visitablePos);
 		else
 			awayTown = true;
 	}
+	const size_t townBlockers = expeditionBlockers.size();
+	std::string gateWhy;
+	if(params.islandTowns)
+	{
+		// (islandTowns) a garrison on the island with riches behind it that the main hero beats easily: those
+		// riches come before the voyage (owner's word of 6.12.2026 01:51: gold, a strong artifact and a
+		// keymaster's tent lay behind the garrison at (17 114) - never fought, by an army many times its own)
+		const CGHeroInstance * leader = ownHero(mainHero);
+		for(const auto & [id, object] : known)
+		{
+			if((object.type != Obj::GARRISON && object.type != Obj::GARRISON2) || !homeTile(object.visitablePos))
+				continue;
+			const double share = richGateShare(leader, object);
+			if(share < 0)
+				continue;
+			expeditionBlockers.emplace_back(id, object.visitablePos);
+			if(gateWhy.empty())
+				gateWhy = boost::str(boost::format("the garrison at %s holds %.0f behind it, the main hero takes it losing %.0f %% of its army")
+					% object.visitablePos.toString() % gateHarvest.at(id).value % (100 * share));
+		}
+		// ... and what lay behind a garrison taken in the last two weeks, while it is there to pick up
+		for(const auto & [gid, harvest] : gateHarvest)
+		{
+			const auto gate = known.find(gid);
+			if(gate == known.end() || gate->second.owner != me || today - harvest.day > 14 || harvest.value < params.richGateValue)
+				continue;
+			for(const ObjectInstanceID & oid : harvest.objects)
+			{
+				const auto it = known.find(oid);
+				if(it == known.end() || !homeTile(it->second.visitablePos))
+					continue;
+				const CGObjectInstance * instance = perception.visibleObject(oid);
+				const bool keymaster = it->second.type == Obj::KEYMASTER && instance
+					&& !(dynamic_cast<const CGKeys *>(instance) && dynamic_cast<const CGKeys *>(instance)->wasMyColorVisited(me));
+				if(!keymaster && !pickedUp(instance))
+					continue;
+				expeditionBlockers.emplace_back(oid, it->second.visitablePos);
+				if(gateWhy.empty())
+					gateWhy = boost::str(boost::format("what lay behind the garrison at %s is not picked up yet (%s)") % gate->second.visitablePos.toString()
+						% it->second.visitablePos.toString());
+			}
+		}
+	}
 	if(!expeditionBlockers.empty())
 	{
 		if(expeditionLog != today)
-			logAi->info("FairAI %s day %d: no voyage yet - the town at %s on our island is not ours", me.toString(), today,
-				expeditionBlockers.front().second.toString());
+		{
+			if(townBlockers > 0)
+				logAi->info("FairAI %s day %d: no voyage yet - the town at %s on our island is not ours", me.toString(), today,
+					expeditionBlockers.front().second.toString());
+			else
+				logAi->info("FairAI %s day %d: no voyage yet - %s", me.toString(), today, gateWhy);
+		}
 		expeditionLog = today;
 		return false;
 	}
@@ -16836,16 +17360,21 @@ void AdventureAI::islandGateTargets(const CGHeroInstance * hero, const CPathsInf
 	{
 		if(failedToday.count({hero->id.getNum(), pos}))
 			continue;
+		const auto what = known.find(id);
+		const bool town = what != known.end() && what->second.type == Obj::TOWN;
 		bool listed = false;
 		for(Target & t : targets)
 		{
 			if(t.object != id)
 				continue;
-			t.value += worth;
+			// (islandTowns) a garrison with riches behind it holds the voyage back as a town does; what lay behind
+			// it, a little (in a test game the main hero walked past the garrison for twenty days: an easy fight,
+			// but the voyage waited)
+			t.value += town || what == known.end() || what->second.type == Obj::GARRISON || what->second.type == Obj::GARRISON2 ? worth : 0.1 * worth;
 			t.score = (t.value - t.loss) / (t.travel + params.travelOffset);
 			listed = true;
 		}
-		if(listed)
+		if(listed || !town)
 			continue;
 		const CGPathNode * node = paths.getPathInfo(pos);
 		if(node && node->reachable())
@@ -16854,7 +17383,52 @@ void AdventureAI::islandGateTargets(const CGHeroInstance * hero, const CPathsInf
 			far = computePaths(hero, true, 30);
 		const CGPathNode * free = far->getPathInfo(pos);
 		if(!free || !free->reachable())
+		{
+			// (islandTowns) no way we know of, even past the guards: the way lies in the fog of the island. The
+			// main hero walks to where it gets nearest and looks - a way shows, or the water does
+			if(!params.islandTowns)
+				continue;
+			const int3 size = cb->getMapSize();
+			int3 best(-1, -1, -1);
+			double bestDistance = std::numeric_limits<double>::max();
+			double bestCost = 0;
+			for(int y = 0; y < size.y; ++y)
+				for(int x = 0; x < size.x; ++x)
+				{
+					const int3 tile(x, y, pos.z);
+					const CGPathNode * n = paths.getPathInfo(tile);
+					if(!n || !n->reachable() || n->turns > params.maxTravelTurns || n->layer != EPathfindingLayer::LAND)
+						continue;
+					const double d = tile.dist2d(pos) + 0.1 * n->cost;
+					if(d < bestDistance)
+					{
+						bestDistance = d;
+						best = tile;
+						bestCost = n->cost;
+					}
+				}
+			if(best.isValid() && best == hero->visitablePos() && !townLookedFor.count(id))
+			{
+				// standing as near as it gets, and still no way: the town lies beyond our island
+				townLookedFor.insert(id);
+				logAi->info("FairAI %s day %d: %s looked for a way to the town at %s from %s - none: it lies beyond our island", me.toString(), today,
+					hero->getNameTranslated(), pos.toString(), best.toString());
+			}
+			if(!best.isValid() || best == hero->visitablePos())
+				continue;
+			if(lookForTownLog != today)
+				logAi->info("FairAI %s day %d: the town at %s holds back the voyage - no way to it is known: %s looks from %s (%.1f days)", me.toString(), today,
+					pos.toString(), hero->getNameTranslated(), best.toString(), bestCost);
+			lookForTownLog = today;
+			Target t;
+			t.tile = best;
+			t.value = 0.5 * worth;
+			t.travel = bestCost;
+			t.score = t.value / (t.travel + params.travelOffset);
+			t.description = "explore";
+			targets.push_back(t);
 			continue;
+		}
 		// the guard nearest to us on the way there (the way is walked back from the town)
 		ObjectInstanceID guard;
 		for(const CGPathNode * n = free; n; n = n->theNodeBefore)
