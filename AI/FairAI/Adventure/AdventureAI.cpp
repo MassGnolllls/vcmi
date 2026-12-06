@@ -15208,13 +15208,13 @@ void AdventureAI::tradeSurplus()
 		return market->getOffer(GameResID::GOLD, res, give, get, EMarketMode::RESOURCE_RESOURCE) && give > 0 && get > 0
 			? static_cast<double>(give) / get : 0.0;
 	};
-	auto mostLacking = [&](GameResID except)
+	auto mostLacking = [&](GameResID except, const std::set<GameResID> & tried)
 	{
 		GameResID best = GameResID::NONE;
 		double most = 0;
 		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 		{
-			if(res == GameResID::GOLD || res == except || lack[res] <= 0)
+			if(res == GameResID::GOLD || res == except || lack[res] <= 0 || tried.count(res))
 				continue;
 			const double worth = lack[res] * goldPrice(res);
 			if(worth > most)
@@ -15239,16 +15239,19 @@ void AdventureAI::tradeSurplus()
 		int surplus = static_cast<int>(stock[res]) - std::max(kept, static_cast<int>(stock[res] - unbound[res]));
 		if(surplus <= 0)
 			continue;
+		std::set<GameResID> tried; // (not to be had for this one, or too little of it for one lot: the next lacking resource, or gold)
+		bool tooLittle = false;
 		for(int round = 0; round < 8 && surplus > 0; ++round)
 		{
-			const GameResID want = mostLacking(res);
+			const GameResID want = mostLacking(res, tried);
 			if(want == GameResID::NONE)
 				break;
 			int give = 0;
 			int get = 0;
 			if(!market->getOffer(res, want, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0 || surplus < give)
 			{
-				lack[want] = 0; // not to be had for this one: the next lacking resource, or gold
+				tooLittle = tooLittle || (give > 0 && surplus < give);
+				tried.insert(want);
 				continue;
 			}
 			const int lots = std::min(surplus / give, (static_cast<int>(lack[want]) + get - 1) / get);
@@ -15262,11 +15265,14 @@ void AdventureAI::tradeSurplus()
 		}
 		int give = 0;
 		int get = 0;
+		// (too little of it today for one lot of what is lacking: it waits for tomorrow's, not sold for gold)
+		if(tooLittle && mostLacking(res, {}) != GameResID::NONE)
+			continue;
 		if(surplus > 0 && market->getOffer(res, GameResID::GOLD, give, get, EMarketMode::RESOURCE_RESOURCE) && give > 0 && get > 0 && surplus >= give)
 		{
 			const int lots = surplus / give;
-			logAi->info("FairAI %s day %d: selling %d %s for %d gold (we keep %d for %d towns, nothing else is lacking)", me.toString(), today, lots * give,
-				res.toResource()->getJsonKey(), lots * get, kept, towns);
+			logAi->info("FairAI %s day %d: selling %d %s for %d gold (we keep %d for %d towns%s)", me.toString(), today, lots * give,
+				res.toResource()->getJsonKey(), lots * get, kept, towns, mostLacking(res, {}) == GameResID::NONE ? ", nothing else is lacking" : "; what is lacking is not to be had for it");
 			deal(res, GameResID(GameResID::GOLD), lots * give);
 			if(statsFile)
 				stats[phaseOf(today)]["soldForGold"] += static_cast<double>(lots * get);
@@ -15274,16 +15280,17 @@ void AdventureAI::tradeSurplus()
 	}
 	// gold for what is still lacking - only what lies beyond the weeks of creatures
 	int64_t spare = tradableGold();
+	std::set<GameResID> tried;
 	for(int round = 0; round < 8 && spare > 0; ++round)
 	{
-		const GameResID want = mostLacking(GameResID::NONE);
+		const GameResID want = mostLacking(GameResID::NONE, tried);
 		if(want == GameResID::NONE)
 			break;
 		int give = 0;
 		int get = 0;
 		if(!market->getOffer(GameResID::GOLD, want, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0 || spare < give)
 		{
-			lack[want] = 0;
+			tried.insert(want);
 			continue;
 		}
 		const int64_t lots = std::min<int64_t>(spare / give, (static_cast<int64_t>(lack[want]) + get - 1) / get);
@@ -17384,46 +17391,109 @@ void AdventureAI::islandGateTargets(const CGHeroInstance * hero, const CPathsInf
 		const CGPathNode * free = far->getPathInfo(pos);
 		if(!free || !free->reachable())
 		{
-			// (islandTowns) no way we know of, even past the guards: the way lies in the fog of the island. The
-			// main hero walks to where it gets nearest and looks - a way shows, or the water does
+			// (islandTowns) no way the pathfinder knows of, even past the guards. The way over the island as we know it
+			// (guards fought, things picked up, the island's fog walked) is followed from the town back to where our
+			// main hero gets: what stands first in the way is its work - a guard on the way itself (a monster in a
+			// passage blocks even the way past the guards: the castle at (11 137) on the owner's map), or the fog,
+			// where the hero walks up and looks (a way shows, or the water does)
 			if(!params.islandTowns)
 				continue;
+			const IslandView & view = homeIsland();
 			const int3 size = cb->getMapSize();
-			int3 best(-1, -1, -1);
-			double bestDistance = std::numeric_limits<double>::max();
-			double bestCost = 0;
-			for(int y = 0; y < size.y; ++y)
-				for(int x = 0; x < size.x; ++x)
-				{
-					const int3 tile(x, y, pos.z);
-					const CGPathNode * n = paths.getPathInfo(tile);
-					if(!n || !n->reachable() || n->turns > params.maxTravelTurns || n->layer != EPathfindingLayer::LAND)
-						continue;
-					const double d = tile.dist2d(pos) + 0.1 * n->cost;
-					if(d < bestDistance)
-					{
-						bestDistance = d;
-						best = tile;
-						bestCost = n->cost;
-					}
-				}
-			if(best.isValid() && best == hero->visitablePos() && !townLookedFor.count(id))
-			{
-				// standing as near as it gets, and still no way: the town lies beyond our island
-				townLookedFor.insert(id);
-				logAi->info("FairAI %s day %d: %s looked for a way to the town at %s from %s - none: it lies beyond our island", me.toString(), today,
-					hero->getNameTranslated(), pos.toString(), best.toString());
-			}
-			if(!best.isValid() || best == hero->visitablePos())
+			if(view.walk.empty() || pos.z != view.anchor.z)
 				continue;
+			auto indexOf = [&size](const int3 & t) { return static_cast<size_t>(t.y) * size.x + t.x; };
+			auto reachedNode = [&paths, this](const int3 & t)
+			{
+				const CGPathNode * n = paths.getPathInfo(t);
+				return n && n->reachable() && n->turns <= params.maxTravelTurns && n->layer == EPathfindingLayer::LAND ? n : nullptr;
+			};
+			std::vector<int> toward(view.walk.size(), -1); // tile -> the next tile on the way to the town
+			std::deque<int3> queue;
+			toward[indexOf(pos)] = static_cast<int>(indexOf(pos));
+			queue.push_back(pos);
+			int3 start(-1, -1, -1);
+			while(!queue.empty() && !start.isValid())
+			{
+				const int3 t = queue.front();
+				queue.pop_front();
+				for(int dx = -1; dx <= 1 && !start.isValid(); ++dx)
+					for(int dy = -1; dy <= 1; ++dy)
+					{
+						const int3 n = t + int3(dx, dy, 0);
+						if((dx == 0 && dy == 0) || !cb->isInTheMap(n) || toward[indexOf(n)] >= 0 || !view.walk[indexOf(n)])
+							continue;
+						toward[indexOf(n)] = static_cast<int>(indexOf(t));
+						if(reachedNode(n))
+						{
+							start = n;
+							break;
+						}
+						queue.push_back(n);
+					}
+			}
+			if(!start.isValid())
+				continue;
+			// the first tile on from there that the hero does not reach: what stands there
+			int3 block = start;
+			while(block != pos && reachedNode(block))
+			{
+				const int next = toward[indexOf(block)];
+				block = int3(next % size.x, next / size.x, pos.z);
+			}
+			const TerrainTile * tile = cb->getTile(block, false);
+			if(tile)
+			{
+				for(const ObjectInstanceID & oid : tile->blockingObjects)
+				{
+					const auto blocker = known.find(oid);
+					if(blocker == known.end() || blocker->second.type != Obj::MONSTER)
+						continue;
+					const CGPathNode * at = paths.getPathInfo(blocker->second.visitablePos);
+					if(!at || !at->reachable() || failedToday.count({hero->id.getNum(), blocker->second.visitablePos}))
+						continue;
+					const double loss = monsterLoss(hero, blocker->second, true);
+					if(gateLog != today)
+						logAi->info("FairAI %s day %d: the town at %s holds back the voyage - the guard at %s stands in the passage (%s)", me.toString(), today,
+							pos.toString(), blocker->second.visitablePos.toString(),
+							loss < 0 ? std::string("too strong for now") : boost::str(boost::format("forecast loss %.0f: %s goes for it") % loss % hero->getNameTranslated()));
+					gateLog = today;
+					if(loss < 0)
+						break;
+					Target t;
+					t.tile = blocker->second.visitablePos;
+					t.object = oid;
+					t.value = std::max(worth, 2.0 * loss);
+					t.loss = loss;
+					t.travel = at->cost;
+					t.score = (t.value - t.loss) / (t.travel + params.travelOffset);
+					t.description = "monster";
+					targets.push_back(t);
+					break;
+				}
+				continue; // a guard (or a garrison, a gate: the usual targets) - not the fog
+			}
+			// the fog: the hero looks from the last tile it reaches
+			const CGPathNode * look = reachedNode(start);
+			if(start == hero->visitablePos())
+			{
+				if(!townLookedFor.count(id))
+				{
+					// (standing there, the fog next to it should have lifted: what keeps it is beyond our island)
+					townLookedFor.insert(id);
+					logAi->info("FairAI %s day %d: %s looked for a way to the town at %s from %s - none: it lies beyond our island", me.toString(), today,
+						hero->getNameTranslated(), pos.toString(), start.toString());
+				}
+				continue;
+			}
 			if(lookForTownLog != today)
 				logAi->info("FairAI %s day %d: the town at %s holds back the voyage - no way to it is known: %s looks from %s (%.1f days)", me.toString(), today,
-					pos.toString(), hero->getNameTranslated(), best.toString(), bestCost);
+					pos.toString(), hero->getNameTranslated(), start.toString(), look ? look->cost : 0.0);
 			lookForTownLog = today;
 			Target t;
-			t.tile = best;
+			t.tile = start;
 			t.value = 0.5 * worth;
-			t.travel = bestCost;
+			t.travel = look ? look->cost : 1.0;
 			t.score = t.value / (t.travel + params.travelOffset);
 			t.description = "explore";
 			targets.push_back(t);
