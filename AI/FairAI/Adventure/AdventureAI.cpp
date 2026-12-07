@@ -2743,27 +2743,22 @@ bool AdventureAI::doorJump(const CGHeroInstance * hero, const Target & best)
 bool AdventureAI::castSummonBoat(const CGHeroInstance * hero)
 {
 	// (boatSpells) the game's own test (the hero ashore, a free water tile beside it) - then the nearest boat nobody
-	// sits in comes over (from Advanced Water Magic on a new one is made); the spell may fail: three tries a day
+	// sits in comes over (from Advanced Water Magic on a new one is made). Owner's word of 7.12.2026 15:14: a try that
+	// fails (not skilled enough) costs its spell points and is made again - until a boat comes or the spell points
+	// run out; only "There are no boats to summon" ends it for the day (the game takes no spell points for that one).
 	if(!hero || hero->inBoat() || !hero->hasSpellbook())
 		return false;
 	const SpellID id = SpellID::SUMMON_BOAT;
 	const CSpell * spell = id.toSpell();
 	if(!spell || !(hero->canCastThisSpell(spell) || backpackGrants(hero, id)) || hero->mana < hero->getSpellCost(spell))
 		return false;
-	if(boatSpellDay != today)
+	if(noBoatDay == today)
+		return false;
 	{
-		boatSpellDay = today;
-		boatSpellsToday = 0;
+		spells::detail::ProblemImpl problem;
+		if(!spell->getAdventureMechanics().canBeCast(problem, cb.get(), hero))
+			return false;
 	}
-	if(boatSpellsToday >= 3)
-		return false;
-	// below Advanced Water Magic the spell only fetches a boat lying somewhere on the map: on two days without one
-	// there may be none at all ("There are no boats to summon") - then a week's rest
-	if(hero->getSpellSchoolLevel(spell) < 2 && summonMisses >= 2 && today - summonMissDay < 7)
-		return false;
-	spells::detail::ProblemImpl problem;
-	if(!spell->getAdventureMechanics().canBeCast(problem, cb.get(), hero))
-		return false;
 	const int3 quay = hero->bestLocation();
 	if(!quay.isValid() || !cb->isInTheMap(quay) || summonedFor.count({hero->id.getNum(), today}))
 		return false;
@@ -2777,42 +2772,45 @@ bool AdventureAI::castSummonBoat(const CGHeroInstance * hero)
 					if(object->ID == Obj::BOAT)
 						return false;
 		}
+	const ObjectInstanceID heroId = hero->id;
 	if(!hero->canCastThisSpell(spell))
 	{
-		const ObjectInstanceID heroId = hero->id;
 		if(!wearSpellSource(hero, id) || !(hero = ownHero(heroId)))
 			return false;
 	}
-	++boatSpellsToday;
-	logAi->info("FairAI %s day %d: %s casts Summon Boat at %s", me.toString(), today, hero->getNameTranslated(), hero->visitablePos().toString());
-	const ObjectInstanceID heroId = hero->id;
-	const int manaBefore = hero->mana;
-	cb->castSpell(hero, id);
-	gateway.waitTillFree();
-	perception.refresh();
-	for(const auto * object : cb->getVisitableObjs(quay, false))
-		if(object->ID == Obj::BOAT)
+	for(int attempt = 0; attempt < 30; ++attempt)
+	{
+		hero = ownHero(heroId);
+		if(!hero || !hero->canCastThisSpell(spell) || hero->mana < hero->getSpellCost(spell))
+			break;
+		spells::detail::ProblemImpl problem;
+		if(!spell->getAdventureMechanics().canBeCast(problem, cb.get(), hero))
+			break;
+		const int manaBefore = hero->mana;
+		logAi->info("FairAI %s day %d: %s casts Summon Boat at %s%s", me.toString(), today, hero->getNameTranslated(),
+			hero->visitablePos().toString(), attempt ? " (again)" : "");
+		cb->castSpell(hero, id);
+		gateway.waitTillFree();
+		perception.refresh();
+		for(const auto * object : cb->getVisitableObjs(quay, false))
+			if(object->ID == Obj::BOAT)
+			{
+				summonedFor.insert({heroId.getNum(), today});
+				return true;
+			}
+		const auto * now = ownHero(heroId);
+		if(!now)
+			return false;
+		if(now->mana >= manaBefore)
 		{
-			summonedFor.insert({heroId.getNum(), today});
-			summonMisses = 0;
-			return true;
+			// no spell points taken: the game did not cast it - no empty boat anywhere on the map
+			noBoatDay = today;
+			logAi->info("FairAI %s day %d: there are no boats to summon - not again today", me.toString(), today);
+			return false;
 		}
-	if(summonMissDay != today)
-	{
-		++summonMisses;
-		summonMissDay = today;
+		logAi->info("FairAI %s day %d: the spell failed (mana %d left)", me.toString(), today, now->mana);
 	}
-	// no spell points spent: the game did not cast it at all - "There are no boats to summon" (no empty boat on the
-	// whole map); a failed try costs its spell points. Then not again this week.
-	const auto * now = ownHero(heroId);
-	if(now && now->mana >= manaBefore)
-	{
-		summonMisses = std::max(summonMisses, 2);
-		boatSpellsToday = 3;
-		logAi->info("FairAI %s day %d: the spell brought no boat - there is no boat to summon (not again this week)", me.toString(), today);
-		return false;
-	}
-	logAi->info("FairAI %s day %d: the spell brought no boat", me.toString(), today);
+	logAi->info("FairAI %s day %d: no spell points left for another Summon Boat", me.toString(), today);
 	return false;
 }
 
