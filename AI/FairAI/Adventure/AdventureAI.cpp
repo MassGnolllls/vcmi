@@ -12624,10 +12624,10 @@ double AdventureAI::instanceValue(const CGHeroInstance * hero, const CArtifactIn
 	// the parts' bonuses come with their pieces. Valued by its type alone the set looked worth less than its
 	// parts: it was never assembled (owner's game of 7.12.2026), and a worn set could be put away for a scroll.
 	double value = artifactValue(hero, art->getType(), fighter);
+	// (by the set's recipe: the pieces' own accessors are not exported from the game library on Windows)
 	if(art->isCombined() && art->hasParts())
-		for(const auto & part : art->getPartsInfo())
-			if(const auto * piece = part.getArtifact())
-				value += artifactValue(hero, piece->getType(), fighter);
+		for(const CArtifact * part : art->getType()->getConstituents())
+			value += artifactValue(hero, part, fighter);
 	return value;
 }
 
@@ -13165,12 +13165,24 @@ void AdventureAI::arrangeArtifacts(const CGHeroInstance * hero)
 				if(!set || info.locked || !set->isCombined() || !set->hasParts() || ArtifactUtils::isSlotBackpack(slot))
 					continue;
 				const double whole = artifactValue(hero, set->getType(), fighter);
-				for(const auto & part : set->getPartsInfo())
+				const auto & placed = set->getPartsInfo();
+				for(const CArtifact * pieceType : set->getType()->getConstituents())
 				{
-					const CArtifactInstance * piece = part.getArtifact();
-					if(!piece)
+					// where the piece stands: the slot of this set it can be worn in
+					const auto & pieceSlots = pieceType->getPossibleSlots();
+					auto heroSlots = pieceSlots.find(ArtBearer::HERO);
+					if(heroSlots == pieceSlots.end())
 						continue;
-					const double partWorth = artifactValue(hero, piece->getType(), fighter);
+					ArtifactPosition pieceSlot = ArtifactPosition::PRE_FIRST;
+					for(const auto & part : placed)
+						if(vstd::contains(heroSlots->second, part.slot))
+						{
+							pieceSlot = part.slot;
+							break;
+						}
+					if(pieceSlot == ArtifactPosition::PRE_FIRST)
+						continue;
+					const double partWorth = artifactValue(hero, pieceType, fighter);
 					for(size_t i = 0; i < hero->artifactsInBackpack.size() && !changed; ++i)
 					{
 						const CArtifactInstance * other = hero->artifactsInBackpack[i].getArt();
@@ -13178,13 +13190,13 @@ void AdventureAI::arrangeArtifacts(const CGHeroInstance * hero)
 							continue;
 						const auto & possible = other->getType()->getPossibleSlots();
 						auto slots = possible.find(ArtBearer::HERO);
-						if(slots == possible.end() || !vstd::contains(slots->second, part.slot))
+						if(slots == possible.end() || !vstd::contains(slots->second, pieceSlot))
 							continue;
 						const double gain = worth(hero, other) - partWorth - whole;
 						if(gain <= 100 || !ArtifactUtils::isBackpackFreeSlots(hero))
 							continue;
 						logAi->info("FairAI %s: %s takes %s apart - %s does %.0f more where %s sits", me.toString(), hero->getNameTranslated(),
-							set->getType()->getJsonKey(), other->getType()->getJsonKey(), gain, piece->getType()->getJsonKey());
+							set->getType()->getJsonKey(), other->getType()->getJsonKey(), gain, pieceType->getJsonKey());
 						cb->assembleArtifacts(id, slot, false, ArtifactID());
 						setsApart.insert({id.getNum(), today}); // (once a day: no taking apart and putting together in a loop)
 						changed = true;
