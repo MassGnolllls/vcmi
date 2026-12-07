@@ -2785,13 +2785,15 @@ bool AdventureAI::castSummonBoat(const CGHeroInstance * hero)
 	}
 	++boatSpellsToday;
 	logAi->info("FairAI %s day %d: %s casts Summon Boat at %s", me.toString(), today, hero->getNameTranslated(), hero->visitablePos().toString());
+	const ObjectInstanceID heroId = hero->id;
+	const int manaBefore = hero->mana;
 	cb->castSpell(hero, id);
 	gateway.waitTillFree();
 	perception.refresh();
 	for(const auto * object : cb->getVisitableObjs(quay, false))
 		if(object->ID == Obj::BOAT)
 		{
-			summonedFor.insert({hero->id.getNum(), today});
+			summonedFor.insert({heroId.getNum(), today});
 			summonMisses = 0;
 			return true;
 		}
@@ -2799,6 +2801,16 @@ bool AdventureAI::castSummonBoat(const CGHeroInstance * hero)
 	{
 		++summonMisses;
 		summonMissDay = today;
+	}
+	// no spell points spent: the game did not cast it at all - "There are no boats to summon" (no empty boat on the
+	// whole map); a failed try costs its spell points. Then not again this week.
+	const auto * now = ownHero(heroId);
+	if(now && now->mana >= manaBefore)
+	{
+		summonMisses = std::max(summonMisses, 2);
+		boatSpellsToday = 3;
+		logAi->info("FairAI %s day %d: the spell brought no boat - there is no boat to summon (not again this week)", me.toString(), today);
+		return false;
 	}
 	logAi->info("FairAI %s day %d: the spell brought no boat", me.toString(), today);
 	return false;
