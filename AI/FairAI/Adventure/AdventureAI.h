@@ -82,6 +82,8 @@ struct Threat
 	double reachFull = 0; ///< (wardens) the same by the reach model, whatever threatReach says
 	int age = 0; ///< days since we saw it
 	ObjectInstanceID hero;
+	std::vector<int3> portalFrom; ///< (enemyMobility) it was seen to use Town Portal: the gates of its owner's towns it may start from
+	bool jumps = false;           ///< (enemyMobility) it was seen to cross more than a march: Dimension Door or Fly
 };
 
 /// Walking distances of one enemy hero, judged from our map knowledge (see AdventureAI::enemyDistance)
@@ -217,6 +219,15 @@ private:
 	mutable ResourceSet shooterReserve; ///< (firstShooter) what upgrading the main hero's first shooters costs: kept back from everything else
 	mutable int shooterReserveDay = -1;
 	ObjectInstanceID firstShooterTown; ///< (firstShooter) the town that builds the first shooters of its faction first (none once they are built)
+	ObjectInstanceID capitalTown; ///< (capitalRule) the capital: built up first; the other towns are secondary towns
+	ObjectInstanceID startTown;   ///< (capitalRule) the town we started with
+	int capitalLogDay = -1;       ///< (capitalRule) diagnostics, once a day
+	void chooseCapital();         ///< (capitalRule) the capital of the day
+	bool capitalComplete(const CGTownInstance * capital) const; ///< (capitalRule) Capitol and the dwelling of the seventh level stand (or cannot be built)
+	ResourceSet capitalNeed(const CGTownInstance * capital) const; ///< (capitalRule) what the capital's buildings up to its seventh-level dwelling still cost
+	double townDevelopment(const CGTownInstance * town) const;   ///< (capitalRule) what the town's buildings cost, in gold
+	bool seventhLevelPossible(const CGTownInstance * town) const;  ///< (capitalRule) its seventh-level dwelling stands or can be built
+	double factionArmyWorth(const CGTownInstance * town) const;   ///< (capitalRule) what a week of the faction's best creatures is worth
 	std::set<ObjectInstanceID> pickupsCounted; ///< (weekly report) what was counted already
 	std::vector<uint8_t> homeNear; ///< (homeFirst) tiles within a day of our towns
 	int homeNearDay = -1;
@@ -761,6 +772,36 @@ private:
 	bool expeditionPortal(const CGHeroInstance * hero);
 	int portalDay = -1;
 	int portalsToday = 0;
+	bool townGuardTooStrong(const ObservedObject & town, std::string * why) const; ///< (islandTowns 2) its guards beat the main hero
+	mutable std::set<std::pair<int, int>> strongTownLog; ///< diagnostics: day, town
+	bool castSummonBoat(const CGHeroInstance * hero);      ///< (boatSpells) Summon Boat at the shore
+	bool doorJump(const CGHeroInstance * hero, const Target & best); ///< (portalRule) Dimension Door beside a goal a day or more away
+	int doorDay = -1; ///< (portalRule) the day the main hero last cast Dimension Door
+	std::map<int, std::pair<int, bool>> mobileHeroes; ///< (enemyMobility) enemy hero type -> (day seen, true: by Town Portal / false: a jump)
+	// ---- (artSwap) artifacts for the moment: Shackles of War against heroes, a warrior's spell blockers, travel spells by artifact
+	bool grantsSpell(const CArtifactInstance * art, SpellID spell) const;
+	bool putOnFromBackpack(const CGHeroInstance * hero, size_t index, const char * why);
+	bool wearSpellSource(const CGHeroInstance * hero, SpellID spell); ///< a backpack artifact that grants the spell is put on (true: castable now)
+	bool backpackGrants(const CGHeroInstance * hero, SpellID spell) const;
+	void wearForHeroBattle(const CGHeroInstance * hero);
+	void wearForNight(const CGHeroInstance * hero);
+	bool isWarrior(const CGHeroInstance * hero) const;
+	std::map<ObjectInstanceID, ObjectInstanceID> battleWear; ///< (artSwap) our hero -> the enemy hero it put on artifacts against (back to the best once it is gone)
+	void scuttleEnemyBoats(const CGHeroInstance * hero);  ///< (boatSpells) Scuttle Boat on an empty boat beside an enemy hero
+	int boatSpellDay = -1;
+	int boatSpellsToday = 0;
+	// days on which Summon Boat brought no boat (since the last success) and the last of them
+	int summonMisses = 0;
+	int summonMissDay = -100;
+	std::set<ObjectInstanceID> scuttled; ///< (boatSpells) boats we cast Scuttle Boat on
+	std::set<std::pair<int, int>> summonedFor; ///< (boatSpells) hero, day a boat was summoned for it
+	mutable int ownMineKindsDay = -1;     ///< (mineWeek) the day ownMineKinds was taken
+	mutable std::set<int> ownMineKinds;    ///< (mineWeek) the kinds of mine we hold
+	int escapePortalDay = -1; ///< (portalRule) the day the main hero fled by the spell
+	int defendPortalDay = -1; ///< (portalRule) the day the main hero went to defend a town by the spell (once a day)
+	bool threatTonight(const CGTownInstance * town, double holds) const; ///< (portalRule) an enemy hero can be at the gate before our next turn
+	double ownTownWorth(const CGTownInstance * town) const; ///< (portalRule) what losing a town of ours costs
+	bool portalFetchBack(const CGHeroInstance * hero, const std::function<bool(const int3 &)> & onFootToday); ///< (portalRule) a town just taken: troops by the spell, and back
 	int3 reservedBoat{-1, -1, -1}; ///< (islandRule) where the boat bought for the main hero lies
 	int boatDay = -1;
 	int boatsToday = 0;

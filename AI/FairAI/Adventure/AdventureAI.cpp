@@ -36,6 +36,7 @@
 #include "../../../lib/entities/hero/CHero.h"
 #include "../../../lib/entities/hero/CHeroClass.h"
 #include "../../../lib/json/JsonNode.h"
+#include "../../../lib/spells/Problem.h"
 #include "../../../lib/mapObjects/CGDwelling.h"
 #include "../../../lib/mapObjects/CGMarket.h"
 #include "../../../lib/mapObjects/CQuest.h"
@@ -452,6 +453,15 @@ void Params::loadOverrides(int playerIndex)
 	read("skillArtifacts", skillArtifacts);
 	read("teleportCare", teleportCare);
 	read("nightStops", nightStops);
+	read("portalRule", portalRule);
+	read("capitalRule", capitalRule);
+	read("guildRule", guildRule);
+	read("mineWeek", mineWeek);
+	read("townReach", townReach);
+	read("sideHeroes", sideHeroes);
+	read("boatSpells", boatSpells);
+	read("artSwap", artSwap);
+	read("enemyMobility", enemyMobility);
 	read("raiseDead", raiseDead);
 	read("drainPlan", drainPlan);
 	read("skeletonCare", skeletonCare);
@@ -1173,6 +1183,9 @@ void AdventureAI::playTurn()
 		for(const auto * hero : perception.ownHeroes())
 			mergeSingles(hero);
 	}
+	// (sideHeroes) a secondary hero for a secondary town comes before the troops bought there
+	if(params.sideHeroes && static_cast<int>(perception.ownHeroes().size()) < 1 + std::min(4, std::max(0, static_cast<int>(perception.ownTowns().size()) - 1)))
+		hireHeroes();
 	manageTowns(false);
 	hireHeroes();
 	chooseMainHero();
@@ -1348,6 +1361,9 @@ void AdventureAI::playTurn()
 	buyTavernArmies();
 	defendTowns();
 	arrangeTowns();
+	if(params.artSwap)
+		for(const auto * hero : perception.ownHeroes())
+			wearForNight(hero);
 	if(params.fillSlots)
 	{
 		// (fillSlots) a hero may be attacked in the enemy's turn: it waits with every slot taken
@@ -1595,6 +1611,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 	int boatAttempts = 0;
 	if(params.artifactCare)
 		arrangeArtifacts(ownHero(heroId));
+	battleWear.erase(heroId); // (artSwap) what was put on for a battle is gone again: put on anew before the next one
 	if(params.heroMerge && !params.baitStacks)
 		mergeDuplicates(ownHero(heroId)); // (heroMerge) two stacks of one kind become one
 	shedMisfits(ownHero(heroId)); // (armyFit)
@@ -1615,12 +1632,32 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 					hero->mana, hero->manaLimit());
 		}
 	} endOfDayLog{*this, heroId};
+	if(params.artSwap)
+	{
+		// (artSwap) a main hero that has not learned Fly but carries what casts it puts it on: its ways may fly
+		if(const auto * hero = ownHero(heroId); hero && isMain(hero) && hero->hasSpellbook() && !hero->canCastThisSpell(SpellID(SpellID::FLY).toSpell())
+			&& backpackGrants(hero, SpellID::FLY))
+			wearSpellSource(hero, SpellID::FLY);
+	}
 	for(int step = 0; step < MAX_STEPS_PER_HERO; ++step)
 	{
 		gateway.checkInterruption();
 		const CGHeroInstance * hero = ownHero(heroId);
 		if(!hero || hero->movementPointsRemaining() <= 0)
 			return;
+		if(auto worn = battleWear.find(heroId); worn != battleWear.end()
+			&& (!perception.visibleObject(worn->second) || perception.visibleObject(worn->second)->tempOwner == me))
+		{
+			// (artSwap) after the attack on an enemy hero (it is gone): back to what is worth most
+			battleWear.erase(worn);
+			if(params.artifactCare)
+			{
+				arrangeArtifacts(hero);
+				hero = ownHero(heroId);
+				if(!hero)
+					return;
+			}
+		}
 		// (manaCare) the main hero came to sleep in a town with a mage guild: it stays for the night
 		if(params.manaCare && refillNight == today && isMain(hero) && hero->getVisitedTown() && hero->getVisitedTown()->hasBuilt(BuildingID::MAGES_GUILD_1))
 		{
@@ -1763,6 +1800,13 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			islandView.day = -100; // (what this hero saw on its last step belongs to the island now)
 		if(params.islandRule && isMain(hero) && expeditionPortal(hero))
 			continue;
+		if(params.boatSpells)
+		{
+			scuttleEnemyBoats(hero);
+			hero = ownHero(heroId);
+			if(!hero)
+				return;
+		}
 		auto paths = computePaths(hero, false);
 		auto freePaths = computePaths(hero, true);
 		if(params.teleportCare && isMain(hero) && !whirlpoolOpen)
@@ -2310,6 +2354,9 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 
 		logAi->debug("FairAI %s: %s -> %s %s value %.0f loss %.0f travel %.2f score %.0f", me.toString(), hero->getNameTranslated(),
 			best.description, best.tile.toString(), best.value, best.loss, best.travel, best.score);
+		// (portalRule) a goal within the spell's range a day or more away on foot: Dimension Door beside it
+		if(params.portalRule && doorJump(hero, best))
+			continue;
 		// (lastChance) without a town: the town the main hero has set out for is the one it keeps going for
 		if(params.lastChance && isMain(hero) && perception.ownTowns().empty() && best.object.hasValue() && best.description.rfind("object 98", 0) == 0)
 			lastChanceTown = best.object;
@@ -2429,6 +2476,22 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			if(best.loss > 0 || best.description.rfind("monster", 0) == 0 || (target != objectBefore.end() && target->second.type == Obj::HERO && isEnemy(target->second.owner)))
 			{
 				arrangeFormation(hero);
+				hero = ownHero(heroId);
+				if(!hero)
+					return;
+			}
+		}
+		if(params.artSwap)
+		{
+			// (artSwap) the step that attacks an enemy hero: Shackles of War, and a warrior's spell blockers, go on first
+			const auto target = best.object.hasValue() ? objectBefore.find(best.object) : objectBefore.end();
+			const bool heroFight = best.description == "duel" || (target != objectBefore.end() && target->second.type == Obj::HERO && isEnemy(target->second.owner));
+			const CGPathNode * node = heroFight ? paths->getPathInfo(best.tile) : nullptr;
+			const auto worn = battleWear.find(heroId);
+			if(node && node->reachable() && node->turns == 0 && !(worn != battleWear.end() && worn->second == best.object))
+			{
+				wearForHeroBattle(hero);
+				battleWear[heroId] = best.object;
 				hero = ownHero(heroId);
 				if(!hero)
 					return;
@@ -2622,6 +2685,167 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 	}
 }
 
+bool AdventureAI::doorJump(const CGHeroInstance * hero, const Target & best)
+{
+	// (portalRule) owner's word of 7.12.2026: sometimes Dimension Door is the better way to get on or to reach a town.
+	// The main hero's goal lies within the spell's range (9 tiles across, 8 up or down) and a day or more away on foot:
+	// it lands on a free tile beside it that it can see and no guard watches (mountains, water and long ways round).
+	if(!hero || !isMain(hero) || hero->inBoat() || !hero->hasSpellbook() || best.travel < 1.0 || doorDay == today)
+		return false;
+	const SpellID id = SpellID::DIMENSION_DOOR;
+	const CSpell * spell = id.toSpell();
+	if(!spell || !(hero->canCastThisSpell(spell) || backpackGrants(hero, id)) || hero->mana < hero->getSpellCost(spell) || hero->movementPointsRemaining() <= 400)
+		return false;
+	const int3 from = hero->visitablePos();
+	const int3 goal = best.tile;
+	if(goal.z != from.z || std::abs(goal.x - from.x) > 9 || std::abs(goal.y - from.y) > 8)
+		return false;
+	std::vector<int3> landing;
+	for(int dx = -1; dx <= 1; ++dx)
+		for(int dy = -1; dy <= 1; ++dy)
+		{
+			const int3 tile = goal + int3(dx, dy, 0);
+			if(tile == from || !cb->isInTheMap(tile) || !cb->isVisible(tile) || std::abs(tile.x - from.x) > 9 || std::abs(tile.y - from.y) > 8)
+				continue;
+			const TerrainTile * t = cb->getTile(tile, false);
+			if(!t || t->blocked() || t->visitable() || t->isWater() || !cb->getGuardingCreatures(tile).empty())
+				continue;
+			landing.push_back(tile);
+		}
+	// the tile beside the goal nearest to us: the spell's range runs to the corner
+	std::sort(landing.begin(), landing.end(), [&from](const int3 & a, const int3 & b) { return a.dist2dSQ(from) < b.dist2dSQ(from); });
+	const ObjectInstanceID heroId = hero->id;
+	for(const int3 & tile : landing)
+	{
+		spells::detail::ProblemImpl problem;
+		if(hero->canCastThisSpell(spell) && !spell->getAdventureMechanics().canBeCastAt(problem, cb.get(), hero, tile))
+			continue;
+		if(!hero->canCastThisSpell(spell))
+		{
+			if(!wearSpellSource(hero, id) || !(hero = ownHero(heroId)))
+				return false;
+			spells::detail::ProblemImpl again;
+			if(!spell->getAdventureMechanics().canBeCastAt(again, cb.get(), hero, tile))
+				continue;
+		}
+		doorDay = today;
+		logAi->info("FairAI %s day %d: %s casts Dimension Door to %s - beside %s %s, %.1f days away on foot", me.toString(), today,
+			hero->getNameTranslated(), tile.toString(), best.description, goal.toString(), best.travel);
+		cb->castSpell(hero, id, tile);
+		gateway.waitTillFree();
+		perception.refresh();
+		const auto * after = ownHero(heroId);
+		return after && after->visitablePos() != from;
+	}
+	return false;
+}
+
+bool AdventureAI::castSummonBoat(const CGHeroInstance * hero)
+{
+	// (boatSpells) the game's own test (the hero ashore, a free water tile beside it) - then the nearest boat nobody
+	// sits in comes over (from Advanced Water Magic on a new one is made); the spell may fail: three tries a day
+	if(!hero || hero->inBoat() || !hero->hasSpellbook())
+		return false;
+	const SpellID id = SpellID::SUMMON_BOAT;
+	const CSpell * spell = id.toSpell();
+	if(!spell || !(hero->canCastThisSpell(spell) || backpackGrants(hero, id)) || hero->mana < hero->getSpellCost(spell))
+		return false;
+	if(boatSpellDay != today)
+	{
+		boatSpellDay = today;
+		boatSpellsToday = 0;
+	}
+	if(boatSpellsToday >= 3)
+		return false;
+	// below Advanced Water Magic the spell only fetches a boat lying somewhere on the map: on two days without one
+	// there may be none at all ("There are no boats to summon") - then a week's rest
+	if(hero->getSpellSchoolLevel(spell) < 2 && summonMisses >= 2 && today - summonMissDay < 7)
+		return false;
+	spells::detail::ProblemImpl problem;
+	if(!spell->getAdventureMechanics().canBeCast(problem, cb.get(), hero))
+		return false;
+	const int3 quay = hero->bestLocation();
+	if(!quay.isValid() || !cb->isInTheMap(quay) || summonedFor.count({hero->id.getNum(), today}))
+		return false;
+	// a boat nobody sits in lies beside the hero already: no spell needed
+	for(int dx = -1; dx <= 1; ++dx)
+		for(int dy = -1; dy <= 1; ++dy)
+		{
+			const int3 near = hero->visitablePos() + int3(dx, dy, 0);
+			if(cb->isInTheMap(near) && cb->isVisible(near))
+				for(const auto * object : cb->getVisitableObjs(near, false))
+					if(object->ID == Obj::BOAT)
+						return false;
+		}
+	if(!hero->canCastThisSpell(spell))
+	{
+		const ObjectInstanceID heroId = hero->id;
+		if(!wearSpellSource(hero, id) || !(hero = ownHero(heroId)))
+			return false;
+	}
+	++boatSpellsToday;
+	logAi->info("FairAI %s day %d: %s casts Summon Boat at %s", me.toString(), today, hero->getNameTranslated(), hero->visitablePos().toString());
+	cb->castSpell(hero, id);
+	gateway.waitTillFree();
+	perception.refresh();
+	for(const auto * object : cb->getVisitableObjs(quay, false))
+		if(object->ID == Obj::BOAT)
+		{
+			summonedFor.insert({hero->id.getNum(), today});
+			summonMisses = 0;
+			return true;
+		}
+	if(summonMissDay != today)
+	{
+		++summonMisses;
+		summonMissDay = today;
+	}
+	logAi->info("FairAI %s day %d: the spell brought no boat", me.toString(), today);
+	return false;
+}
+
+void AdventureAI::scuttleEnemyBoats(const CGHeroInstance * hero)
+{
+	// (boatSpells) a boat nobody sits in, lying beside an enemy hero ashore (one that just landed on our side, or one
+	// about to sail): Scuttle Boat takes away its way off - or its way over. Not a boat one of our heroes stands at,
+	// nor the boat kept for our main hero.
+	if(!params.boatSpells || !hero || !hero->hasSpellbook())
+		return;
+	const SpellID id = SpellID::SCUTTLE_BOAT;
+	const CSpell * spell = id.toSpell();
+	if(!spell || !hero->spellbookContainsSpell(id) || !hero->canCastThisSpell(spell) || hero->mana < hero->getSpellCost(spell))
+		return;
+	const auto known = perception.knownObjects();
+	for(const auto & [boatId, boat] : known)
+	{
+		if(boat.type != Obj::BOAT || !cb->isVisible(boat.visitablePos) || boat.visitablePos == reservedBoat || scuttled.count(boatId))
+			continue;
+		bool enemyBeside = false;
+		bool oursBeside = false;
+		for(const auto & [heroId, other] : known)
+		{
+			if(other.type != Obj::HERO || other.visitablePos.z != boat.visitablePos.z || other.visitablePos.dist2d(boat.visitablePos) > 3)
+				continue;
+			if(other.owner == me)
+				oursBeside = true;
+			else if(isEnemy(other.owner) && today - other.lastSeenDay <= 1)
+				enemyBeside = true;
+		}
+		if(!enemyBeside || oursBeside)
+			continue;
+		spells::detail::ProblemImpl problem;
+		if(!spell->getAdventureMechanics().canBeCastAt(problem, cb.get(), hero, boat.visitablePos))
+			continue;
+		scuttled.insert(boatId);
+		logAi->info("FairAI %s day %d: %s casts Scuttle Boat on the boat at %s - an enemy hero stands beside it", me.toString(), today,
+			hero->getNameTranslated(), boat.visitablePos.toString());
+		cb->castSpell(hero, id, boat.visitablePos);
+		gateway.waitTillFree();
+		perception.refresh();
+		return; // (one a step)
+	}
+}
+
 bool AdventureAI::seekBoat(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, const CPathsInfo * freePaths, bool enemyOverSea)
 {
 	if(!params.boats || hero->inBoat())
@@ -2641,6 +2865,10 @@ bool AdventureAI::seekBoat(const CGHeroInstance * hero, const CPathsInfo & paths
 			return false;
 	}
 	seaWanted = true;
+	// (boatSpells) owner's rule of 7.12.2026: Summon Boat where the hero stands at the shore - spell points instead of
+	// gold; only where the way on is the sea (a test game: boats called for a main hero the island still held)
+	if(params.boatSpells && enemyOverSea && castSummonBoat(hero))
+		return true;
 	// (seaAccess) the way to an enemy we have not found: worth what finding a town is worth to a leader
 	const double seaWorth = std::max(1500.0, 0.5 * params.enemyTownValue * (1.0 + std::min(today, 140) / 28.0));
 	auto affordable = [this](const IShipyard * yard)
@@ -5442,6 +5670,60 @@ void AdventureAI::updateThreats()
 					learnReach(object.subtype.getNum(), moved, "moved");
 			}
 		}
+		if(age == 0 && params.enemyMobility)
+		{
+			// (enemyMobility) owner's rule of 7.12.2026: which enemy heroes have Town Portal, Dimension Door or Fly is
+			// remembered - by what we saw them do: further in a day than any march, or into a town of their own from
+			// far off where no way leads
+			auto previous = enemySightings.find(object.subtype.getNum());
+			// (both sightings on land and on the same level: a boat trip or a way underground explains a long way, too)
+			const TerrainTile * fromTile = previous != enemySightings.end() && previous->second.pos.x >= 0 ? cb->getTile(previous->second.pos, false) : nullptr;
+			const TerrainTile * toTile = cb->getTile(object.visitablePos, false);
+			if(fromTile && toTile && !fromTile->isWater() && !toTile->isWater() && today - previous->second.day <= 2
+				&& previous->second.pos != object.visitablePos && previous->second.pos.z == object.visitablePos.z)
+			{
+				const int days = std::max(1, today - previous->second.day);
+				const int3 from = previous->second.pos;
+				const double straight = from.dist2d(object.visitablePos);
+				const double walk = enemyDistance(id, from, observedDanger(object) * factor, object.visitablePos, 45.0 * days);
+				// no way we know of explains it: none at all within 45 tiles a day, or one more than twice as long as the straight line
+				const bool unexplained = !std::isfinite(walk) || walk > 2.0 * straight + 10.0;
+				// water on the straight line: it may have sailed (a boat goes 15 to 30 tiles a day)
+				bool waterBetween = false;
+				const int steps = static_cast<int>(std::ceil(straight));
+				for(int s = 1; s < steps && !waterBetween; ++s)
+				{
+					const double f = static_cast<double>(s) / steps;
+					const int3 p(from.x + static_cast<int>(std::lround((object.visitablePos.x - from.x) * f)),
+						from.y + static_cast<int>(std::lround((object.visitablePos.y - from.y) * f)), from.z);
+					const TerrainTile * t = cb->getTile(p, false);
+					waterBetween = t && t->isWater();
+				}
+				// a teleporter near where it stood: it may have gone through
+				bool teleporterNear = false;
+				bool inOwnTown = false;
+				for(const auto & [otherId, other] : known)
+				{
+					inOwnTown = inOwnTown || (other.type == Obj::TOWN && other.owner == object.owner && other.visitablePos == object.visitablePos);
+					teleporterNear = teleporterNear || (teleportChannels.count(otherId) && other.visitablePos.z == from.z && other.visitablePos.dist2d(from) <= 30.0 * days);
+				}
+				const bool portal = inOwnTown && unexplained && !teleporterNear && straight > (waterBetween ? 30.0 : 15.0) * days;
+				const bool jump = !portal && !inOwnTown && unexplained && !teleporterNear && !waterBetween && straight > 6.0 * days;
+				if(portal || jump)
+				{
+					auto & mobile = mobileHeroes[object.subtype.getNum()];
+					if(mobile.first < 0 || mobile.first == 0)
+					{
+						const HeroTypeID type(object.subtype.getNum());
+						logAi->info("FairAI %s day %d: %s went from %s to %s in %d day(s) - %s: we count on it from now on", me.toString(), today,
+							type.toHeroType() ? type.toHeroType()->getNameTranslated() : std::string("?"), previous->second.pos.toString(),
+							object.visitablePos.toString(), days, portal ? "Town Portal (it can start from any town of its owner)" : "Dimension Door or Fly (it reaches half again as far)");
+					}
+					mobile.first = today;
+					mobile.second = mobile.second || portal;
+				}
+			}
+		}
 		if(age == 0)
 		{
 			enemySightings[object.subtype.getNum()] = Sighting{today, observedDanger(object) * factor, object.visitablePos, observedDanger(object), factor};
@@ -5453,6 +5735,24 @@ void AdventureAI::updateThreats()
 		t.radius = t.reach * (1 + 0.5 * age);
 		t.age = age;
 		t.hero = id;
+		if(params.enemyMobility)
+		{
+			if(auto mobile = mobileHeroes.find(object.subtype.getNum()); mobile != mobileHeroes.end())
+			{
+				if(mobile->second.second)
+				{
+					for(const auto & [otherId, other] : known)
+						if(other.type == Obj::TOWN && other.owner == object.owner)
+							t.portalFrom.push_back(other.visitablePos);
+				}
+				else
+				{
+					t.jumps = true;
+					t.radius *= 1.5;
+					t.reach *= 1.5;
+				}
+			}
+		}
 		threats.push_back(t);
 	}
 	// the opposition we know of: enemy heroes seen in the last three weeks (they grow meanwhile), guards on the map
@@ -6850,6 +7150,16 @@ double AdventureAI::threatAt(const int3 & tile, ObjectInstanceID ignoreHero, boo
 		double radius = wide ? std::max(t.radius, (reachView ? t.reachFull : t.reach) + 8.0 * t.age) : t.radius;
 		if(enemyDistance(t.hero, t.pos, t.strength, tile, radius) <= radius)
 			worst = t.strength;
+		else
+		{
+			// (enemyMobility) a hero seen to use Town Portal starts its march from any gate of its owner's towns
+			for(const int3 & gate : t.portalFrom)
+				if(gate.z == tile.z && gate.dist2d(tile) <= t.reach && enemyDistance(t.hero, gate, t.strength, tile, t.reach) <= t.reach)
+				{
+					worst = t.strength;
+					break;
+				}
+		}
 	}
 	// (townAmbush) An enemy hero we have seen lately but cannot see now may well sit in one of its
 	// towns - a hero inside a town does not show on the map. Within a day's march of an enemy town
@@ -9503,6 +9813,21 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 			value *= std::clamp(scarcity(res), 0.6, 3.5); // what our towns will need, not only what blocks us today
 		else if(resourceNeed.count(res.getNum()))
 			value *= 1.0 + 0.5 * params.resourceNeedFactor;
+		if(params.mineWeek && today <= 7 && (res == GameResID::WOOD || res == GameResID::ORE))
+		{
+			// (mineWeek) owner's rule of 7.12.2026: in the first week a sawmill and an ore mine come first while
+			// we have none of the kind - every building of the first weeks wants wood and ore
+			if(ownMineKindsDay != today)
+			{
+				ownMineKindsDay = today;
+				ownMineKinds.clear();
+				for(const auto * mine : cb->getMyObjects())
+					if(mine->ID == Obj::MINE)
+						ownMineKinds.insert(mine->subID.getNum());
+			}
+			if(!ownMineKinds.count(res.getNum()))
+				value *= 3.0;
+		}
 		return enemy ? 1.5 * value : value;
 	}
 	case Obj::CREATURE_GENERATOR1:
@@ -9813,6 +10138,10 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 		// (islandRule) a town over the water is the main hero's base there on an expedition
 		share *= expeditionTownFactor(hero, object.visitablePos);
 		// (while the main hero fetches the troops waiting at home - refillShare - towns count little to it)
+		// (townReach) owner's rule of 7.12.2026: a town we can get to and take comes first (a target at all only
+		// where a way leads and the fight is one to win)
+		if(params.townReach)
+			share *= 1.5;
 		if(!campaign(hero) && (!params.townWorth || (refillMode && isMain(hero))))
 			return share * (enemy ? params.enemyTownValue : params.neutralTownValue);
 		// On campaign: the enemy's towns are how the game is won, and a town taken late is a built-up one
@@ -11053,7 +11382,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					doorBehind[g.guard] = unseenShare;
 			}
 		}
-		else if(params.seekTowns && object.type == Obj::TOWN && object.owner != me && !isAlly(object.owner)
+		else if((params.seekTowns || params.townReach) && object.type == Obj::TOWN && object.owner != me && !isAlly(object.owner)
 			&& (isMain(hero) || scoutsToday.count(hero->id)) && (!isEnemy(object.owner) || seeking || campaign(hero) || !isMain(hero)))
 		{
 			seek.push_back({object.visitablePos.z, value, fogDistances(object.visitablePos)});
@@ -12450,6 +12779,183 @@ double AdventureAI::artifactValue(const CGHeroInstance * hero, const CArtifact *
 	if(known == 0)
 		return art->getPrice() * (fighter ? 0.25 : 0.05);
 	return value;
+}
+
+// ======================================================================= (artSwap) artifacts for the moment
+
+static bool artifactHas(const CArtifactInstance * art, BonusType type)
+{
+	if(!art)
+		return false;
+	for(const auto & bonus : art->getType()->getExportedBonusList())
+		if(bonus->type == type)
+			return true;
+	for(const auto & bonus : art->getExportedBonusList())
+		if(bonus->type == type)
+			return true;
+	return false;
+}
+
+bool AdventureAI::isWarrior(const CGHeroInstance * hero) const
+{
+	return hero && hero->getHeroClass() && hero->getHeroClass()->affinity == CHeroClass::MIGHT;
+}
+
+bool AdventureAI::grantsSpell(const CArtifactInstance * art, SpellID spellId) const
+{
+	// as the game counts a hero's sources of a spell (CGHeroInstance::getSourcesForSpell): the spell itself
+	// (a scroll), its school (a tome) or its level (Spellbinder's Hat)
+	const CSpell * spell = spellId.toSpell();
+	if(!art || !spell)
+		return false;
+	auto grants = [&](const Bonus & bonus)
+	{
+		if(bonus.type == BonusType::SPELL && bonus.subtype == BonusSubtypeID(spellId))
+			return true;
+		if(bonus.type == BonusType::SPELLS_OF_LEVEL && bonus.subtype == BonusSubtypeID(BonusCustomSubtype::spellLevel(spell->getLevel())))
+			return true;
+		if(bonus.type == BonusType::SPELLS_OF_SCHOOL)
+		{
+			bool hit = false;
+			spell->forEachSchool([&](const SpellSchool & school, bool & stop)
+			{
+				if(bonus.subtype == BonusSubtypeID(school))
+				{
+					hit = true;
+					stop = true;
+				}
+			});
+			return hit;
+		}
+		return false;
+	};
+	for(const auto & bonus : art->getType()->getExportedBonusList())
+		if(grants(*bonus))
+			return true;
+	for(const auto & bonus : art->getExportedBonusList()) // (a scroll: its spell is a bonus of the scroll itself)
+		if(grants(*bonus))
+			return true;
+	return false;
+}
+
+bool AdventureAI::backpackGrants(const CGHeroInstance * hero, SpellID spell) const
+{
+	if(!params.artSwap || !hero)
+		return false;
+	for(const auto & slot : hero->artifactsInBackpack)
+		if(grantsSpell(slot.getArt(), spell))
+			return true;
+	return false;
+}
+
+bool AdventureAI::putOnFromBackpack(const CGHeroInstance * hero, size_t index, const char * why)
+{
+	// a free slot, else the slot whose artifact is worth least to this hero (not part of a set, not a big one)
+	if(!hero || index >= hero->artifactsInBackpack.size())
+		return false;
+	const CArtifactInstance * art = hero->artifactsInBackpack[index].getArt();
+	if(!art)
+		return false;
+	const auto & possible = art->getType()->getPossibleSlots();
+	auto slots = possible.find(ArtBearer::HERO);
+	if(slots == possible.end())
+		return false;
+	const bool fighter = isMain(hero) || !ownHero(mainHero);
+	ArtifactPosition bestSlot = ArtifactPosition::PRE_FIRST;
+	double least = std::numeric_limits<double>::max();
+	for(const ArtifactPosition & slot : slots->second)
+	{
+		if(slot == ArtifactPosition::SPELLBOOK || (slot >= ArtifactPosition::MACH1 && slot <= ArtifactPosition::MACH4) || !art->getType()->canBePutAt(hero, slot, true))
+			continue;
+		const CArtifactInstance * worn = hero->getArt(slot, false);
+		double cost = 0;
+		if(worn)
+		{
+			auto wornInfo = hero->artifactsWorn.find(slot);
+			if((wornInfo != hero->artifactsWorn.end() && wornInfo->second.locked) || worn->getType()->isBig())
+				continue;
+			cost = artifactValue(hero, worn->getType(), fighter);
+		}
+		if(cost < least)
+		{
+			least = cost;
+			bestSlot = slot;
+		}
+	}
+	if(bestSlot == ArtifactPosition::PRE_FIRST)
+		return false;
+	const CArtifactInstance * worn = hero->getArt(bestSlot, false);
+	logAi->info("FairAI %s day %d: %s puts on %s%s (%s)", me.toString(), today, hero->getNameTranslated(), art->getType()->getJsonKey(),
+		worn ? " in place of " + worn->getType()->getJsonKey() : std::string(), why);
+	cb->swapArtifacts(ArtifactLocation(hero->id, ArtifactPosition(ArtifactPosition::BACKPACK_START + static_cast<int>(index))), ArtifactLocation(hero->id, bestSlot));
+	return true;
+}
+
+bool AdventureAI::wearSpellSource(const CGHeroInstance * hero, SpellID spell)
+{
+	// owner's rule of 7.12.2026: a hero that has not learned Town Portal, Fly or Dimension Door but carries what
+	// casts it (a scroll, Spellbinder's Hat, a tome) puts it on when it wants the spell
+	if(!hero || !spell.toSpell())
+		return false;
+	if(hero->canCastThisSpell(spell.toSpell()))
+		return true;
+	if(!params.artSwap)
+		return false;
+	const ObjectInstanceID id = hero->id;
+	for(size_t i = 0; i < hero->artifactsInBackpack.size(); ++i)
+	{
+		if(!grantsSpell(hero->artifactsInBackpack[i].getArt(), spell))
+			continue;
+		if(!putOnFromBackpack(hero, i, ("for " + spell.toSpell()->getNameTranslated()).c_str()))
+			continue;
+		const auto * now = ownHero(id);
+		return now && now->canCastThisSpell(spell.toSpell());
+	}
+	return false;
+}
+
+void AdventureAI::wearForHeroBattle(const CGHeroInstance * hero)
+{
+	// owner's rule of 7.12.2026: Shackles of War on for an attack on an enemy hero (nobody leaves that battle: the
+	// enemy hero is beaten for good); a warrior puts on what blocks spells (the Orb of Inhibition, Recanter's Cloak)
+	if(!params.artSwap || !hero)
+		return;
+	const ObjectInstanceID id = hero->id;
+	for(int round = 0; round < 3; ++round)
+	{
+		hero = ownHero(id);
+		if(!hero)
+			return;
+		bool changed = false;
+		for(size_t i = 0; i < hero->artifactsInBackpack.size() && !changed; ++i)
+		{
+			const CArtifactInstance * art = hero->artifactsInBackpack[i].getArt();
+			if(!art)
+				continue;
+			const bool shackles = artifactHas(art, BonusType::BATTLE_NO_FLEEING);
+			const bool blocker = isWarrior(hero) && (artifactHas(art, BonusType::BLOCK_ALL_MAGIC) || artifactHas(art, BonusType::BLOCK_MAGIC_ABOVE));
+			if(shackles || blocker)
+				changed = putOnFromBackpack(hero, i, shackles ? "an enemy hero is attacked - nobody leaves this battle" : "an enemy hero is attacked - its spells blocked");
+		}
+		if(!changed)
+			return;
+	}
+}
+
+void AdventureAI::wearForNight(const CGHeroInstance * hero)
+{
+	// owner's rule of 7.12.2026: a warrior ends its day with what blocks spells on - the enemy may attack at night
+	if(!params.artSwap || !hero || !isWarrior(hero))
+		return;
+	for(size_t i = 0; i < hero->artifactsInBackpack.size(); ++i)
+	{
+		const CArtifactInstance * art = hero->artifactsInBackpack[i].getArt();
+		if(art && (artifactHas(art, BonusType::BLOCK_ALL_MAGIC) || artifactHas(art, BonusType::BLOCK_MAGIC_ABOVE)))
+		{
+			putOnFromBackpack(hero, i, "the day ends - an enemy may attack");
+			return;
+		}
+	}
 }
 
 void AdventureAI::arrangeArtifacts(const CGHeroInstance * hero)
@@ -14861,6 +15367,121 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 		}
 	}
 
+	// (capitalRule) owner's rule of 7.12.2026: secondary towns come after the capital. Until the capital has its
+	// Capitol and a dwelling of the seventh level a secondary town builds its City Hall, then the dwelling of its
+	// faction's first shooters (Tower: Mages, Necropolis: Vampires) - unless troops are needed at once - and
+	// anything else only where it leaves what the capital's seventh-level dwelling still needs.
+	if(params.capitalRule && capitalTown.hasValue() && town->id != capitalTown)
+	{
+		const auto * capital = ownTownById(capitalTown);
+		if(capital && !capitalComplete(capital))
+		{
+			BuildingID goal = BuildingID::NONE;
+			if(info->buildings.count(BuildingID::CITY_HALL) && !town->hasBuilt(BuildingID::CITY_HALL))
+				goal = BuildingID::CITY_HALL;
+			else if(const int level = firstShooterLevel(town); level >= 0)
+			{
+				const BuildingID dwelling = BuildingID::getDwellingFromLevel(level, 0);
+				if(info->buildings.count(dwelling) && !town->hasBuilt(dwelling))
+					goal = dwelling;
+			}
+			BuildingID step = BuildingID::NONE;
+			int steps = 0;
+			if(goal != BuildingID::NONE)
+			{
+				std::tie(step, steps) = nextStepTo(town, goal);
+				const EBuildingState state = cb->canBuildStructure(town, step);
+				if(state != EBuildingState::ALLOWED && state != EBuildingState::NO_RESOURCES)
+					step = BuildingID::NONE;
+			}
+			const ResourceSet need = capitalNeed(capital);
+			const ResourceSet have = spendable();
+			std::string dropped;
+			for(auto it = options.begin(); it != options.end();)
+			{
+				bool takes = false;
+				if(it->first != step)
+				{
+					const ResourceSet & cost = info->buildings.at(it->first)->resources;
+					for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+						if(cost[res] > 0 && need[res] > 0 && have[res] - cost[res] < need[res])
+							takes = true;
+				}
+				if(takes)
+				{
+					dropped += (dropped.empty() ? "" : ", ") + info->buildings.at(it->first)->getNameTranslated();
+					it = options.erase(it);
+				}
+				else
+					++it;
+			}
+			if(step != BuildingID::NONE && !danger && info->buildings.count(step))
+			{
+				double top = 0;
+				for(const auto & entry : options)
+					top = std::max(top, entry.second.score);
+				options[step] = Option{step, cb->canBuildStructure(town, step), 2.0 * top + 1.0,
+					info->buildings.at(goal)->getNameTranslated() + ", first in a secondary town, " + std::to_string(steps) + " step(s)"};
+			}
+			if(!dropped.empty() && capitalLogDay != today)
+			{
+				capitalLogDay = today;
+				logAi->debug("FairAI %s day %d: %s waits for the capital %s (its seventh-level dwelling): %s", me.toString(), today,
+					town->getNameTranslated(), capital->getNameTranslated(), dropped);
+			}
+		}
+	}
+
+	// (guildRule) owner's rule of 7.12.2026: as soon as the town's dwelling of the seventh level stands and is
+	// upgraded, the mage guild up to its highest level comes first; once every dwelling of the town stands
+	// upgraded, no building is left unbuilt (each counts at least as much as the threshold below)
+	if(params.guildRule && !danger)
+	{
+		const BuildingID seventh = BuildingID::getDwellingFromLevel(6, 0);
+		const BuildingID seventhUp = BuildingID::getDwellingFromLevel(6, 1);
+		const bool seventhDone = info->buildings.count(seventh) && town->hasBuilt(seventh)
+			&& (!info->buildings.count(seventhUp) || town->hasBuilt(seventhUp));
+		BuildingID guild = BuildingID::NONE;
+		if(seventhDone)
+			for(int level = 1; level <= info->mageLevel && level <= 5; ++level)
+			{
+				const BuildingID id(BuildingID::MAGES_GUILD_1 + level - 1);
+				if(info->buildings.count(id) && !town->hasBuilt(id))
+				{
+					guild = id;
+					break;
+				}
+			}
+		if(guild != BuildingID::NONE)
+		{
+			const auto [step, steps] = nextStepTo(town, guild);
+			const EBuildingState state = cb->canBuildStructure(town, step);
+			if((state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES) && info->buildings.count(step) && step != BuildingID::GRAIL)
+			{
+				double top = 0;
+				for(const auto & entry : options)
+					top = std::max(top, entry.second.score);
+				options[step] = Option{step, state, 2.0 * top + 1.0, info->buildings.at(guild)->getNameTranslated() + ", the seventh level stands upgraded, "
+					+ std::to_string(steps) + " step(s)"};
+			}
+		}
+		else
+		{
+			bool allDwellings = true;
+			for(size_t level = 0; level < info->creatures.size(); ++level)
+				for(size_t upgrade = 0; upgrade < info->creatures[level].size() && upgrade < 2; ++upgrade)
+				{
+					const BuildingID dwelling = BuildingID::getDwellingFromLevel(static_cast<int>(level), static_cast<int>(upgrade));
+					if(info->buildings.count(dwelling) && !town->hasBuilt(dwelling) && cb->canBuildStructure(town, dwelling) != EBuildingState::FORBIDDEN)
+						allDwellings = false;
+				}
+			if(allDwellings && seventhDone)
+				for(auto & entry : options)
+					if(entry.first != BuildingID::SHIP && entry.first != BuildingID::GRAIL)
+						entry.second.score = std::max(entry.second.score, 0.3);
+		}
+	}
+
 	std::vector<Option> ranked;
 	for(const auto & entry : options)
 		ranked.push_back(entry.second);
@@ -15367,7 +15988,8 @@ double AdventureAI::townThreat(const CGTownInstance * town, double * holdsOut) c
 	if(holdsOut)
 		*holdsOut = holds;
 	double worst = 0;
-	for(const auto & [id, object] : perception.knownObjects())
+	const auto known = perception.knownObjects();
+	for(const auto & [id, object] : known)
 	{
 		if(object.type != Obj::HERO || !isEnemy(object.owner) || today - object.lastSeenDay > 3)
 			continue;
@@ -15375,6 +15997,18 @@ double AdventureAI::townThreat(const CGTownInstance * town, double * holdsOut) c
 		// two days of march
 		if(strength > holds && strength > worst && enemyDistance(id, object.visitablePos, strength, town->visitablePos(), 40) <= 40)
 			worst = strength;
+		else if(params.enemyMobility && strength > holds && strength > worst)
+		{
+			// (enemyMobility) a hero seen to use Town Portal: a day's march from any town of its owner
+			if(auto mobile = mobileHeroes.find(object.subtype.getNum()); mobile != mobileHeroes.end() && mobile->second.second)
+				for(const auto & [otherId, other] : known)
+					if(other.type == Obj::TOWN && other.owner == object.owner && other.visitablePos.z == town->visitablePos().z
+						&& enemyDistance(id, other.visitablePos, strength, town->visitablePos(), 20) <= 20)
+					{
+						worst = strength;
+						break;
+					}
+		}
 	}
 	return worst;
 }
@@ -15709,9 +16343,18 @@ bool AdventureAI::portalTo(const CGHeroInstance * hero, const CGTownInstance * t
 	// leads to the town nearest to the hero, whatever level that is on
 	if(!(params.townPortal || params.islandRule) || !hero || !town || !hero->hasSpellbook())
 		return false;
+	// aboard a boat the game refuses the spell (a town on land cannot be entered from the water): the owner's
+	// game of 6.12.2026 - 151 casts that did not take the hero anywhere
+	if(now && hero->inBoat())
+		return false;
 	const SpellID id = SpellID::TOWN_PORTAL;
 	const CSpell * spell = id.toSpell();
-	if(!spell || !hero->spellbookContainsSpell(id) || !hero->canCastThisSpell(spell) || hero->mana < hero->getSpellCost(spell))
+	// (artSwap) cast from a scroll or a tome as well - one the hero wears, or one in its backpack it puts on to cast
+	if(!spell)
+		return false;
+	const bool known = hero->spellbookContainsSpell(id) && hero->canCastThisSpell(spell);
+	const bool byArtifact = params.artSwap && (hero->canCastThisSpell(spell) || backpackGrants(hero, id));
+	if(!(known || byArtifact) || hero->mana < hero->getSpellCost(spell))
 		return false;
 	const auto * effect = spell->getAdventureMechanics().getEffectAs<TownPortalEffect>(hero);
 	if(!effect)
@@ -15893,6 +16536,14 @@ bool AdventureAI::castPortal(const CGHeroInstance * hero, const CGTownInstance *
 		return false;
 	const ObjectInstanceID heroId = hero->id;
 	const int3 gate = town->visitablePos();
+	if(params.artSwap && !hero->canCastThisSpell(SpellID(SpellID::TOWN_PORTAL).toSpell()))
+	{
+		if(!wearSpellSource(hero, SpellID::TOWN_PORTAL))
+			return false;
+		hero = ownHero(heroId);
+		if(!hero || !portalTo(hero, town, hero->visitablePos(), true))
+			return false;
+	}
 	logAi->info("FairAI %s day %d: %s casts Town Portal to %s (%s)", me.toString(), today, hero->getNameTranslated(), town->getNameTranslated(), why);
 	cb->castSpell(hero, SpellID::TOWN_PORTAL, gate);
 	gateway.waitTillFree();
@@ -16047,9 +16698,175 @@ bool AdventureAI::buyResourcesFor(const CGTownInstance * town, const ResourceSet
 	return (forEarmark ? cb->getResourceAmount() : spendable()).canAfford(cost);
 }
 
+// ======================================================================= (capitalRule) capital and secondary towns
+
+double AdventureAI::townDevelopment(const CGTownInstance * town) const
+{
+	double total = 0;
+	const CTown * info = town->getTown();
+	for(const auto & building : town->getBuildings())
+	{
+		auto it = info->buildings.find(building);
+		if(it == info->buildings.end())
+			continue;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			total += it->second->resources[res] * resourceValue(res);
+	}
+	return total;
+}
+
+bool AdventureAI::seventhLevelPossible(const CGTownInstance * town) const
+{
+	const CTown * info = town->getTown();
+	if(info->creatures.size() < 7)
+		return false;
+	const BuildingID dwelling = BuildingID::getDwellingFromLevel(6, 0);
+	if(!info->buildings.count(dwelling))
+		return false;
+	if(town->hasBuilt(dwelling))
+		return true;
+	const EBuildingState state = cb->canBuildStructure(town, dwelling);
+	return state != EBuildingState::FORBIDDEN && state != EBuildingState::BUILDING_ERROR && state != EBuildingState::TOWN_NOT_OWNED;
+}
+
+double AdventureAI::factionArmyWorth(const CGTownInstance * town) const
+{
+	// a week of the faction's creatures, the best form of each level
+	double worth = 0;
+	for(const auto & level : town->getTown()->creatures)
+	{
+		if(level.empty())
+			continue;
+		const CCreature * best = level.back().toCreature();
+		worth += best->getGrowth() * best->getAIValue();
+	}
+	return worth;
+}
+
+bool AdventureAI::capitalComplete(const CGTownInstance * capital) const
+{
+	// the Capitol (or one of our other towns holds it, or the map forbids it) and a dwelling of the seventh level
+	bool capitol = capital->hasBuilt(BuildingID::CAPITOL);
+	if(!capitol)
+	{
+		const EBuildingState state = cb->canBuildStructure(capital, BuildingID::CAPITOL);
+		capitol = state == EBuildingState::HAVE_CAPITAL || state == EBuildingState::FORBIDDEN || state == EBuildingState::BUILDING_ERROR
+			|| !capital->getTown()->buildings.count(BuildingID::CAPITOL);
+	}
+	const bool seventh = !seventhLevelPossible(capital) || capital->hasBuilt(BuildingID::getDwellingFromLevel(6, 0));
+	return capitol && seventh;
+}
+
+ResourceSet AdventureAI::capitalNeed(const CGTownInstance * capital) const
+{
+	const BuildingID dwelling = BuildingID::getDwellingFromLevel(6, 0);
+	if(!seventhLevelPossible(capital) || capital->hasBuilt(dwelling))
+		return ResourceSet();
+	return missingChainCost(capital, dwelling);
+}
+
+void AdventureAI::chooseCapital()
+{
+	// (capitalRule) owner's rule of 7.12.2026: with more than one town one is the capital, the others are
+	// secondary towns. The capital is the town we started with - unless it cannot have a dwelling of the
+	// seventh level and another town can, another town is clearly further built, or we hold more towns of
+	// another faction whose creatures are worth more. While the capital is the enemy's, the best of the
+	// others stands in; once it is ours again the choice is made anew.
+	const auto towns = perception.ownTowns();
+	if(towns.empty())
+	{
+		capitalTown = ObjectInstanceID();
+		return;
+	}
+	if(!startTown.hasValue())
+	{
+		// the first town: ours since the start (a game loaded later: the one built up most)
+		const CGTownInstance * first = nullptr;
+		for(const auto * town : towns)
+		{
+			const auto gained = townGainedDay.find(town->id);
+			const bool original = gained != townGainedDay.end() && gained->second <= -1000;
+			if(original && !first)
+				first = town;
+		}
+		if(!first)
+			for(const auto * town : towns)
+				if(!first || townDevelopment(town) > townDevelopment(first))
+					first = town;
+		startTown = first->id;
+	}
+	std::map<FactionID, int> factions;
+	for(const auto * town : towns)
+		++factions[town->getFactionID()];
+	const ObjectInstanceID before = capitalTown;
+	const auto * start = ownTownById(startTown);
+	const CGTownInstance * best = start;
+	std::string why = "the town we started with";
+	if(!start)
+	{
+		// the start town is lost: the best built of the others, the old stand-in first
+		why = "stands in for the town we started with";
+		const auto * old = ownTownById(capitalTown);
+		best = old;
+		for(const auto * town : towns)
+			if(!best || townDevelopment(town) > 1.3 * townDevelopment(best))
+				best = town;
+	}
+	else
+	{
+		const double startBuilt = townDevelopment(start);
+		const bool startSeventh = seventhLevelPossible(start);
+		const int startFaction = factions[start->getFactionID()];
+		const double startArmy = factionArmyWorth(start);
+		const CGTownInstance * other = nullptr;
+		std::string otherWhy;
+		for(const auto * town : towns)
+		{
+			if(town == start)
+				continue;
+			const double built = townDevelopment(town);
+			std::string because;
+			if(!startSeventh && seventhLevelPossible(town))
+				because = "the town we started with cannot have a dwelling of the seventh level";
+			else if(built > 1.5 * startBuilt + 5000)
+				because = "it is clearly further built";
+			else if(factions[town->getFactionID()] > startFaction && factionArmyWorth(town) > startArmy && seventhLevelPossible(town))
+				because = "we hold more towns of its faction, and their creatures are worth more";
+			if(because.empty())
+				continue;
+			if(!other || built > townDevelopment(other))
+			{
+				other = town;
+				otherWhy = because;
+			}
+		}
+		if(other)
+		{
+			// the capital changes for good reasons only: a stand-in chosen once keeps the place while they hold
+			best = other;
+			why = otherWhy;
+			if(const auto * old = ownTownById(capitalTown); old && old != start && old != other)
+			{
+				const double oldBuilt = townDevelopment(old);
+				if(oldBuilt * 1.3 >= townDevelopment(other))
+					best = old;
+			}
+		}
+	}
+	capitalTown = best ? best->id : ObjectInstanceID();
+	if(best && (capitalTown != before || capitalLogDay < 0))
+	{
+		capitalLogDay = today;
+		logAi->info("FairAI %s day %d: the capital is %s (%s)%s", me.toString(), today, best->getNameTranslated(), why,
+			towns.size() > 1 ? "" : " - no secondary towns yet");
+	}
+}
+
 void AdventureAI::manageTowns(bool endOfTurn)
 {
 	tradeSurplus(); // (tradeRule) once a day, before anything is built or bought
+	if(params.capitalRule)
+		chooseCapital();
 
 	// (firstShooter) the town nearest to its faction's first shooters (fewest buildings missing; the
 	// first of our towns when equal) builds them first - until one of our towns has them
@@ -16078,7 +16895,13 @@ void AdventureAI::manageTowns(bool endOfTurn)
 		if(done)
 			firstShooterTown = ObjectInstanceID();
 	}
-	for(const auto * town : perception.ownTowns())
+	auto buildOrder = perception.ownTowns();
+	if(params.capitalRule && capitalTown.hasValue())
+	{
+		// (capitalRule) secondary towns come after the capital
+		std::stable_partition(buildOrder.begin(), buildOrder.end(), [this](const CGTownInstance * town) { return town->id == capitalTown; });
+	}
+	for(const auto * town : buildOrder)
 	{
 		gateway.checkInterruption();
 		updateEconomy();
@@ -16349,6 +17172,10 @@ void AdventureAI::hireHeroes()
 		if(wardenCall.hasValue())
 			wanted = std::max(wanted, static_cast<int>(perception.ownHeroes().size()) + 1);
 	}
+	// (sideHeroes) owner's rule of 7.12.2026: a secondary hero for every secondary town, up to four, before troops are
+	// bought (in his long game the main hero went alone for hundreds of days); more than that by the rules above
+	const int sideWanted = params.sideHeroes ? 1 + std::min(4, std::max(0, static_cast<int>(perception.ownTowns().size()) - 1)) : 0;
+	wanted = std::max(wanted, sideWanted);
 	wanted = std::min(wanted, params.maxHeroes);
 	const int64_t reserve = today <= 2 ? 0 : params.heroGoldReserve;
 	// a hero of ours that surrendered waits in the tavern with its whole army - until the week ends
@@ -16482,7 +17309,7 @@ void AdventureAI::hireHeroes()
 			return; // (with town heroes left out of the count above: never more than the game allows)
 		// (rehireLeader) our main hero comes back from all the gold there is
 		if(leaderBack ? cb->getResourceAmount(EGameResID::GOLD) < GameConstants::HERO_GOLD_COST
-			: spendable()[GameResID::GOLD] < GameConstants::HERO_GOLD_COST + (special ? 0 : reserve))
+			: spendable()[GameResID::GOLD] < GameConstants::HERO_GOLD_COST + (special || heroes < sideWanted ? 0 : reserve))
 			return;
 
 		// our hero stands in the gate: park him in the garrison while hiring, then swap back
@@ -17027,6 +17854,49 @@ bool AdventureAI::seaWayKnown() const
 	return false;
 }
 
+bool AdventureAI::townGuardTooStrong(const ObservedObject & town, std::string * why) const
+{
+	// (islandTowns 2) the town's own guard, and the guards on the main hero's way to it (the way that leaves
+	// guards aside: what stands on it has to be beaten), against the main hero and its army
+	const CGHeroInstance * leader = ownHero(mainHero);
+	if(!leader)
+		return false;
+	const double own = fieldStrength(leader);
+	double strongest = observedDanger(town);
+	std::string what = boost::str(boost::format("its garrison (%.0f)") % strongest);
+	if(auto way = computePaths(leader, true))
+	{
+		const CGPathNode * node = way->getPathInfo(town.visitablePos);
+		const auto known = perception.knownObjects();
+		for(int steps = 0; node && node->reachable() && node->theNodeBefore && steps < 400; node = node->theNodeBefore, ++steps)
+		{
+			for(const auto * guard : cb->getGuardingCreatures(node->coord))
+			{
+				const auto it = known.find(guard->id);
+				const double danger = it != known.end() ? observedDanger(it->second) : 0.0;
+				if(danger > strongest)
+				{
+					strongest = danger;
+					what = boost::str(boost::format("the guards at %s (%.0f)") % guard->visitablePos().toString() % danger);
+				}
+			}
+			if(const auto * top = cb->getTopObj(node->coord); top && (top->ID == Obj::GARRISON || top->ID == Obj::GARRISON2) && top->tempOwner != me)
+			{
+				const auto it = known.find(top->id);
+				const double danger = it != known.end() ? observedDanger(it->second) : 0.0;
+				if(danger > strongest)
+				{
+					strongest = danger;
+					what = boost::str(boost::format("the garrison at %s (%.0f)") % top->visitablePos().toString() % danger);
+				}
+			}
+		}
+	}
+	if(why)
+		*why = boost::str(boost::format("%s is stronger than the main hero (%.0f)") % what % own);
+	return strongest > own;
+}
+
 bool AdventureAI::expedition() const
 {
 	if(!params.islandRule)
@@ -17057,7 +17927,18 @@ bool AdventureAI::expedition() const
 		if(object.type != Obj::TOWN || object.owner == me || isAlly(object.owner))
 			continue;
 		if(homeTile(object.visitablePos) && !townLookedFor.count(id))
+		{
+			// (islandTowns 2) owner's rule of 7.12.2026: a town whose guards - its own or those on the only way to it -
+			// are stronger than the main hero's army need not be taken before the voyage
+			std::string guard;
+			if(params.islandTowns >= 2 && townGuardTooStrong(object, &guard))
+			{
+				if(strongTownLog.insert({today, id.getNum()}).second && today % 7 == 1)
+					logAi->info("FairAI %s day %d: the town at %s does not hold back the voyage - %s", me.toString(), today, object.visitablePos.toString(), guard);
+				continue;
+			}
 			expeditionBlockers.emplace_back(id, object.visitablePos);
+		}
 		else
 			awayTown = true;
 	}
@@ -17301,7 +18182,8 @@ bool AdventureAI::expeditionPortal(const CGHeroInstance * hero)
 	if(portalsToday >= 3)
 		return false;
 	const SpellID id = SpellID::TOWN_PORTAL;
-	if(!hero->spellbookContainsSpell(id) || hero->getSpellSchoolLevel(id.toSpell()) < 2)
+	const bool source = hero->spellbookContainsSpell(id) || (params.artSwap && (hero->canCastThisSpell(id.toSpell()) || backpackGrants(hero, id)));
+	if(!source || hero->getSpellSchoolLevel(id.toSpell()) < 2)
 		return false; // the town to go to is chosen from Advanced Earth Magic on
 	const ObjectInstanceID heroId = hero->id;
 	auto paths = computePaths(hero, false);
@@ -17323,15 +18205,75 @@ bool AdventureAI::expeditionPortal(const CGHeroInstance * hero)
 		return true;
 	};
 	const double own = fieldStrength(hero);
-	// (1) a town of ours an enemy hero can take, which our main hero beats - not to be reached on foot today
-	for(const auto * town : perception.ownTowns())
+	// (0) (portalRule) owner's word of 7.12.2026: away from a stronger enemy hero that can catch the main hero tonight - to
+	// the town of ours where it is safest (none of its threats beats what stands there with the main hero)
+	if(params.portalRule && !hero->getVisitedTown() && escapePortalDay != today && threatAt(hero->visitablePos()) > own)
 	{
-		double holds = 0;
-		const double threat = townThreat(town, &holds);
-		if(threat <= 0 || own + holds < 1.2 * threat || onFootToday(town->visitablePos()))
-			continue;
-		if(go(town, "an enemy hero can take it, ours beats it"))
+		const CGTownInstance * refuge = nullptr;
+		double safest = 0;
+		for(const auto * town : perception.ownTowns())
+		{
+			double holds = 0;
+			const double threat = townThreat(town, &holds);
+			if(threat > 0 && threat > own + holds)
+				continue;
+			const double margin = own + holds - threat;
+			if(!refuge || margin > safest)
+			{
+				refuge = town;
+				safest = margin;
+			}
+		}
+		if(refuge && go(refuge, "a stronger enemy hero can catch it tonight"))
+		{
+			escapePortalDay = today;
 			return true;
+		}
+	}
+	// (1) a town of ours an enemy hero can take, which our main hero beats - not to be reached on foot today
+	if(params.portalRule)
+	{
+		// (portalRule) owner's word of 7.12.2026: the spell is for defending towns, for heroes within a short
+		// march of a town, for fleeing and for fetching troops - not for hopping from one threatened town to
+		// the next all day (Gladeroot, Ceiliedgh, Gladeroot: 217 casts in his game). Once a day, the town worth
+		// most, only where an enemy hero can be at the gate tonight - and a hero that stands in a threatened
+		// town stays there.
+		const CGTownInstance * here = hero->getVisitedTown();
+		const bool hereThreatened = here && here->tempOwner == me && townThreat(here) > 0;
+		const CGTownInstance * best = nullptr;
+		double bestWorth = 0;
+		for(const auto * town : perception.ownTowns())
+		{
+			if(defendPortalDay == today || hereThreatened)
+				break;
+			double holds = 0;
+			const double threat = townThreat(town, &holds);
+			if(threat <= 0 || own + holds < 1.2 * threat || onFootToday(town->visitablePos()) || !threatTonight(town, holds))
+				continue;
+			const double worth = ownTownWorth(town);
+			if(!best || worth > bestWorth)
+			{
+				best = town;
+				bestWorth = worth;
+			}
+		}
+		if(best && go(best, "an enemy hero can be at its gate tonight, ours beats it"))
+		{
+			defendPortalDay = today;
+			return true;
+		}
+	}
+	else
+	{
+		for(const auto * town : perception.ownTowns())
+		{
+			double holds = 0;
+			const double threat = townThreat(town, &holds);
+			if(threat <= 0 || own + holds < 1.2 * threat || onFootToday(town->visitablePos()))
+				continue;
+			if(go(town, "an enemy hero can take it, ours beats it"))
+				return true;
+		}
 	}
 	// (2) an enemy hero seen today that ours beats (rule 1: below 95 % of its army), out of reach on foot
 	// today but within the day's march left after the spell from a town of ours
@@ -17365,6 +18307,10 @@ bool AdventureAI::expeditionPortal(const CGHeroInstance * hero)
 		if(nearest && go(nearest, "an enemy hero it beats is a short march from there"))
 			return true;
 	}
+	// (portalRule) owner's word of 7.12.2026: a town just taken - the spell fetches the troops that wait in a town of
+	// ours and takes the army back to the new town, from where the next goal is nearest
+	if(params.portalRule && portalFetchBack(hero, onFootToday))
+		return true;
 	if(!expedition())
 		return false;
 	const HomeCall call = homeCallFor(hero);
@@ -17401,6 +18347,93 @@ bool AdventureAI::expeditionPortal(const CGHeroInstance * hero)
 			return true;
 	}
 	return false;
+}
+
+bool AdventureAI::threatTonight(const CGTownInstance * town, double holds) const
+{
+	// (portalRule) an enemy hero stronger than what the town holds, seen today or yesterday, a day's march
+	// from the gate: it can stand there before our next turn
+	for(const auto & [id, object] : perception.knownObjects())
+	{
+		if(object.type != Obj::HERO || !isEnemy(object.owner) || today - object.lastSeenDay > 1)
+			continue;
+		const double strength = observedDanger(object) * heroFactor(object);
+		if(strength > holds && enemyDistance(id, object.visitablePos, strength, town->visitablePos(), 20) <= 20)
+			return true;
+	}
+	return false;
+}
+
+double AdventureAI::ownTownWorth(const CGTownInstance * town) const
+{
+	// (portalRule) what losing a town of ours would cost: its buildings, its dwellings, the capital most
+	double worth = 0;
+	const CTown * info = town->getTown();
+	for(const auto & building : town->getBuildings())
+	{
+		auto it = info->buildings.find(building);
+		if(it == info->buildings.end())
+			continue;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			worth += it->second->resources[res] * resourceValue(res);
+	}
+	if(params.capitalRule && town->id == capitalTown)
+		worth *= 2;
+	return worth;
+}
+
+bool AdventureAI::portalFetchBack(const CGHeroInstance * hero, const std::function<bool(const int3 &)> & onFootToday)
+{
+	// (portalRule) the main hero stands in a town it took today or yesterday; troops that make its army a
+	// quarter stronger wait in another town of ours that it cannot walk to today. Two casts: there and back -
+	// spell points and movement for both, the gate of the far town free (portalTo), and not twice in three days.
+	const CGTownInstance * front = hero->getVisitedTown();
+	if(!front || front->tempOwner != me)
+		return false;
+	const auto gained = townGainedDay.find(front->id);
+	if(gained == townGainedDay.end() || today - gained->second > 1)
+		return false;
+	const SpellID id = SpellID::TOWN_PORTAL;
+	const CSpell * spell = id.toSpell();
+	const auto * effect = spell ? spell->getAdventureMechanics().getEffectAs<TownPortalEffect>(hero) : nullptr;
+	if(!effect || !effect->townSelectionAllowed() || hero->mana < 2 * hero->getSpellCost(spell))
+		return false;
+	// (what a cast takes equals what it requires in the game's rules for the spell)
+	if(static_cast<int>(hero->movementPointsRemaining()) < 2 * effect->getMovementPointsRequired())
+		return false;
+	const double army = std::max(1.0, static_cast<double>(hero->getArmyStrength()));
+	const CGTownInstance * best = nullptr;
+	double bestTroops = 0.25 * army;
+	for(const auto * town : perception.ownTowns())
+	{
+		if(town == front || onFootToday(town->visitablePos()) || !portalTo(hero, town, hero->visitablePos(), true))
+			continue;
+		const auto fetched = fetchedAt.find(town->id);
+		if(fetched != fetchedAt.end() && today - fetched->second < 3)
+			continue;
+		const double troops = townTroops(town, hero);
+		if(troops > bestTroops)
+		{
+			best = town;
+			bestTroops = troops;
+		}
+	}
+	if(!best)
+		return false;
+	const ObjectInstanceID heroId = hero->id;
+	const ObjectInstanceID frontId = front->id;
+	if(!castPortal(hero, best, "troops for a quarter more wait there - and back to the town just taken"))
+		return false;
+	fetchedAt[best->id] = today;
+	++portalsToday;
+	if(const auto * now = ownHero(heroId))
+		if(const auto * there = now->getVisitedTown())
+			manageTownVisit(now, there);
+	const auto * now = ownHero(heroId);
+	const auto * back = ownTownById(frontId);
+	if(now && back && portalTo(now, back, now->visitablePos(), true) && castPortal(now, back, "back to the town just taken"))
+		++portalsToday;
+	return true;
 }
 
 void AdventureAI::islandGateTargets(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets)
