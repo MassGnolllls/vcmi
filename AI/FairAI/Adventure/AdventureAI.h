@@ -788,11 +788,7 @@ private:
 	bool isWarrior(const CGHeroInstance * hero) const;
 	std::map<ObjectInstanceID, ObjectInstanceID> battleWear; ///< (artSwap) our hero -> the enemy hero it put on artifacts against (back to the best once it is gone)
 	void scuttleEnemyBoats(const CGHeroInstance * hero);  ///< (boatSpells) Scuttle Boat on an empty boat beside an enemy hero
-	int boatSpellDay = -1;
-	int boatSpellsToday = 0;
-	// days on which Summon Boat brought no boat (since the last success) and the last of them
-	int summonMisses = 0;
-	int summonMissDay = -100;
+	int noBoatDay = -1; ///< (boatSpells) the day Summon Boat met "There are no boats to summon" (not again that day)
 	std::set<ObjectInstanceID> scuttled; ///< (boatSpells) boats we cast Scuttle Boat on
 	std::set<std::pair<int, int>> summonedFor; ///< (boatSpells) hero, day a boat was summoned for it
 	mutable int ownMineKindsDay = -1;     ///< (mineWeek) the day ownMineKinds was taken
