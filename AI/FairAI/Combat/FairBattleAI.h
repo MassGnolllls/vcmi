@@ -140,6 +140,8 @@ private:
 	bool skeletonCare = false; ///< (skeletonCare) owner's rule 8 of 4.12.2026: skeletons count more in a necromancer's army, less among living troops
 	bool ourNecromancer = false; ///< our hero of this battle raises the dead afterwards (Necromancy)
 	int raiseHold = 0;            ///< (raiseHold) owner's rule 4 of 5.12.2026: no last blow while the hero can still raise our dead
+	int raiseNeutral = 0;         ///< (raiseNeutral) owner's word of 7.12.2026 19:10: against neutral troops bringing the dead back comes first
+	int blowFirst = 0;            ///< (blowFirst) owner's word of 7.12.2026 19:10: a blow that is there is taken unless a step, wait or defence is clearly better
 	bool holdLogged = false;      ///< (raiseHold) said once per battle
 	const CGHeroInstance * ourHero = nullptr; ///< our hero in this battle (the game's object: its mana is current)
 	struct RaiseChance

@@ -37,6 +37,8 @@ class CMapHandler
 {
 	const CMap * map;
 	std::vector<IMapObjectObserver *> observers;
+	/// (FairAI fork) threads inside waitForOngoingAnimations (changed and read under the interface mutex)
+	int animationWaiters = 0;
 
 public:
 	explicit CMapHandler(const CMap * map);
@@ -71,5 +73,7 @@ public:
 
 	/// blocking wait until all ongoing animatins are over
 	void waitForOngoingAnimations();
+	/// (FairAI fork) somebody waits in waitForOngoingAnimations: no map view may be destroyed now
+	bool hasAnimationWaiters() const { return animationWaiters > 0; }
 	void endNetwork();
 };

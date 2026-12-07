@@ -36,10 +36,36 @@ bool CMapHandler::hasOngoingAnimations()
 
 void CMapHandler::waitForOngoingAnimations()
 {
-	for(auto * observer : observers)
+	// (FairAI fork) The adventure map is rebuilt when the game window is restored or resized. A rebuild while the
+	// network thread waited here for a hero's movement destroyed the map view it waited on, and the game stood
+	// still for good (owner's games of 7.12.2026). So: the list of observers is read afresh after every wait (it
+	// may have changed meanwhile), and while anybody waits the adventure map puts its rebuild off
+	// (AdventureMapInterface::onScreenResize). The count changes only under the interface mutex, which the
+	// observer's wait gives up while it waits.
+	for(;;)
 	{
-		if (observer->hasOngoingAnimations())
-			observer->waitForOngoingAnimations();
+		IMapObjectObserver * busy = nullptr;
+		for(auto * observer : observers)
+		{
+			if(observer->hasOngoingAnimations())
+			{
+				busy = observer;
+				break;
+			}
+		}
+		if(!busy)
+			return;
+		++animationWaiters;
+		try
+		{
+			busy->waitForOngoingAnimations();
+		}
+		catch(...)
+		{
+			--animationWaiters;
+			throw;
+		}
+		--animationWaiters;
 	}
 }
 

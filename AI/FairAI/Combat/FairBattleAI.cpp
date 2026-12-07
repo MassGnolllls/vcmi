@@ -837,6 +837,8 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	drainPlan = params.drainPlan != 0;
 	skeletonCare = params.skeletonCare != 0;
 	raiseHold = params.raiseHold;
+	raiseNeutral = params.raiseNeutral;
+	blowFirst = params.blowFirst;
 	modelSearch = params.modelSearch != 0;
 	kitePlan = params.kitePlan;
 	freeKite = params.freeKite;
@@ -1211,7 +1213,12 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 		if(unit->alive() && !unit->isTurret() && unit->unitSide() != side)
 			enemyValue += static_cast<double>(unit->getCount()) * unit->creatureId().toCreature()->getAIValue();
 	}
-	const double raisePrice = hero->getSecSkillLevel(SecondarySkill::MYSTICISM) > 0 ? 0.125 : 0.25;
+	// (raiseNeutral) owner's word of 7.12.2026 19:10: against neutral troops no losses is the aim - bringing the
+	// dead back costs nothing here, and any other spell twice the usual while the hero could still raise someone
+	const bool neutralFoe = raiseNeutral && battle->sideToPlayer(side == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER) == PlayerColor::NEUTRAL;
+	const bool couldRaise = neutralFoe && raiseChance(*battle).has_value();
+	const double raisePrice = neutralFoe ? 0.0 : (hero->getSecSkillLevel(SecondarySkill::MYSTICISM) > 0 ? 0.125 : 0.25);
+	const double otherPrice = couldRaise ? 2.0 : 1.0;
 	const bool nearlyOver = enemyValue <= 0.3 * ourValue; // (what is not raised before the last blow stays dead)
 	for(const auto & spell : LIBRARY->spellh->objects)
 	{
@@ -1240,7 +1247,7 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 				if(restored <= 0 || (restored < 0.6 * potential && !nearlyOver))
 					continue;
 			}
-			const double gain = outcomeScore(state) - baseline - (raising ? raisePrice : 1.0) * manaPrice * cost;
+			const double gain = outcomeScore(state) - baseline - (raising ? raisePrice : otherPrice) * manaPrice * cost;
 			if(gain > bestGain)
 			{
 				bestGain = gain;
@@ -2309,6 +2316,23 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 	if(config.robustStances)
 		enemyStances.push_back(Stance::HOLD);
 	Candidate * best = nullptr;
+	// (blowFirst) owner's word of 7.12.2026 19:10: units stepped beside the enemy without striking although they
+	// could kill a stack without a strike back. The look-ahead let the others finish what they left, and a hair's
+	// breadth of the evaluation decided between equal outcomes. A blow now is certain: a step, a wait or a defence
+	// has to be clearly better to be taken instead (half a per cent of our side).
+	auto preferBlow = [&](Candidate * chosen) -> Candidate *
+	{
+		if(!blowFirst || !chosen || chosen->sim.type == SimActionType::ATTACK || chosen->sim.type == SimActionType::SHOOT)
+			return chosen;
+		Candidate * blow = nullptr;
+		for(auto & c : candidates)
+			if((c.sim.type == SimActionType::ATTACK || c.sim.type == SimActionType::SHOOT) && (!blow || c.score > blow->score + 1e-6))
+				blow = &c;
+		if(!blow)
+			return chosen;
+		const double margin = std::max(1.0, 0.005 * base.sideValue(side));
+		return chosen->score - blow->score < margin ? blow : chosen;
+	};
 	const BattleSide otherSide = side == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER;
 	std::vector<Stance> ownPlans = {Stance::HOLD, Stance::CHARGE};
 	if(config.ambush || ambushPlan)
@@ -2401,6 +2425,7 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		if(logAi->isDebugEnabled())
 			logAi->debug("FairAI oracleprofile|%d candidates|%d calls|mirror %.1f|damage %.1f|targets %.1f|move %.1f|best %.1f ms (sums of this battle AI)", static_cast<int>(candidates.size()),
 				static_cast<int>(oracleProfile[0]), oracleProfile[1], oracleProfile[2], oracleProfile[3], oracleProfile[4], oracleProfile[5]);
+		best = preferBlow(best);
 		return {best->real, best->score, best->description + " [oracle]"};
 	}
 	// Whom GuardModel can play for us: neutral troops - VCMI's BattleAI plays them unless the game is
@@ -2508,6 +2533,7 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 			if(!best || c.score > best->score + 1e-6)
 				best = &c;
 		}
+		best = preferBlow(best);
 		// The fifth plan, "shoot and stay out of reach" (kitePlan). It pays over many rounds only - a
 		// walker that never reaches us is shot down without a scratch -, so it is played to the end of
 		// the battle, and judged by what the plan itself does with this unit. It is taken when the
@@ -2714,6 +2740,27 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		if(showCandidates)
 			logAi->info("FairAI candidates for %s (plans hold, advance%s%s%s; guards by %s):%s", stack->getDescription(), ownPlans.size() > 2 ? ", lie in wait" : "", ownPlans.size() > 3 ? ", close ranks" : "", lateNow ? ", wait then advance" : "",
 				modelGuards ? "model" : "stance", shown);
+		static const bool moveDiag = std::getenv("FAI_MOVEDIAG") != nullptr;
+		if(moveDiag && best->sim.type == SimActionType::MOVE)
+		{
+			// (test) a step that ends beside an enemy while a blow that kills its target without a strike back was there
+			bool beside = false;
+			for(const auto & e : base.units)
+				if(e.alive() && e.side != base.units[me].side && BattleHex::getDistance(e.pos, best->sim.hex) <= 1)
+					beside = true;
+			for(const auto & c : candidates)
+			{
+				if(!c.outcome || (c.sim.type != SimActionType::ATTACK && c.sim.type != SimActionType::SHOOT))
+					continue;
+				bool kills = false;
+				for(const auto & [index, count, hp] : c.outcome->affected)
+					if(index == c.outcome->target && count == 0)
+						kills = true;
+				if(kills)
+					logAi->info("FairAI movediag: %s chose %s (%.0f, beside an enemy: %s) - %s kills its target (%.0f)%s", stack->getDescription(), best->description, best->score,
+						beside ? "yes" : "no", c.description, c.score, shown);
+			}
+		}
 		return {best->real, best->score, best->description};
 	}
 	// the plain search: the rest of this round. With modelSearch the enemy's part of it is played by
@@ -2750,6 +2797,7 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 			best = &c;
 	}
 
+	best = preferBlow(best);
 	return {best->real, best->score, best->description};
 }
 

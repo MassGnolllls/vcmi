@@ -199,6 +199,10 @@ void AdventureMapInterface::dim(Canvas & to)
 
 void AdventureMapInterface::tick(uint32_t msPassed)
 {
+	// (FairAI fork) a rebuild put off while a map animation ran (see onScreenResize)
+	if(resizePending && !GAME->map().hasOngoingAnimations() && !GAME->map().hasAnimationWaiters())
+		onScreenResize();
+
 	handleMapScrollingUpdate(msPassed);
 
 	// we want animations to be active during enemy turn but map itself to be non-interactive
@@ -903,6 +907,16 @@ void AdventureMapInterface::hotkeyZoom(int delta, bool useDeadZone)
 
 void AdventureMapInterface::onScreenResize()
 {
+	// (FairAI fork) Not while a map animation runs or is waited for: the rebuild destroys the map view, and the
+	// network thread waiting for that view's hero movement never woke again - the game stood still (owner's games
+	// of 7.12.2026, restoring the window while the computer players moved). tick() rebuilds once it is over.
+	if(GAME->map().hasOngoingAnimations() || GAME->map().hasAnimationWaiters())
+	{
+		resizePending = true;
+		return;
+	}
+	resizePending = false;
+
 	OBJECT_CONSTRUCTION;
 
 	// remember our activation state and reactive after reconstruction
