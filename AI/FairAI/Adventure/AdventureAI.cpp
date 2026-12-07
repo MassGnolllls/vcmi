@@ -463,6 +463,8 @@ void Params::loadOverrides(int playerIndex)
 	read("artSwap", artSwap);
 	read("enemyMobility", enemyMobility);
 	read("raiseDead", raiseDead);
+	read("raiseNeutral", raiseNeutral);
+	read("blowFirst", blowFirst);
 	read("drainPlan", drainPlan);
 	read("skeletonCare", skeletonCare);
 	read("manaCare", manaCare);
@@ -3708,6 +3710,64 @@ AdventureAI::FightForecast AdventureAI::simulateMonsterFight(const CGHeroInstanc
 					result.mana = mana2;
 					result.manaShare = pointShare * mana2;
 				}
+			}
+		}
+		// (raiseNeutral) owner's word of 7.12.2026 19:10: what the hero brings back after the battle plan - the
+		// spell points left for Animate Dead (undead troops) or Resurrection (living ones, Earth Magic advanced or
+		// expert); the battle AI holds the last blow until they are spent (raiseHold)
+		if(params.raiseNeutral && result.win && result.lossValue > 0 && hero->hasSpellbook())
+		{
+			const double ownBefore = forecast.ownBefore;
+			double bestBack = 0;
+			int bestMana = 0;
+			for(SpellID id : {SpellID(SpellID::ANIMATE_DEAD), SpellID(SpellID::RESURRECTION)})
+			{
+				const CSpell * spell = id.toSpell();
+				if(!spell || !hero->canCastThisSpell(spell) || (id == SpellID::RESURRECTION && hero->getSpellSchoolLevel(spell) < 2))
+					continue;
+				const int cost = hero->getSpellCost(spell);
+				const int left = hero->mana - result.mana;
+				if(cost <= 0 || left < cost)
+					continue;
+				const double power = static_cast<double>(spell->calculateRawEffectValue(hero->getEffectLevel(spell), hero->getEffectPower(spell), 1));
+				// our troops it works on: their share of the army, and what a point of their health is worth
+				double raisable = 0;
+				double raisableHealth = 0;
+				double all = 0;
+				for(const auto & [slot, stack] : hero->Slots())
+				{
+					if(!stack || !stack->getCreature())
+						continue;
+					const CCreature * c = stack->getCreature();
+					const double v = static_cast<double>(stack->getCount()) * c->getAIValue();
+					all += v;
+					const bool undead = c->hasBonusOfType(BonusType::UNDEAD);
+					const bool works = id == SpellID::ANIMATE_DEAD ? undead
+						: !undead && !c->hasBonusOfType(BonusType::NON_LIVING) && !c->hasBonusOfType(BonusType::MECHANICAL);
+					if(works && power >= c->getMaxHealth())
+					{
+						raisable += v;
+						raisableHealth += static_cast<double>(stack->getCount()) * c->getMaxHealth();
+					}
+				}
+				if(raisable <= 0 || all <= 0 || raisableHealth <= 0)
+					continue;
+				const double lostThere = result.lossValue * raisable / all;
+				const double perCast = power * raisable / raisableHealth;
+				const int casts = std::min(left / cost, static_cast<int>(std::ceil(lostThere / std::max(1.0, perCast))));
+				const double back = std::min(lostThere, casts * perCast);
+				if(back > bestBack)
+				{
+					bestBack = back;
+					bestMana = casts * cost;
+				}
+			}
+			if(bestBack > 0)
+			{
+				result.lossValue -= bestBack;
+				result.lossShare = ownBefore > 0 ? result.lossValue / ownBefore : result.lossShare;
+				result.mana += bestMana;
+				result.manaShare += 0.25 * pointShare * bestMana; // (spell points for raising count at a quarter, as in battle)
 			}
 		}
 	}
@@ -12556,6 +12616,21 @@ double AdventureAI::magicReliance(const CGHeroInstance * hero) const
 	return std::clamp(reliance, 0.05, 1.0);
 }
 
+double AdventureAI::instanceValue(const CGHeroInstance * hero, const CArtifactInstance * art, bool fighter) const
+{
+	if(!art)
+		return 0;
+	// The type of an assembled set carries only what the whole adds (Titan's Thunder: Titan's Lightning Bolt) -
+	// the parts' bonuses come with their pieces. Valued by its type alone the set looked worth less than its
+	// parts: it was never assembled (owner's game of 7.12.2026), and a worn set could be put away for a scroll.
+	double value = artifactValue(hero, art->getType(), fighter);
+	if(art->isCombined() && art->hasParts())
+		for(const auto & part : art->getPartsInfo())
+			if(const auto * piece = part.getArtifact())
+				value += artifactValue(hero, piece->getType(), fighter);
+	return value;
+}
+
 double AdventureAI::artifactValue(const CGHeroInstance * hero, const CArtifact * art, bool fighter) const
 {
 	// What carrying this artifact is worth to this hero, in gold; negative: it does harm (a hero
@@ -12882,9 +12957,9 @@ bool AdventureAI::putOnFromBackpack(const CGHeroInstance * hero, size_t index, c
 		if(worn)
 		{
 			auto wornInfo = hero->artifactsWorn.find(slot);
-			if((wornInfo != hero->artifactsWorn.end() && wornInfo->second.locked) || worn->getType()->isBig())
+			if((wornInfo != hero->artifactsWorn.end() && wornInfo->second.locked) || worn->getType()->isBig() || (worn->isCombined() && worn->hasParts()))
 				continue;
-			cost = artifactValue(hero, worn->getType(), fighter);
+			cost = instanceValue(hero, worn, fighter);
 		}
 		if(cost < least)
 		{
@@ -12983,8 +13058,8 @@ void AdventureAI::arrangeArtifacts(const CGHeroInstance * hero)
 	auto worth = [&](const CGHeroInstance * who, const CArtifactInstance * art)
 	{
 		// the others carry what helps their errands - and a little of what a leader would want
-		const double own = artifactValue(who, art->getType(), fighter);
-		return fighter ? own : own + 0.2 * std::max(0.0, artifactValue(who, art->getType(), true));
+		const double own = instanceValue(who, art, fighter);
+		return fighter ? own : own + 0.2 * std::max(0.0, instanceValue(who, art, true));
 	};
 	for(int round = 0; round < 24; ++round)
 	{
@@ -13063,12 +13138,11 @@ void AdventureAI::arrangeArtifacts(const CGHeroInstance * hero)
 			const CArtifactInstance * art = info.getArt();
 			if(!art || info.locked || !usable(slot))
 				continue;
+			// (all parts worn: the set keeps every part's bonus in the same slots and adds its own - no loss unless
+			// what it adds does harm)
 			for(const CArtifact * combined : ArtifactUtils::assemblyPossibilities(hero, art->getTypeId(), true))
 			{
-				double parts = 0;
-				for(const CArtifact * part : combined->getConstituents())
-					parts += std::max(0.0, artifactValue(hero, part, fighter));
-				if(artifactValue(hero, combined, fighter) + 0.25 * combined->getPrice() < parts)
+				if(artifactValue(hero, combined, fighter) < -1)
 					continue;
 				logAi->info("FairAI %s: %s assembles %s", me.toString(), hero->getNameTranslated(), combined->getJsonKey());
 				cb->assembleArtifacts(id, slot, true, combined->getId());
@@ -13078,6 +13152,49 @@ void AdventureAI::arrangeArtifacts(const CGHeroInstance * hero)
 			if(changed)
 				break;
 		}
+		if(changed)
+			continue;
+
+		// 4. (artSwap) owner's word of 7.12.2026 19:10: a set is taken apart when a piece of the backpack does more
+		// in one of its slots than the part there and what the whole adds together (it is put together again
+		// once all its parts are worn once more)
+		if(params.artSwap && !setsApart.count({id.getNum(), today}))
+			for(const auto & [slot, info] : hero->artifactsWorn)
+			{
+				const CArtifactInstance * set = info.getArt();
+				if(!set || info.locked || !set->isCombined() || !set->hasParts() || ArtifactUtils::isSlotBackpack(slot))
+					continue;
+				const double whole = artifactValue(hero, set->getType(), fighter);
+				for(const auto & part : set->getPartsInfo())
+				{
+					const CArtifactInstance * piece = part.getArtifact();
+					if(!piece)
+						continue;
+					const double partWorth = artifactValue(hero, piece->getType(), fighter);
+					for(size_t i = 0; i < hero->artifactsInBackpack.size() && !changed; ++i)
+					{
+						const CArtifactInstance * other = hero->artifactsInBackpack[i].getArt();
+						if(!other || other->isCombined() || other->getType()->isBig())
+							continue;
+						const auto & possible = other->getType()->getPossibleSlots();
+						auto slots = possible.find(ArtBearer::HERO);
+						if(slots == possible.end() || !vstd::contains(slots->second, part.slot))
+							continue;
+						const double gain = worth(hero, other) - partWorth - whole;
+						if(gain <= 100 || !ArtifactUtils::isBackpackFreeSlots(hero))
+							continue;
+						logAi->info("FairAI %s: %s takes %s apart - %s does %.0f more where %s sits", me.toString(), hero->getNameTranslated(),
+							set->getType()->getJsonKey(), other->getType()->getJsonKey(), gain, piece->getType()->getJsonKey());
+						cb->assembleArtifacts(id, slot, false, ArtifactID());
+						setsApart.insert({id.getNum(), today}); // (once a day: no taking apart and putting together in a loop)
+						changed = true;
+					}
+					if(changed)
+						break;
+				}
+				if(changed)
+					break;
+			}
 		if(!changed)
 			return;
 	}
@@ -13098,7 +13215,7 @@ void AdventureAI::exchangeArtifacts(const CGHeroInstance * leader, const CGHeroI
 	// what `receiver` gains by getting `art` (it may replace something it wears), given the role it plays
 	auto gainFor = [&](const CGHeroInstance * receiver, const CArtifactInstance * art, bool asFighter)
 	{
-		const double mine = artifactValue(receiver, art->getType(), asFighter);
+		const double mine = instanceValue(receiver, art, asFighter);
 		if(mine <= 0)
 			return 0.0;
 		const auto & possible = art->getType()->getPossibleSlots();
@@ -13114,7 +13231,7 @@ void AdventureAI::exchangeArtifacts(const CGHeroInstance * leader, const CGHeroI
 			auto wornInfo = receiver->artifactsWorn.find(slot);
 			if(wornInfo != receiver->artifactsWorn.end() && wornInfo->second.locked)
 				continue;
-			best = std::max(best, worn ? mine - artifactValue(receiver, worn->getType(), asFighter) : mine);
+			best = std::max(best, worn ? mine - instanceValue(receiver, worn, asFighter) : mine);
 		}
 		return best;
 	};
@@ -13149,7 +13266,7 @@ void AdventureAI::exchangeArtifacts(const CGHeroInstance * leader, const CGHeroI
 				if(art->getType()->isBig() || art->getTypeId() == ArtifactID::SPELLBOOK)
 					continue;
 				const bool worn = ArtifactUtils::isSlotEquipment(slot);
-				const double keep = worn ? std::max(0.0, artifactValue(from, art->getType(), !toFighter)) : 0.0;
+				const double keep = worn ? std::max(0.0, instanceValue(from, art, !toFighter)) : 0.0;
 				const double gain = gainFor(to, art, toFighter);
 				if(gain <= keep + 100)
 					continue;
@@ -14930,6 +15047,26 @@ double AdventureAI::buildingValue(const CGTownInstance * town, BuildingID id) co
 				perUnit = base ? perUnit - base->getAIValue() : perUnit;
 			}
 			double dwelling = creature->getGrowth() * fortBonus * perUnit * params.goldPerArmyValue * params.dwellingHorizonWeeks * armyWeight;
+			// (guildRule 2) an upgraded dwelling also upgrades what we already have of the plain kind (at half:
+			// the upgrade itself costs gold) - the Cavaliers of our armies become Champions
+			if(params.guildRule >= 2 && upgrade > 0)
+			{
+				const CCreature * base = creatureAt(level, upgrade - 1);
+				int owned = 0;
+				auto count = [&owned, base](const CArmedInstance * army)
+				{
+					if(!army || !base)
+						return;
+					for(const auto & [slot, stack] : army->Slots())
+						if(stack && stack->getCreature() == base)
+							owned += stack->getCount();
+				};
+				for(const auto * hero : perception.ownHeroes())
+					count(hero);
+				for(const auto * t : perception.ownTowns())
+					count(t);
+				value += 0.5 * owned * perUnit * params.goldPerArmyValue;
+			}
 			// (shooterDwellings, a trial) shooters first: they are what makes fights against guards cheap
 			if(params.shooterDwellings > 0 && today <= params.shooterDwellingDays && creature->hasBonusOfType(BonusType::SHOOTER))
 				dwelling *= params.shooterDwellings;
@@ -15270,13 +15407,25 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 		double score;
 		std::string reason;
 		bool income = false; ///< the goal behind this option raises our gold income (a hall, or what a hall needs)
+		bool floor = false;  ///< (guildRule 2) its score was raised to the floor: nothing in a town stays unbuilt
 	};
 	std::map<BuildingID, Option> options; // best score per buildable candidate
 
+	// only what can be built by hand: an "auto" building (the upgraded horde - Sculptor's Wings for obsidian
+	// gargoyles -, the extra hall incomes) comes by itself, and the server refuses a request for it (owner's game
+	// of 7.12.2026: Tirith asked for it 238 times, and every refusal went to every player as an error)
+	auto byHand = [this, info, town](BuildingID id)
+	{
+		auto it = info->buildings.find(id);
+		if(it == info->buildings.end() || it->second->mode != CBuilding::BUILD_NORMAL)
+			return false;
+		auto refused = buildRefused.find({town->id.getNum(), id.getNum()});
+		return refused == buildRefused.end() || today - refused->second >= 7;
+	};
 	for(const auto & entry : info->buildings)
 	{
 		BuildingID goal = entry.first;
-		if(town->hasBuilt(goal) || goal == BuildingID::GRAIL)
+		if(town->hasBuilt(goal) || goal == BuildingID::GRAIL || entry.second->mode != CBuilding::BUILD_NORMAL)
 			continue;
 		EBuildingState state = cb->canBuildStructure(town, goal);
 		if(state != EBuildingState::ALLOWED && state != EBuildingState::NO_RESOURCES && state != EBuildingState::PREREQUIRES)
@@ -15303,7 +15452,7 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 			chainValue += buildingValue(town, candidate);
 			state = cb->canBuildStructure(town, candidate);
 		}
-		if((state != EBuildingState::ALLOWED && state != EBuildingState::NO_RESOURCES) || candidate == BuildingID::GRAIL)
+		if((state != EBuildingState::ALLOWED && state != EBuildingState::NO_RESOURCES) || candidate == BuildingID::GRAIL || !byHand(candidate))
 			continue;
 		auto candidateInfo = info->buildings.find(candidate);
 		if(candidateInfo == info->buildings.end() || !candidateInfo->second->resources.nonZero())
@@ -15449,8 +15598,34 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 	{
 		const BuildingID seventh = BuildingID::getDwellingFromLevel(6, 0);
 		const BuildingID seventhUp = BuildingID::getDwellingFromLevel(6, 1);
-		const bool seventhDone = info->buildings.count(seventh) && town->hasBuilt(seventh)
-			&& (!info->buildings.count(seventhUp) || town->hasBuilt(seventhUp));
+		// (a level the map forbids counts as done)
+		auto standsOrForbidden = [&](BuildingID id)
+		{
+			return !info->buildings.count(id) || town->hasBuilt(id) || cb->canBuildStructure(town, id) == EBuildingState::FORBIDDEN;
+		};
+		const bool seventhDone = params.guildRule >= 2 ? standsOrForbidden(seventh) && standsOrForbidden(seventhUp)
+			: info->buildings.count(seventh) && town->hasBuilt(seventh) && (!info->buildings.count(seventhUp) || town->hasBuilt(seventhUp));
+		// (guildRule 2) owner's word of 7.12.2026 19:10 - the towns it took stayed half built (Upg. Forsaken Palace
+		// at 0.17): the way to the seventh-level dwelling and its upgrade counts at least 0.5 in every town (a
+		// secondary town once the capital is complete) - built when it can be paid, not before everything else
+		// (first ahead of everything, it took the gold of the first month's troops: a test game lost two towns)
+		if(params.guildRule >= 2 && !seventhDone)
+		{
+			const CGTownInstance * capital = params.capitalRule ? ownTownById(capitalTown) : nullptr;
+			if(!capital || capital == town || capitalComplete(capital))
+			{
+				const BuildingID goal = standsOrForbidden(seventh) ? seventhUp : seventh;
+				const auto [step, steps] = nextStepTo(town, goal);
+				const EBuildingState state = cb->canBuildStructure(town, step);
+				if((state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES) && info->buildings.count(step) && step != BuildingID::GRAIL && byHand(step))
+				{
+					auto existing = options.find(step);
+					if(existing == options.end() || existing->second.score < 0.5)
+						options[step] = Option{step, state, 0.5, info->buildings.at(goal)->getNameTranslated() + ", the seventh level, "
+							+ std::to_string(steps) + " step(s)"};
+				}
+			}
+		}
 		BuildingID guild = BuildingID::NONE;
 		if(seventhDone)
 			for(int level = 1; level <= info->mageLevel && level <= 5; ++level)
@@ -15466,7 +15641,7 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 		{
 			const auto [step, steps] = nextStepTo(town, guild);
 			const EBuildingState state = cb->canBuildStructure(town, step);
-			if((state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES) && info->buildings.count(step) && step != BuildingID::GRAIL)
+			if((state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES) && info->buildings.count(step) && step != BuildingID::GRAIL && byHand(step))
 			{
 				double top = 0;
 				for(const auto & entry : options)
@@ -15485,10 +15660,20 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 					if(info->buildings.count(dwelling) && !town->hasBuilt(dwelling) && cb->canBuildStructure(town, dwelling) != EBuildingState::FORBIDDEN)
 						allDwellings = false;
 				}
-			if(allDwellings && seventhDone)
+			// (guildRule 2: whatever dwellings are missing - an upgraded Training Grounds stayed unbuilt because the
+			// floor waited for all dwellings, and the dwelling itself scored below it. Dwellings first, then the rest:
+			// Brotherhood of the Sword and the like)
+			if(seventhDone && (allDwellings || params.guildRule >= 2))
 				for(auto & entry : options)
 					if(entry.first != BuildingID::SHIP && entry.first != BuildingID::GRAIL)
-						entry.second.score = std::max(entry.second.score, 0.3);
+					{
+						const double floor = params.guildRule >= 2 && entry.first.isDwelling() ? 0.4 : 0.3;
+						if(entry.second.score < floor)
+						{
+							entry.second.score = floor;
+							entry.second.floor = params.guildRule >= 2;
+						}
+					}
 		}
 	}
 
@@ -15607,6 +15792,9 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 			armyFirstLog = today;
 			return;
 		}
+		// (guildRule 2) what only the floor score brings in: three a day over all towns, the troops get the rest
+		if(option.floor && ruleBuildDay == today && ruleBuildsToday >= 3)
+			continue;
 		const ResourceSet & price = info->buildings.at(option.build)->resources;
 		if(params.threatSpend && danger && threatPlanToday > 0)
 		{
@@ -15710,6 +15898,9 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 		if(otherSaves && savingsDay != savedDay)
 			logAi->debug("FairAI %s day %d: %s in %s (score %.2f) is paid from what was saved for a building that scores %.2f", me.toString(), today,
 				info->buildings.at(option.build)->getNameTranslated(), town->getNameTranslated(), option.score, savingsScore);
+		// (asked only when the game itself says it can be built now: a refusal is an error message for every player)
+		if(!byHand(option.build) || cb->canBuildStructure(town, option.build) != EBuildingState::ALLOWED)
+			continue;
 		++attempts;
 		logAi->info("FairAI %s day %d: building %s in %s (for %s, score %.2f)", me.toString(), today,
 			info->buildings.at(option.build)->getNameTranslated(), town->getNameTranslated(), option.reason, option.score);
@@ -15717,8 +15908,18 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 		if(otherSaves)
 			savingsDay = savedDay; // the saver goes on saving (and counts again tomorrow)
 		if(town->hasBuilt(option.build))
+		{
+			if(option.floor)
+			{
+				if(ruleBuildDay != today)
+					ruleBuildsToday = 0;
+				ruleBuildDay = today;
+				++ruleBuildsToday;
+			}
 			return;
-		logAi->warn("FairAI %s: building %s was rejected", me.toString(), info->buildings.at(option.build)->getNameTranslated());
+		}
+		buildRefused[{town->id.getNum(), option.build.getNum()}] = today;
+		logAi->warn("FairAI %s: building %s was rejected (not asked again for a week)", me.toString(), info->buildings.at(option.build)->getNameTranslated());
 	}
 }
 

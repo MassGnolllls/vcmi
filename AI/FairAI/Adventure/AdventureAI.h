@@ -141,6 +141,8 @@ public:
 	double magicReliance(const CGHeroInstance * hero) const;
 	/// what carrying an artifact is worth to this hero (negative: harmful), as leader of the army or as one of the others
 	double artifactValue(const CGHeroInstance * hero, const CArtifact * art, bool fighter) const;
+	/// the same for a piece in hand: an assembled set (Titan's Thunder) carries its parts' bonuses besides its own
+	double instanceValue(const CGHeroInstance * hero, const CArtifactInstance * art, bool fighter) const;
 	/// wear the best per slot, take off what harms, assemble sets (parameter artifactCare)
 	void arrangeArtifacts(const CGHeroInstance * hero);
 	/// two of our heroes meet: artifacts go where they do more good
@@ -259,6 +261,11 @@ private:
 	BuildingID savingsBuilding = BuildingID::NONE;           ///< what it saves for
 	double savingsScore = 0;                                 ///< score of that building: a better building elsewhere may take the gold
 	int savingsLog = -100;                                   ///< day the savings were last logged
+	/// (town id, building) -> day the server turned the build down: not asked again for a week (each refusal is
+	/// shown to every player as "Server encountered a problem")
+	std::map<std::pair<int, int>, int> buildRefused;
+	int ruleBuildDay = -1;   ///< (guildRule 2) the day ruleBuildsToday counts
+	int ruleBuildsToday = 0; ///< (guildRule 2) buildings raised to the floor score built today
 	int saveCheckLog = -100;                                 ///< day the last "cannot be paid" line was logged
 	/// (saveFor, threatSpend) Sell resources beyond \p keep at a marketplace until \p goldWanted more gold is in the chest. Returns the gold gained
 	/// (\p onlyIfEnough: nothing is sold unless the surplus brings all of it)
@@ -787,6 +794,7 @@ private:
 	void wearForNight(const CGHeroInstance * hero);
 	bool isWarrior(const CGHeroInstance * hero) const;
 	std::map<ObjectInstanceID, ObjectInstanceID> battleWear; ///< (artSwap) our hero -> the enemy hero it put on artifacts against (back to the best once it is gone)
+	std::set<std::pair<int, int>> setsApart; ///< (artSwap) hero, day it took a set apart for a better piece
 	void scuttleEnemyBoats(const CGHeroInstance * hero);  ///< (boatSpells) Scuttle Boat on an empty boat beside an enemy hero
 	int noBoatDay = -1; ///< (boatSpells) the day Summon Boat met "There are no boats to summon" (not again that day)
 	std::set<ObjectInstanceID> scuttled; ///< (boatSpells) boats we cast Scuttle Boat on

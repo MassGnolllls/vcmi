@@ -62,6 +62,9 @@ private:
 	/// how much should the background dimmed, when windows are on the top
 	int backgroundDimLevel;
 
+	/// (FairAI fork) the window was restored or resized while a map animation ran: the rebuild waits for its end
+	bool resizePending = false;
+
 	/// spell for which player is selecting target, or nullptr if none
 	const CSpell *spellBeingCasted;
 
