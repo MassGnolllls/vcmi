@@ -133,7 +133,17 @@ public:
 	/// Hero level-up: index of the preferred skill in `skills` (0 if none)
 	int chooseSkill(const CGHeroInstance * hero, const std::vector<SecondarySkill> & skills) const;
 	/// (skillOrder) the place of a skill in the owner's list for this hero (0 first; the rest last)
-	int skillPlace(const CGHeroInstance * hero, SecondarySkill skill) const;
+	int skillPlace(const CGHeroInstance * hero, SecondarySkill skill, int asMain = -1) const;
+	/// (skillOrder) the place of the skills not on the owner's lists (the lowest)
+	int lastSkillPlace(const CGHeroInstance * hero, int asMain = -1) const;
+	/// the faction of most of our towns (the hero's own when we have none)
+	FactionID ownFaction(const CGHeroInstance * hero) const;
+	/// (leaderChoice) how good a leader the hero is: level, primary skills, its secondary skills by the owner's lists
+	double heroQuality(const CGHeroInstance * hero) const;
+	/// (scrollValue) what a scroll of this spell is worth to the hero
+	double scrollSpellValue(const CGHeroInstance * hero, SpellID spell, bool fighter) const;
+	/// (smallMap) a map of the size S
+	bool smallMapNow() const;
 	/// what holding a secondary skill at a level is worth to this hero in its role (parameter skillChoice)
 	double skillValue(const CGHeroInstance * hero, SecondarySkill skill, int level) const;
 	double skillValueAs(const CGHeroInstance * hero, SecondarySkill skill, int level, bool fighter) const;
@@ -831,6 +841,7 @@ private:
 	// ---- helpers
 	const CGHeroInstance * ownHero(ObjectInstanceID id) const;
 	void chooseMainHero();
+	int leaderKeptLog = -1;
 	bool isMain(const CGHeroInstance * hero) const;
 	/// the main hero, or (secondArmy) another hero strong enough to lead an army of its own
 	bool leads(const CGHeroInstance * hero) const;
@@ -898,6 +909,7 @@ private:
 		bool win = false;
 		bool set = false;
 		bool count = false;  ///< the fight goes into the record (fightForecast 2)
+		bool leads = true;   ///< (calibLeaders) a hero that leads fought it
 		double judged = -2;  ///< (diagnostics) share of the army the rule expected over the range the map showed; -1: it would not fight
 		double old = -2;     ///< (diagnostics) the same by the old rule (army values)
 	};

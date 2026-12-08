@@ -181,6 +181,7 @@ int main(int argc, char * argv[])
 		("arena-out", po::value<std::string>(), "arena: output file for --arena-genbattle")
 		("arena-dump-library", po::value<std::string>(), "arena: write creatures/heroes/spells/skills to this JSON file and exit")
 		("arena-dump-map", po::value<std::string>(), "arena: write objects, armies and terrain of this map (MAPS/DIR/NAME) as JSON to --arena-out and exit")
+		("arena-dump-save", po::value<std::string>(), "arena: write the state of this saved game (a .vsgm1 file) as JSON to --arena-out and exit")
 		("arena-battle-ai", po::value<std::vector<std::string>>(), "arena: combat AI per player (red, blue, ...), used by FairAI as adventure AI")
 		("arena-fairai-params", po::value<std::vector<std::string>>(), "arena: FairAI parameter overrides per player as JSON objects (red, blue, ...)");
 
@@ -374,11 +375,13 @@ int main(int argc, char * argv[])
 
 		logGlobal->info("Initialization of VCMI (together): %d ms", total.getDiff());
 
-		if(vm.count("arena-genmap") || vm.count("arena-genbattle") || vm.count("arena-dump-library") || vm.count("arena-dump-map"))
+		if(vm.count("arena-genmap") || vm.count("arena-genbattle") || vm.count("arena-dump-library") || vm.count("arena-dump-map") || vm.count("arena-dump-save"))
 		{
 			int exitCode = 0;
 			if(vm.count("arena-genmap"))
 				exitCode = Arena::generateMap(vm);
+			else if(vm.count("arena-dump-save"))
+				exitCode = Arena::dumpSave(vm);
 			else if(vm.count("arena-genbattle"))
 				exitCode = Arena::generateBattleMap(vm);
 			else if(vm.count("arena-dump-map"))

@@ -465,6 +465,11 @@ void Params::loadOverrides(int playerIndex)
 	read("raiseDead", raiseDead);
 	read("raiseNeutral", raiseNeutral);
 	read("blowFirst", blowFirst);
+	read("leaderChoice", leaderChoice);
+	read("leaderMargin", leaderMargin);
+	read("scrollValue", scrollValue);
+	read("smallMap", smallMap);
+	read("calibLeaders", calibLeaders);
 	read("drainPlan", drainPlan);
 	read("skeletonCare", skeletonCare);
 	read("manaCare", manaCare);
@@ -651,6 +656,7 @@ void AdventureAI::chooseMainHero()
 	}
 	const CGHeroInstance * current = ownHero(mainHero);
 	const CGHeroInstance * strongest = nullptr;
+	std::vector<const CGHeroInstance *> candidates;
 	for(const auto * hero : perception.ownHeroes())
 	{
 		if(hero->isGarrisoned() && hero->getVisitedTown() == nullptr)
@@ -659,6 +665,7 @@ void AdventureAI::chooseMainHero()
 			continue; // carries the leader's troops: no candidate for the lead
 		if(params.relayChain && current && hero->id != mainHero && chainLinkOf(hero->id))
 			continue; // (relayChain) a link with its load is no leader: the load is on its way to one
+		candidates.push_back(hero);
 		if(!strongest || hero->getTotalStrength() > strongest->getTotalStrength())
 			strongest = hero;
 	}
@@ -666,6 +673,35 @@ void AdventureAI::chooseMainHero()
 	{
 		mainHero = ObjectInstanceID();
 		return;
+	}
+	if(params.leaderChoice)
+	{
+		// (leaderChoice) owner's word of 8.12.2026 12:37: the lead goes to the best hero, not to whoever holds the most
+		// troops - a level 1 necromancer stepped into the garrison of our town on day 18, so took its troops, and led a
+		// Cove army for the rest of the game (and learned Scholar with it). A new leader is the best of the heroes with
+		// a fair share of the troops; a worse hero does not take the lead from a better one by its army alone.
+		if(!current)
+		{
+			const CGHeroInstance * best = nullptr;
+			for(const auto * hero : candidates)
+				if(hero->getTotalStrength() >= 0.25 * strongest->getTotalStrength() && (!best || heroQuality(hero) > heroQuality(best)))
+					best = hero;
+			if(best && best != strongest)
+				logAi->info("FairAI %s day %d: %s leads (quality %.1f) rather than %s with the most troops (quality %.1f)", me.toString(), today,
+					best->getNameTranslated(), heroQuality(best), strongest->getNameTranslated(), heroQuality(strongest));
+			if(best)
+				strongest = best;
+		}
+		else if(strongest != current && heroQuality(strongest) + params.leaderMargin < heroQuality(current))
+		{
+			if(strongest->getTotalStrength() > 1.5 * current->getTotalStrength() && leaderKeptLog != today)
+			{
+				logAi->info("FairAI %s day %d: %s keeps the lead (quality %.1f) - %s holds more troops but is the worse leader (quality %.1f)",
+					me.toString(), today, current->getNameTranslated(), heroQuality(current), strongest->getNameTranslated(), heroQuality(strongest));
+				leaderKeptLog = today;
+			}
+			strongest = current;
+		}
 	}
 	// The army leader keeps its role (and its experience): couriers bring it the troops. Only an army
 	// far bigger than what is left of the leader's takes over (couriers; else at 1.5 times).
@@ -3819,6 +3855,7 @@ void AdventureAI::noteGuardFightStart(const CGHeroInstance * hero, CreatureID cr
 	{
 		const FightForecast forecast = simulateMonsterFight(hero, creature, count);
 		pending.hero = hero->id.getNum();
+		pending.leads = leads(hero);
 		pending.forecast = forecast.lossShare;
 		pending.win = forecast.win;
 		pending.set = true;
@@ -3859,9 +3896,13 @@ void AdventureAI::noteGuardFightEnd(bool won, double lostShare)
 	if(fight.win && fight.count)
 	{
 		const double keep = std::clamp(params.forecastCalibMemory, 0.0, 1.0);
-		calibAll.forecast = calibAll.forecast * keep + fight.forecast;
-		calibAll.real = calibAll.real * keep + real;
-		++calibAll.fights;
+		// (calibLeaders) a scout's fight counts for its own record only
+		if(!params.calibLeaders || fight.leads)
+		{
+			calibAll.forecast = calibAll.forecast * keep + fight.forecast;
+			calibAll.real = calibAll.real * keep + real;
+			++calibAll.fights;
+		}
 		ForecastRecord & own = calibHero[fight.hero];
 		own.forecast = own.forecast * keep + fight.forecast;
 		own.real = own.real * keep + real;
@@ -12421,12 +12462,15 @@ double AdventureAI::skillValueAs(const CGHeroInstance * hero, SecondarySkill ski
 	return value;
 }
 
-int AdventureAI::skillPlace(const CGHeroInstance * hero, SecondarySkill skill) const
+int AdventureAI::skillPlace(const CGHeroInstance * hero, SecondarySkill skill, int asMain) const
 {
 	using S = SecondarySkill;
 	std::vector<std::vector<SecondarySkill>> places;
-	if(!isMain(hero))
-		places = {{S::ESTATES}, {S::SCOUTING, S::PATHFINDING, S::LOGISTICS}, {S::DIPLOMACY, S::SCHOLAR, S::LEARNING, S::WISDOM, S::AIR_MAGIC}};
+	const bool main = asMain < 0 ? isMain(hero) : asMain > 0;
+	// (skillOrder) owner's lists of 5.12.2026 12:29, changed on 8.12.2026 12:37: Wisdom and Earth Magic alone at the top,
+	// every other skill one place down
+	if(!main)
+		places = {{S::WISDOM, S::EARTH_MAGIC}, {S::ESTATES}, {S::SCOUTING, S::PATHFINDING, S::LOGISTICS}, {S::DIPLOMACY, S::SCHOLAR, S::LEARNING, S::AIR_MAGIC}};
 	else
 	{
 		// a warrior: attack and defence grow faster than spell power and knowledge
@@ -12435,17 +12479,20 @@ int AdventureAI::skillPlace(const CGHeroInstance * hero, SecondarySkill skill) c
 		const auto at = [&chance](PrimarySkill skill) { return static_cast<int>(skill) < static_cast<int>(chance.size()) ? chance[static_cast<int>(skill)] : 0; };
 		const bool warrior = at(PrimarySkill::ATTACK) + at(PrimarySkill::DEFENSE) > at(PrimarySkill::SPELL_POWER) + at(PrimarySkill::KNOWLEDGE);
 		if(warrior)
-			places = {{S::WISDOM, S::EARTH_MAGIC, S::AIR_MAGIC}, {S::OFFENCE, S::ARMORER, S::TACTICS, S::ARCHERY}, {S::LOGISTICS, S::PATHFINDING, S::FIRST_AID},
+			places = {{S::WISDOM, S::EARTH_MAGIC}, {S::AIR_MAGIC}, {S::OFFENCE, S::ARMORER, S::TACTICS, S::ARCHERY}, {S::LOGISTICS, S::PATHFINDING, S::FIRST_AID},
 				{S::RESISTANCE, S::LEADERSHIP, S::LUCK}};
 		else
-			places = {{S::AIR_MAGIC, S::EARTH_MAGIC, S::WATER_MAGIC, S::WISDOM}, {S::FIRE_MAGIC, S::ARMORER, S::SORCERY, S::TACTICS, S::MYSTICISM},
+			places = {{S::WISDOM, S::EARTH_MAGIC}, {S::AIR_MAGIC, S::WATER_MAGIC}, {S::FIRE_MAGIC, S::ARMORER, S::SORCERY, S::TACTICS, S::MYSTICISM},
 				{S::RESISTANCE, S::ARCHERY, S::OFFENCE, S::FIRST_AID, S::PATHFINDING, S::LOGISTICS}};
 	}
 	for(size_t place = 0; place < places.size(); ++place)
 		if(vstd::contains(places[place], skill))
 			return static_cast<int>(place);
-	// Necromancy for the heroes of Necropolis, Runes for those of Bulwark: just before the rest
-	const std::string faction = hero->getFactionID().hasValue() ? hero->getFactionID().toFaction()->getJsonKey() : std::string();
+	// Necromancy where our towns are of Necropolis, Runes where they are of Bulwark: just before the rest (owner's word of
+	// 8.12.2026: Necromancy is wasted on a hero that leads the troops of another faction - judged by our towns, no longer
+	// by the hero's own faction)
+	const FactionID ours = ownFaction(hero);
+	const std::string faction = ours.hasValue() ? ours.toFaction()->getJsonKey() : std::string();
 	const std::string key = skill.toSkill()->getJsonKey();
 	const bool runes = key.size() >= 6 && key.compare(key.size() - 6, 6, ":runes") == 0;
 	const bool bulwark = faction.size() >= 8 && faction.compare(faction.size() - 8, 8, ":bulwark") == 0;
@@ -12454,14 +12501,65 @@ int AdventureAI::skillPlace(const CGHeroInstance * hero, SecondarySkill skill) c
 	return static_cast<int>(places.size()) + 1;
 }
 
+int AdventureAI::lastSkillPlace(const CGHeroInstance * hero, int asMain) const
+{
+	// (the place of a skill that is on no list: Ballistics is on none)
+	return skillPlace(hero, SecondarySkill(SecondarySkill::BALLISTICS), asMain);
+}
+
+FactionID AdventureAI::ownFaction(const CGHeroInstance * hero) const
+{
+	std::map<FactionID, int> count;
+	for(const auto * town : perception.ownTowns())
+		if(town && town->getFactionID().hasValue())
+			++count[town->getFactionID()];
+	FactionID best = FactionID::NONE;
+	int most = 0;
+	for(const auto & [faction, n] : count)
+		if(n > most)
+		{
+			most = n;
+			best = faction;
+		}
+	if(best.hasValue())
+		return best;
+	return hero ? hero->getFactionID() : FactionID::NONE;
+}
+
+double AdventureAI::heroQuality(const CGHeroInstance * hero) const
+{
+	// (leaderChoice) what makes a hero lead an army well, by what anyone sees on the hero's screen: its level, its four
+	// skills (artifacts worn included), and its secondary skills by the owner's lists for a main hero - a skill of the
+	// lowest place takes one of the few places for good, and so does Necromancy outside a Necropolis army
+	if(!hero)
+		return -1e9;
+	double q = 0.5 * hero->level;
+	q += hero->getPrimSkillLevel(PrimarySkill::ATTACK) + hero->getPrimSkillLevel(PrimarySkill::DEFENSE);
+	q += 0.7 * (hero->getPrimSkillLevel(PrimarySkill::SPELL_POWER) + hero->getPrimSkillLevel(PrimarySkill::KNOWLEDGE));
+	const int last = lastSkillPlace(hero, 1);
+	static const std::array<double, 6> weight = {3.0, 2.2, 1.5, 1.0, 0.6, 0.4};
+	for(const auto & [skill, level] : hero->secSkills)
+	{
+		if(!skill.hasValue() || level <= 0)
+			continue;
+		const int place = skillPlace(hero, skill, 1);
+		if(place >= last)
+			q -= skill == SecondarySkill::NECROMANCY ? 3.0 : 2.0;
+		else
+			q += weight[std::min<size_t>(place, weight.size() - 1)] * level;
+	}
+	return q;
+}
+
 int AdventureAI::chooseSkill(const CGHeroInstance * hero, const std::vector<SecondarySkill> & skills) const
 {
 	if(skills.size() < 2)
 		return 0;
 	if(params.skillOrder && hero)
 	{
-		// (skillOrder) owner's lists of 5.12.2026 12:29: the higher place wins; on the same place the skill
-		// not learned yet; of two new ones Earth Magic; else what the game makes it worth
+		// (skillOrder) owner's lists of 5.12.2026 12:29 as changed on 8.12.2026 12:37: the higher place wins; on the same
+		// place the skill not learned yet (on the lowest the one learned); of two new ones Earth Magic; else what the game
+		// makes it worth
 		int best = 0;
 		std::string text;
 		const auto gainOf = [this, hero](SecondarySkill skill)
@@ -12483,7 +12581,9 @@ int AdventureAI::chooseSkill(const CGHeroInstance * hero, const std::vector<Seco
 			if(placeA != placeB)
 				better = placeA < placeB;
 			else if((hero->getSecSkillLevel(a) > 0) != (hero->getSecSkillLevel(b) > 0))
-				better = hero->getSecSkillLevel(a) == 0;
+				// (on the lowest place the skill learned already: a free place stays free for a better skill - owner's
+				// word of 8.12.2026, a main hero filled its last place with Scholar)
+				better = placeA >= lastSkillPlace(hero) ? hero->getSecSkillLevel(a) > 0 : hero->getSecSkillLevel(a) == 0;
 			else if(hero->getSecSkillLevel(a) == 0 && (a == SecondarySkill::EARTH_MAGIC || b == SecondarySkill::EARTH_MAGIC))
 				better = a == SecondarySkill::EARTH_MAGIC;
 			else
@@ -12559,6 +12659,9 @@ int AdventureAI::chooseSelection(const std::vector<Component> & components) cons
 	}
 	if(goldIndex >= 0 && expIndex >= 0)
 	{
+		// (smallMap) owner's rule of 8.12.2026 12:37: on a map of the size S always the gold, never the experience
+		if(params.smallMap && smallMapNow())
+			return 1 + goldIndex;
 		// main hero takes experience, collectors take gold
 		bool main = activeHero.load() >= 0 && ObjectInstanceID(activeHero.load()) == mainHero;
 		return 1 + (main ? expIndex : goldIndex);
@@ -12623,12 +12726,61 @@ double AdventureAI::instanceValue(const CGHeroInstance * hero, const CArtifactIn
 	// The type of an assembled set carries only what the whole adds (Titan's Thunder: Titan's Lightning Bolt) -
 	// the parts' bonuses come with their pieces. Valued by its type alone the set looked worth less than its
 	// parts: it was never assembled (owner's game of 7.12.2026), and a worn set could be put away for a scroll.
+	// (scrollValue) owner's word of 8.12.2026 12:37: a scroll is worth what its spell is worth to the hero
+	if(params.scrollValue && art->getTypeId() == ArtifactID::SPELL_SCROLL)
+		return scrollSpellValue(hero, art->getScrollSpellID(), fighter);
 	double value = artifactValue(hero, art->getType(), fighter);
 	// (by the set's recipe: the pieces' own accessors are not exported from the game library on Windows)
 	if(art->isCombined() && art->hasParts())
 		for(const CArtifact * part : art->getType()->getConstituents())
 			value += artifactValue(hero, part, fighter);
 	return value;
+}
+
+double AdventureAI::scrollSpellValue(const CGHeroInstance * hero, SpellID spellId, bool fighter) const
+{
+	// (scrollValue) A scroll gives its spell while it is worn - worth nothing to a hero that knows the spell or can learn
+	// it in a mage guild of ours on its next visit, little for a spell of the first levels (owner's word of 8.12.2026:
+	// scrolls of Curse, Cure - in one of our guilds - and Protection from Fire were worn instead of a Badge of Courage,
+	// a Crest of Valor, a Clover of Fortune and a Ladybird of Luck)
+	const CSpell * spell = spellId.toSpell();
+	if(!hero || !spell)
+		return 0;
+	if(!hero->hasSpellbook() || hero->spellbookContainsSpell(spellId))
+		return 0;
+	const int level = std::clamp(spell->getLevel(), 1, 5);
+	for(const auto * town : perception.ownTowns())
+	{
+		if(!town || static_cast<int>(town->spells.size()) < level)
+			continue;
+		const auto & offered = town->spells[level - 1];
+		const int shown = std::min<int>(town->spellsAtLevel(level, true), static_cast<int>(offered.size()));
+		for(int i = 0; i < shown; ++i)
+			if(offered[i] == spellId && hero->canLearnSpell(spell))
+				return fighter ? 20.0 : 2.0;
+	}
+	if(spell->isAdventure())
+	{
+		double worth = 100;
+		switch(spellId.toEnum())
+		{
+		case SpellID::TOWN_PORTAL: case SpellID::DIMENSION_DOOR: worth = 4000; break;
+		case SpellID::FLY: worth = 3000; break;
+		case SpellID::WATER_WALK: worth = seaWanted ? 2000 : 300; break;
+		case SpellID::SUMMON_BOAT: worth = seaWanted ? 1000 : 100; break;
+		case SpellID::VIEW_AIR: case SpellID::VIEW_EARTH: worth = 200; break;
+		default: break;
+		}
+		return fighter ? worth : 0.3 * worth;
+	}
+	static const std::array<double, 5> byLevel = {120.0, 300.0, 800.0, 1600.0, 2800.0};
+	return byLevel[level - 1] * (fighter ? 0.5 + magicReliance(hero) : 0.1);
+}
+
+bool AdventureAI::smallMapNow() const
+{
+	const int3 size = cb->getMapSize();
+	return size.x <= 36 && size.y <= 36;
 }
 
 double AdventureAI::artifactValue(const CGHeroInstance * hero, const CArtifact * art, bool fighter) const
@@ -15307,7 +15459,9 @@ int AdventureAI::firstShooterLevel(const CGTownInstance * town) const
 	{
 		// (identifiers carry their mod: "core:tower")
 		const std::string faction = town->getFactionID().toFaction()->getJsonKey();
-		const std::string wanted = faction == "core:tower" ? "core:archMage" : faction == "core:necropolis" ? "core:vampireLord" : "";
+		// (owner's word of 8.12.2026 12:37: Stronghold the Thunderbirds, Fortress the Wyvern Monarchs)
+		const std::string wanted = faction == "core:tower" ? "core:archMage" : faction == "core:necropolis" ? "core:vampireLord"
+			: faction == "core:stronghold" ? "core:thunderbird" : faction == "core:fortress" ? "core:wyvernMonarch" : "";
 		if(!wanted.empty())
 			for(size_t level = 0; level < levels.size(); ++level)
 				for(const auto & kind : levels[level])
@@ -15686,6 +15840,48 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 							entry.second.floor = params.guildRule >= 2;
 						}
 					}
+		}
+	}
+
+	// (smallMap) owner's rule of 8.12.2026 12:37: on a map of the size S every town builds all its dwellings first, then
+	// the dwelling of the faction's priority unit (firstShooter: Vampire Lords, Marksmen ...), and only then goes on towards
+	// the Capitol. A dwelling whose way needs rare resources we lack waits; the others are built meanwhile.
+	if(params.smallMap && smallMapNow())
+	{
+		double top = 0;
+		for(const auto & entry : options)
+			top = std::max(top, entry.second.score);
+		const ResourceSet have = spendable();
+		bool dwellingFirst = false;
+		for(size_t level = 0; level < info->creatures.size(); ++level)
+		{
+			const BuildingID dwelling = BuildingID::getDwellingFromLevel(static_cast<int>(level), 0);
+			if(dwelling == BuildingID::NONE || !info->buildings.count(dwelling) || town->hasBuilt(dwelling) || cb->canBuildStructure(town, dwelling) == EBuildingState::FORBIDDEN)
+				continue;
+			const ResourceSet need = missingChainCost(town, dwelling);
+			bool affordable = true;
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+				if(res != GameResID::GOLD && res != GameResID::WOOD && res != GameResID::ORE && need[res] > have[res])
+					affordable = false;
+			if(!affordable)
+				continue;
+			const auto [step, steps] = nextStepTo(town, dwelling);
+			const EBuildingState state = cb->canBuildStructure(town, step);
+			if((state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES) && info->buildings.count(step) && step != BuildingID::GRAIL && byHand(step))
+			{
+				options[step] = Option{step, state, 4.0 * top + 3.0 - 0.01 * static_cast<double>(level), info->buildings.at(dwelling)->getNameTranslated()
+					+ ", every dwelling first (map S), " + std::to_string(steps) + " step(s)"};
+				dwellingFirst = true;
+			}
+		}
+		const BuildingID prio = firstShooterGoal(town);
+		if(!dwellingFirst && prio != BuildingID::NONE && !town->hasBuilt(prio))
+		{
+			const auto [step, steps] = nextStepTo(town, prio);
+			const EBuildingState state = cb->canBuildStructure(town, step);
+			if((state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES) && info->buildings.count(step) && step != BuildingID::GRAIL && byHand(step))
+				options[step] = Option{step, state, 4.0 * top + 2.0, info->buildings.at(prio)->getNameTranslated() + ", the priority unit (map S), "
+					+ std::to_string(steps) + " step(s)"};
 		}
 	}
 
