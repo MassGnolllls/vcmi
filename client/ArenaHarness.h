@@ -66,6 +66,10 @@ int dumpLibrary(const boost::program_options::variables_map & vm);
 /// --arena-dump-map MAPS/DIR/NAME: objects, armies, heroes and terrain of a map as JSON (--arena-out)
 int dumpMap(const boost::program_options::variables_map & vm);
 
+/// --arena-dump-save FILE: the state of a saved game (day, players, towns, heroes with their artifacts, every
+/// object with its army, what each team has seen) as JSON (--arena-out)
+int dumpSave(const boost::program_options::variables_map & vm);
+
 /// Battle result hook (called before the result is applied to the game state)
 void onBattleResult(CClient & client, const BattleResult & result);
 }

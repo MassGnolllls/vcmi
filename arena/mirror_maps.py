@@ -46,7 +46,12 @@ FACTIONS = ["castle", "rampart", "tower", "inferno", "necropolis", "dungeon", "s
             "conflux", "hota.cove:cove", "hota.factory:factory", "hota.bulwark:bulwark"]
 
 DROP = {"grail", "obelisk", "cartographer", "prison", "heroPlaceholder", "randomHero"}
-MONOLITHS = {"monolithTwoWay": [f"monolith{i}" for i in range(1, 9)],
+# the colours of the game, then HotA's (for the copies of maps with many monoliths; HotA's land ones only)
+HOTA_TWO_WAY = [f"hota.mapDecorations:{n}" for n in (
+    "hotaMonolithsBlack", "hotaMonolithsBlue", "hotaMonolithsPink", "hotaMonolithsRed", "hotaMonolithsTurquoise",
+    "hotaMonolithsYellow", "hotaPortalBlue", "hotaPortalChartreuse", "hotaPortalOrange", "hotaPortalPink",
+    "hotaPortalTurquoise", "hotaPortalViolet")]
+MONOLITHS = {"monolithTwoWay": [f"monolith{i}" for i in range(1, 9)] + HOTA_TWO_WAY,
              "monolithOneWayEntrance": [f"monolith{i}" for i in range(1, 9)],
              "monolithOneWayExit": [f"monolith{i}" for i in range(1, 9)]}
 GATE_TEMPLATE = {"animation": "AvTCave", "editorAnimation": "", "mask": ["VVVV", "VVBV", "VBAB"],
@@ -190,26 +195,13 @@ def entry_tiles(world, obj):
 
 # -------------------------------------------------------------------------------------- mirror
 
-def mirror(files, label=""):
-    header = files["header.json"]
-    objects = files["objects.json"]
-    terrain = files["surface_terrain.json"]
-    if "underground_terrain.json" in files or len(header.get("mapLevels", {})) != 1:
-        raise ValueError("the base map must have one level")
-    towns = {o.get("options", {}).get("owner"): o for o in objects if o["type"] == "town" and o.get("options", {}).get("owner")}
-    if set(towns) != {"red", "blue"}:
-        raise ValueError(f"the base map needs a red and a blue town, has {sorted(towns)}")
-    red, blue = towns["red"], towns["blue"]
-
+def find_gate(terrain, objects, red, blue):
+    """where the two ways meet: the anchor (x, y) of a gate as far from the red town as from the blue one"""
     kept = [o for o in objects if o is not blue and o["type"] not in DROP]
-    dropped = sorted({o["type"] for o in objects if o["type"] in DROP})
-
-    # where the two ways meet: a gate as far from the red town as from the blue one
     full = World(terrain, objects)
     d_red = full.distances(entry_tiles(full, red))
     d_blue = full.distances(entry_tiles(full, blue))
     world = World(terrain, kept)
-    reach_before = {t for t in world.visit if t in d_red}
     gate_b, gate_v = footprint({"x": 0, "y": 0, "template": GATE_TEMPLATE})
     best = None
     for ay in range(world.h):
@@ -225,17 +217,46 @@ def mirror(files, label=""):
             e = min(below, key=lambda t: (d_red[t] + d_blue[t] + 2 * abs(d_red[t] - d_blue[t])))
             score = (d_red[e] + d_blue[e] + 2 * abs(d_red[e] - d_blue[e]), abs(d_red[e] - d_blue[e]))
             if best is None or score < best[0]:
-                best = (score, ax, ay, cells)
+                best = (score, ax, ay)
     if best is None:
         raise ValueError("no place for the gate")
-    _, gx, gy, cells = best
+    return best[1], best[2]
+
+
+def gate_object(gx, gy):
+    return {"instanceName": f"subterraneanGate_{COPY - 1}", "l": 0, "subtype": "object", "template": GATE_TEMPLATE,
+            "type": "subterraneanGate", "x": gx, "y": gy}
+
+
+def mirror(files, label="", gate_at=None):
+    """gate_at: the gate's anchor (found beforehand with find_gate), else found here"""
+    header = files["header.json"]
+    objects = files["objects.json"]
+    terrain = files["surface_terrain.json"]
+    if "underground_terrain.json" in files or len(header.get("mapLevels", {})) != 1:
+        raise ValueError("the base map must have one level")
+    towns = {o.get("options", {}).get("owner"): o for o in objects if o["type"] == "town" and o.get("options", {}).get("owner")}
+    if set(towns) != {"red", "blue"}:
+        raise ValueError(f"the base map needs a red and a blue town, has {sorted(towns)}")
+    red, blue = towns["red"], towns["blue"]
+
+    kept = [o for o in objects if o is not blue and o["type"] not in DROP]
+    dropped = sorted({o["type"] for o in objects if o["type"] in DROP})
+
+    full = World(terrain, objects)
+    d_red = full.distances(entry_tiles(full, red))
+    d_blue = full.distances(entry_tiles(full, blue))
+    world = World(terrain, kept)
+    reach_before = {t for t in world.visit if t in d_red}
+    gate_b, gate_v = footprint({"x": 0, "y": 0, "template": GATE_TEMPLATE})
+    gx, gy = gate_at if gate_at else find_gate(terrain, objects, red, blue)
+    cells = {(gx + x, gy + y) for (x, y) in gate_b | gate_v}
     (vx, vy), = [(gx + x, gy + y) for (x, y) in gate_v]
     e = min((t for t in ((vx - 1, vy + 1), (vx, vy + 1), (vx + 1, vy + 1)) if t in d_red and t in d_blue),
             key=lambda t: abs(d_red[t] - d_blue[t]))
     gap, total = d_red[e] - d_blue[e], d_red[e] + d_blue[e]
     shortest = min(d_red[t] + d_blue[t] for t in d_red if t in d_blue)
-    gate = {"instanceName": f"subterraneanGate_{COPY - 1}", "l": 0, "subtype": "object", "template": GATE_TEMPLATE,
-            "type": "subterraneanGate", "x": gx, "y": gy}
+    gate = gate_object(gx, gy)
     # the gate must not cut anything off
     after = World(terrain, kept + [gate])
     d_after = after.distances(entry_tiles(after, red))

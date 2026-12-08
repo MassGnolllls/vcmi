@@ -56,6 +56,7 @@
 #include "../lib/networkPacks/PacksForClientBattle.h"
 #include "../lib/spells/CSpellHandler.h"
 #include "../lib/mapping/MapFormat.h"
+#include "../lib/serializer/CLoadFile.h"
 #include <vcmi/Faction.h>
 
 #include <boost/program_options.hpp>
@@ -722,6 +723,100 @@ int dumpLibrary(const po::variables_map & vm)
 	return 0;
 }
 
+// every object of a map with its position, owner and army; heroes with skills, spells and artifacts (a scroll
+// with its spell); towns with their buildings and mage guild
+static void writeObjects(const CMap & map, JsonNode & out)
+{
+	for(const auto * obj : map.getObjects<CGObjectInstance>())
+	{
+		JsonNode o;
+		o["id"].Integer() = obj->id.getNum();
+		o["type"].String() = obj->getTypeName();
+		o["subtype"].String() = obj->getSubtypeName();
+		o["objectID"].Integer() = obj->ID.getNum();
+		for(int v : {obj->anchorPos().x, obj->anchorPos().y, obj->anchorPos().z})
+			o["pos"].Vector().emplace_back(v);
+		for(int v : {obj->visitablePos().x, obj->visitablePos().y, obj->visitablePos().z})
+			o["visitable"].Vector().emplace_back(v);
+		o["owner"].String() = obj->tempOwner.isValidPlayer() ? obj->tempOwner.toString() : std::string("neutral");
+		if(const auto * armed = dynamic_cast<const CArmedInstance *>(obj))
+		{
+			for(const auto & slot : armed->Slots())
+			{
+				JsonNode st;
+				st.Vector().emplace_back(slot.first.getNum());
+				st.Vector().emplace_back(slot.second && slot.second->getCreature() ? slot.second->getCreature()->getJsonKey() : std::string("?"));
+				st.Vector().emplace_back(slot.second ? slot.second->getCount() : 0);
+				o["army"].Vector().push_back(st);
+			}
+		}
+		if(const auto * monster = dynamic_cast<const CGCreature *>(obj))
+		{
+			o["creature"].String() = monster->getCreatureID().hasValue() ? monster->getCreatureID().toCreature()->getJsonKey() : std::string("?");
+			o["character"].Integer() = static_cast<int>(monster->initialCharacter);
+			o["stacksCount"].Integer() = monster->stacksCount;
+			o["upgradedStack"].Integer() = static_cast<int>(monster->upgradedStackPresence);
+			o["neverFlees"].Bool() = monster->neverFlees;
+		}
+		if(const auto * hero = dynamic_cast<const CGHeroInstance *>(obj))
+		{
+			o["hero"].String() = hero->getHeroTypeID().hasValue() ? hero->getHeroType()->getJsonKey() : std::string("?");
+			o["experience"].Integer() = hero->exp;
+			o["level"].Integer() = hero->level;
+			o["mana"].Integer() = hero->mana;
+			for(auto skill : {PrimarySkill::ATTACK, PrimarySkill::DEFENSE, PrimarySkill::SPELL_POWER, PrimarySkill::KNOWLEDGE})
+				o["primary"].Vector().emplace_back(hero->getPrimSkillLevel(skill));
+			o["class"].String() = hero->getHeroClass() ? hero->getHeroClass()->getJsonKey() : std::string("?");
+			for(const auto & spell : hero->getSpellsInSpellbook())
+				if(spell.getNum() >= 0)
+					o["spells"].Vector().emplace_back(spell.toSpell()->getJsonKey());
+			for(const auto & skill : hero->secSkills)
+			{
+				if(!skill.first.hasValue())
+					continue;
+				JsonNode sk;
+				sk.Vector().emplace_back(LIBRARY->skillh->objects.at(skill.first.getNum())->getJsonKey());
+				sk.Vector().emplace_back(static_cast<int>(skill.second));
+				o["secondary"].Vector().push_back(sk);
+			}
+			for(const auto & worn : hero->artifactsWorn)
+			{
+				const auto * art = worn.second.getID().hasValue() ? map.getArtifactInstance(worn.second.getID()) : nullptr;
+				JsonNode a;
+				a.Vector().emplace_back(static_cast<int>(worn.first.getNum()));
+				a.Vector().emplace_back(art ? art->getType()->getJsonKey() : std::string("?"));
+				if(art && art->getScrollSpellID().hasValue())
+					a.Vector().emplace_back(art->getScrollSpellID().toSpell()->getJsonKey());
+				o["artifacts"].Vector().push_back(a);
+			}
+			for(const auto & pack : hero->artifactsInBackpack)
+			{
+				const auto * art = pack.getID().hasValue() ? map.getArtifactInstance(pack.getID()) : nullptr;
+				std::string name = art ? art->getType()->getJsonKey() : std::string("?");
+				if(art && art->getScrollSpellID().hasValue())
+					name += " " + art->getScrollSpellID().toSpell()->getJsonKey();
+				o["backpack"].Vector().emplace_back(name);
+			}
+		}
+		if(const auto * town = dynamic_cast<const CGTownInstance *>(obj))
+		{
+			o["faction"].String() = town->getFactionID().hasValue() ? town->getFactionID().toFaction()->getJsonKey() : std::string("?");
+			o["name"].String() = town->getNameTranslated();
+			for(const auto & building : town->getBuildings())
+				o["buildings"].Vector().emplace_back(building.getNum());
+			for(const auto & level : town->spells)
+			{
+				JsonNode spells;
+				for(const auto & spell : level)
+					if(spell.hasValue())
+						spells.Vector().emplace_back(spell.toSpell()->getJsonKey());
+				o["guild"].Vector().push_back(spells);
+			}
+		}
+		out["objects"].Vector().push_back(o);
+	}
+}
+
 int dumpMap(const po::variables_map & vm)
 {
 	// what stands where on a map somebody made: every object with its position, owner and army, the
@@ -739,69 +834,7 @@ int dumpMap(const po::variables_map & vm)
 		out["width"].Integer() = map->width;
 		out["height"].Integer() = map->height;
 		out["levels"].Integer() = map->levels();
-		for(const auto * obj : map->getObjects<CGObjectInstance>())
-		{
-			JsonNode o;
-			o["id"].Integer() = obj->id.getNum();
-			o["type"].String() = obj->getTypeName();
-			o["subtype"].String() = obj->getSubtypeName();
-			o["objectID"].Integer() = obj->ID.getNum();
-			for(int v : {obj->anchorPos().x, obj->anchorPos().y, obj->anchorPos().z})
-				o["pos"].Vector().emplace_back(v);
-			for(int v : {obj->visitablePos().x, obj->visitablePos().y, obj->visitablePos().z})
-				o["visitable"].Vector().emplace_back(v);
-			o["owner"].String() = obj->tempOwner.isValidPlayer() ? obj->tempOwner.toString() : std::string("neutral");
-			if(const auto * armed = dynamic_cast<const CArmedInstance *>(obj))
-			{
-				for(const auto & slot : armed->Slots())
-				{
-					JsonNode st;
-					st.Vector().emplace_back(slot.first.getNum());
-					st.Vector().emplace_back(slot.second && slot.second->getCreature() ? slot.second->getCreature()->getJsonKey() : std::string("?"));
-					st.Vector().emplace_back(slot.second ? slot.second->getCount() : 0);
-					o["army"].Vector().push_back(st);
-				}
-			}
-			if(const auto * monster = dynamic_cast<const CGCreature *>(obj))
-			{
-				o["creature"].String() = monster->getCreatureID().hasValue() ? monster->getCreatureID().toCreature()->getJsonKey() : std::string("?");
-				o["character"].Integer() = static_cast<int>(monster->initialCharacter);
-				o["stacksCount"].Integer() = monster->stacksCount;
-				o["upgradedStack"].Integer() = static_cast<int>(monster->upgradedStackPresence);
-				o["neverFlees"].Bool() = monster->neverFlees;
-			}
-			if(const auto * hero = dynamic_cast<const CGHeroInstance *>(obj))
-			{
-				o["hero"].String() = hero->getHeroTypeID().hasValue() ? hero->getHeroType()->getJsonKey() : std::string("?");
-				o["experience"].Integer() = hero->exp;
-				for(const auto & spell : hero->getSpellsInSpellbook())
-					if(spell.getNum() >= 0)
-						o["spells"].Vector().emplace_back(spell.toSpell()->getJsonKey());
-				for(const auto & skill : hero->secSkills)
-				{
-					if(!skill.first.hasValue())
-						continue;
-					JsonNode sk;
-					sk.Vector().emplace_back(LIBRARY->skillh->objects.at(skill.first.getNum())->getJsonKey());
-					sk.Vector().emplace_back(static_cast<int>(skill.second));
-					o["secondary"].Vector().push_back(sk);
-				}
-				for(const auto & worn : hero->artifactsWorn)
-				{
-					const auto * art = worn.second.getID().hasValue() ? map->getArtifactInstance(worn.second.getID()) : nullptr;
-					JsonNode a;
-					a.Vector().emplace_back(static_cast<int>(worn.first.getNum()));
-					a.Vector().emplace_back(art ? art->getType()->getJsonKey() : std::string("?"));
-					o["artifacts"].Vector().push_back(a);
-				}
-				for(const auto & pack : hero->artifactsInBackpack)
-				{
-					const auto * art = pack.getID().hasValue() ? map->getArtifactInstance(pack.getID()) : nullptr;
-					o["backpack"].Vector().emplace_back(art ? art->getType()->getJsonKey() : std::string("?"));
-				}
-			}
-			out["objects"].Vector().push_back(o);
-		}
+		writeObjects(*map, out);
 		for(int z = 0; z < map->levels(); ++z)
 		{
 			JsonNode level;
@@ -832,6 +865,74 @@ int dumpMap(const po::variables_map & vm)
 	catch(const std::exception & e)
 	{
 		std::cerr << "ARENA_MAP_DUMP_FAILED " << e.what() << std::endl;
+		return 1;
+	}
+}
+
+int dumpSave(const po::variables_map & vm)
+{
+	// what a saved game holds, as the game itself reads it: the day, the players with their resources,
+	// every object with its army (heroes with skills, spells and artifacts, towns with buildings and
+	// guild, monsters with their numbers) and how much of each level every team has seen
+	const std::string name = vm["arena-dump-save"].as<std::string>();
+	const std::string outFile = vm.count("arena-out") ? vm["arena-out"].as<std::string>() : std::string("save.json");
+	try
+	{
+		auto gs = std::make_shared<CGameState>();
+		CLoadFile file(boost::filesystem::path(name), gs.get());
+		gs->loadGame(file);
+		const CMap & map = gs->getMap();
+		JsonNode out;
+		out["day"].Integer() = gs->getDate(Date::DAY);
+		out["width"].Integer() = map.width;
+		out["height"].Integer() = map.height;
+		out["levels"].Integer() = map.levels();
+		for(const auto & [color, state] : gs->players)
+		{
+			JsonNode p;
+			p["team"].Integer() = state.team.getNum();
+			p["human"].Bool() = state.isHuman();
+			for(int res = 0; res < 7; ++res) // wood, mercury, ore, sulfur, crystal, gems, gold
+				p["resources"].Vector().emplace_back(static_cast<int64_t>(state.resources[GameResID(res)]));
+			out["players"][color.toString()] = p;
+		}
+		for(const auto & [id, team] : gs->teams)
+		{
+			JsonNode t;
+			for(int z = 0; z < map.levels(); ++z)
+			{
+				int seen = 0;
+				int land = 0;
+				int seenLand = 0;
+				for(int y = 0; y < map.height; ++y)
+					for(int x = 0; x < map.width; ++x)
+					{
+						const int3 tile(x, y, z);
+						const bool visible = team.fogOfWarMap[tile] != 0;
+						const bool passable = map.getTile(tile).getTerrain()->isPassable();
+						seen += visible;
+						land += passable;
+						seenLand += visible && passable;
+					}
+				JsonNode level;
+				level["seen"].Integer() = seen;
+				level["passable"].Integer() = land;
+				level["seenPassable"].Integer() = seenLand;
+				t["levels"].Vector().push_back(level);
+			}
+			for(const auto & color : team.players)
+				t["players"].Vector().emplace_back(color.toString());
+			out["teams"].Vector().push_back(t);
+		}
+		writeObjects(map, out);
+		std::ofstream result(outFile, std::ios::trunc);
+		result << out.toString();
+		std::cout << "ARENA_SAVE_DUMP " << outFile << std::endl;
+		return 0;
+	}
+	catch(const std::exception & e)
+	{
+		std::cerr << "ARENA_SAVE_DUMP_FAILED " << e.what() << std::endl;
 		return 1;
 	}
 }
