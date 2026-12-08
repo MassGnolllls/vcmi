@@ -12467,10 +12467,11 @@ int AdventureAI::skillPlace(const CGHeroInstance * hero, SecondarySkill skill, i
 	using S = SecondarySkill;
 	std::vector<std::vector<SecondarySkill>> places;
 	const bool main = asMain < 0 ? isMain(hero) : asMain > 0;
-	// (skillOrder) owner's lists of 5.12.2026 12:29, changed on 8.12.2026 12:37: Wisdom and Earth Magic alone at the top,
-	// every other skill one place down
+	// (skillOrder) owner's lists of 5.12.2026 12:29, changed on 8.12.2026 12:37: for a main hero Wisdom and Earth Magic
+	// alone at the top, every other skill one place down; for the others (16:55) Estates at the top, Wisdom and Earth Magic
+	// with Diplomacy, Scholar, Learning and Air Magic
 	if(!main)
-		places = {{S::WISDOM, S::EARTH_MAGIC}, {S::ESTATES}, {S::SCOUTING, S::PATHFINDING, S::LOGISTICS}, {S::DIPLOMACY, S::SCHOLAR, S::LEARNING, S::AIR_MAGIC}};
+		places = {{S::ESTATES}, {S::SCOUTING, S::PATHFINDING, S::LOGISTICS}, {S::DIPLOMACY, S::SCHOLAR, S::LEARNING, S::AIR_MAGIC, S::WISDOM, S::EARTH_MAGIC}};
 	else
 	{
 		// a warrior: attack and defence grow faster than spell power and knowledge
