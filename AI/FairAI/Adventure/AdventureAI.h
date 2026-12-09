@@ -842,6 +842,7 @@ private:
 	const CGHeroInstance * ownHero(ObjectInstanceID id) const;
 	void chooseMainHero();
 	int leaderKeptLog = -1;
+	int courierFundDay = -100; ///< (courierFund) the last day troops waited for a courier we could not pay
 	bool isMain(const CGHeroInstance * hero) const;
 	/// the main hero, or (secondArmy) another hero strong enough to lead an army of its own
 	bool leads(const CGHeroInstance * hero) const;

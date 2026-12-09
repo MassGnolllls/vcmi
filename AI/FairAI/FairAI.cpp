@@ -432,7 +432,10 @@ std::optional<BattleAction> FairAIGateway::makeSurrenderRetreatDecision(const Ba
 	}
 	const double ours = static_cast<double>(battleState.getOurStrength());
 	const double theirs = std::max<double>(1.0, static_cast<double>(battleState.getEnemyStrength()));
-	if(ours / theirs < 0.25 && battleState.ourHero->level >= 4)
+	// (fleeAll) a hero of any level flees from a battle against an enemy hero: what it would still kill is
+	// little, and the enemy hero does not get the 500 for our hero nor anything for the army it did not kill
+	const bool anyLevel = adventure && adventure->parameters().fleeAll && battleState.enemyHero;
+	if(ours / theirs < 0.25 && (battleState.ourHero->level >= 4 || anyLevel))
 	{
 		logAi->info("FairAI %s: %s retreats from a lost battle (%.0f vs %.0f)", playerID.toString(), battleState.ourHero->getNameTranslated(), ours, theirs);
 		if(adventure)
