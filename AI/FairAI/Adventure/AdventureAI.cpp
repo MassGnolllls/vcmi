@@ -470,6 +470,8 @@ void Params::loadOverrides(int playerIndex)
 	read("scrollValue", scrollValue);
 	read("smallMap", smallMap);
 	read("calibLeaders", calibLeaders);
+	read("fleeAll", fleeAll);
+	read("courierFund", courierFund);
 	read("drainPlan", drainPlan);
 	read("skeletonCare", skeletonCare);
 	read("manaCare", manaCare);
@@ -582,6 +584,8 @@ ResourceSet AdventureAI::spendable() const
 	}
 	if(params.rehireLeader && leaderWaitsInTavern())
 		stock[EGameResID::GOLD] = std::max<TResource>(0, stock[EGameResID::GOLD] - GameConstants::HERO_GOLD_COST); // (rehireLeader) its price first
+	if(params.courierFund && today - courierFundDay <= 2)
+		stock[EGameResID::GOLD] = std::max<TResource>(0, stock[EGameResID::GOLD] - GameConstants::HERO_GOLD_COST); // (courierFund) a courier's price for the troops that wait
 	if(params.firstShooter)
 	{
 		// (firstShooter) the gold for upgrading the main hero's first shooters is there when it comes to town
@@ -7942,8 +7946,18 @@ void AdventureAI::planSupplyRun()
 			}
 		}
 		// ... else a courier is hired in the tavern, for a load worth the 2,500 gold
+		// (courierFund) the gold kept back for a courier is there for the courier
+		const TResource courierGold = spendable()[GameResID::GOLD] + (params.courierFund && today - courierFundDay <= 2 ? GameConstants::HERO_GOLD_COST : 0);
+		if(params.courierFund && bestStock >= 5000 && bestTown->hasBuilt(BuildingID::TAVERN) && static_cast<int>(perception.ownHeroes().size()) < params.maxHeroes
+			&& courierGold < GameConstants::HERO_GOLD_COST + params.heroGoldReserve)
+		{
+			if(courierFundDay != today)
+				logAi->info("FairAI %s day %d: troops worth %.0f wait in %s and only a courier could bring them - the price of a hero is kept back", me.toString(), today,
+					bestStock, bestTown->getNameTranslated());
+			courierFundDay = today;
+		}
 		if(bestStock < 5000 || !bestTown->hasBuilt(BuildingID::TAVERN) || static_cast<int>(perception.ownHeroes().size()) >= params.maxHeroes
-			|| spendable()[GameResID::GOLD] < GameConstants::HERO_GOLD_COST + params.heroGoldReserve)
+			|| courierGold < GameConstants::HERO_GOLD_COST + params.heroGoldReserve)
 		{
 			if(supplyLog != today)
 				logAi->debug("FairAI %s day %d: troops worth %.0f wait in %s, nobody to carry them (%s)", me.toString(), today, bestStock, bestTown->getNameTranslated(),
@@ -7963,6 +7977,7 @@ void AdventureAI::planSupplyRun()
 		logAi->info("FairAI %s day %d: hiring %s (level %d) in %s as courier for the %.0f troops waiting there (the leader is %d day(s) away)", me.toString(), today,
 			best->getNameTranslated(), static_cast<int>(best->level), bestTown->getNameTranslated(), bestStock, static_cast<int>(back->turns));
 		cb->recruitHero(bestTown, best);
+		courierFundDay = -100; // (courierFund) spent on its courier
 		gateway.waitTillFree();
 		perception.refresh();
 		leader = ownHero(mainHero);
