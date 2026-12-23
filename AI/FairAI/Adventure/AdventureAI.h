@@ -186,6 +186,7 @@ public:
 	double outmatchedBy(const CGHeroInstance * hero) const;
 	int fortressLog = -1;
 	int townsPeak = 0; ///< (lastStand) the most towns we have held at the start of a turn (since the game was started or loaded)
+	int lastTownMorning = -1; ///< Last own turn started with a town. Unknown after load until observed.
 	void noteHeroSpell(HeroTypeID hero, SpellID spell, int affected);
 	/// (fightForecast 2) A fight of ours against wandering monsters begins: the battle shows how many really stand
 	/// there. The simulator's forecast for that number is kept and set against the real loss when the fight ends.
@@ -201,7 +202,8 @@ public:
 	/// (rehireLeader) our main hero retreated this week and can still be hired back
 	bool leaderWaitsInTavern() const;
 	/// (mustPick) what lies so near that it must be taken now (owner's rules 2 and 3 of 4.12.2026)
-	std::optional<Target> mustPickTarget(const CGHeroInstance * hero, const CPathsInfo & paths);
+	std::optional<Target> mustPickTarget(const CGHeroInstance * hero, const CPathsInfo & paths, bool preview = false);
+	const CGHeroInstance * collectorForDetour(const Target & stop);
 	/// (firstShooter 2) first week: the main hero goes home himself for the first shooters
 	std::optional<Target> shooterFetchTarget(const CGHeroInstance * hero, const CPathsInfo & paths);
 	int fetchLog = -1;    ///< (firstShooter 2) the last day of the first week a trip home for the first shooters was under way
@@ -251,6 +253,7 @@ private:
 	std::map<ObjectInstanceID, ObjectInstanceID> reservedBy; ///< target object -> hero (this turn)
 	std::map<ObjectInstanceID, int3> currentGoal;            ///< hero -> tile (stickiness)
 	std::set<std::pair<int, int3>> failedToday;              ///< hero, tile
+	std::set<std::pair<int, ObjectInstanceID>> visitedFromSide; ///< paid interactions that leave the hero next to the object
 	std::map<std::pair<int, ObjectInstanceID>, int> fruitless; ///< hero, object -> day of a visit that changed nothing (not again this week)
 	std::map<std::pair<int, int>, std::pair<uint64_t, uint64_t>> fruitlessMeetings; ///< two of our heroes met and nothing changed hands: their army values then
 	std::map<ObjectInstanceID, std::set<int3>> trail;        ///< tiles each hero stood on today
@@ -261,10 +264,13 @@ private:
 		int3 goal;             ///< the trip's target: the town does not call the hero back before it is reached
 	};
 	std::map<ObjectInstanceID, RoundTrip> roundTrip;
+	ObjectInstanceID defendedGate;
+	int defendedDay = -100;
 	ResourceSet earmark;                                     ///< resources put aside for a planned purchase (a boat)
 	int earmarkDay = -100;                                   ///< day the earmark was (re)confirmed; it lapses after a few days
 	/// What towns and heroes may spend: our resources minus the earmark and minus what a town saves for its best building
-	ResourceSet spendable() const;
+	ResourceSet spendable(bool useUpgradeFund = false, bool useBuildingFund = false) const;
+	int flightPurchaseDay = -100;
 	ResourceSet savings;                                     ///< (saveFor) price of the building a town saves for
 	int savingsDay = -100;                                   ///< day the savings were (re)confirmed; they lapse the day after next
 	ObjectInstanceID savingsTown;                            ///< the town that saves
@@ -339,8 +345,10 @@ private:
 	int today = 0;
 
 	// ---- turn parts
+	void recruitAtFront();
 	void manageTowns(bool endOfTurn);
 	void hireHeroes();
+	bool supplyBeforeFight(const CGHeroInstance * leader, const Target & goal, const CPathsInfo & leaderPaths);
 	void playHero(ObjectInstanceID heroId);
 	void defendTowns();
 	void buyTavernArmies();
@@ -355,7 +363,14 @@ private:
 	/// Cautious: weak heroes also fear enemies seen up to three days ago, in a wider radius
 	double threatAt(const int3 & tile, ObjectInstanceID ignoreHero = ObjectInstanceID(), bool cautious = false) const;
 	/// (threatReach) How far an enemy hero may come until our next turn, in tiles
-	double reachEstimate(const ObservedObject & hero, bool force = false) const;
+	double reachEstimate(const ObservedObject & hero, bool force = false, bool boots = true) const;
+	struct MarchRecord
+	{
+		int day = -1;
+		int3 pos = int3(-1);
+		std::map<int, double> distances;
+	};
+	std::map<ObjectInstanceID, MarchRecord> observedMarches;
 	std::map<int, double> learnedReach; ///< hero type -> the furthest it has been seen to come in a day (tiles, plus half a tile)
 	void learnReach(int heroType, double tiles, const char * how);
 	/// Tiles a collector may work on: close to one of our towns
@@ -379,6 +394,18 @@ private:
 	/// (townHeroes) a town of ours that changed hands lately or has enemy heroes about: where a garrison is needed
 	bool contested(const CGTownInstance * town) const;
 	std::set<ObjectInstanceID> usedTeleporters;
+	std::set<ObjectInstanceID> crossedGates; ///< Observed subterranean gate endpoints, independent of breakout planning.
+	std::map<std::pair<ObjectInstanceID, ObjectInstanceID>, int> lastCrossing; ///< Last personal use of either end of a visible gate.
+	struct GateHistory
+	{
+		int previous = 0;
+		int latest = 0;
+		int resume = 0;
+	};
+	std::map<std::pair<ObjectInstanceID, ObjectInstanceID>, GateHistory> gateHistory;
+	bool gateSearched(const CGHeroInstance * hero, ObjectInstanceID gate) const;
+	std::set<ObjectInstanceID> morningObjects; ///< Unique objects in the lab's daily samples of our own observations.
+	ObjectInstanceID activeCollector;
 	/// An enemy hero was seen within `radius` tiles of `tile` during the last `days` days
 	bool enemySeenNear(const int3 & tile, int days, double radius) const;
 	/// How much a town needs the main hero now (0..1): the strongest enemy that can reach it before our
@@ -400,6 +427,8 @@ private:
 	double offerGain(const CGHeroInstance * hero, const std::vector<Component> & components) const; ///< (payEval) what the rest of the components give this hero, in gold
 	double treeWorth(const CGHeroInstance * hero, const ObservedObject & object) const; ///< (expPlaces/payEval) a Tree of Knowledge for this hero, its price taken off
 	double artifactsFor(const CGHeroInstance * leader, const CGHeroInstance * carrier) const; ///< (artCarry) what the carrier's artifacts would add to the leader
+	double equipGain(const CGHeroInstance * hero, const CArtifactInstance * art, bool fighter) const;
+	double usableOffer(const CGHeroInstance * leader, const CGHeroInstance * carrier) const;
 	double primaryPointValue(const CGHeroInstance * hero, int which, bool leader) const; ///< gold a point of attack (0), defence (1), power (2) or knowledge (3) is worth to this hero
 	// (scoutAll) unseen land: a summed-area table of the tiles we cannot see, made once a step
 	mutable std::vector<float> unseenSums;
@@ -453,6 +482,8 @@ private:
 	void guardTowns();
 	// (lastChance) without a town: the town the main hero has set out for, and the day the reasons were written down
 	ObjectInstanceID lastChanceTown;
+	ObjectInstanceID escapeTown;
+	int escapeDay = -2; ///< first day of a one-night attempt to escape a siege
 	int lastChanceLogDay = -1;
 	double townLocal(const CGTownInstance * town) const;                ///< what a town puts up without the main hero: garrison, heroes there, troops for sale - walls counted
 	double raceAllowed(const TownRace & race) const;                    ///< days our main hero has to be in the town
@@ -473,6 +504,13 @@ private:
 		bool returning = false;
 		bool waiting = false; ///< no way to the leader, or the road is not safe: it waits in a town
 		bool loading = false; ///< (supplyRuns 2) called to the town: still on its way to the troops
+		bool extended = false; ///< (frontSupply) the leader was over supplyDays away at departure
+		int progressDay = -1;
+		double departureCost = 0;
+		double lastCost = 0;
+		int extraThrough = -1;
+		bool fortified = false; ///< Revalidate a planned handoff under the town walls on every step.
+		std::optional<int3> deliveryStage; ///< A safe overnight stop off the direct route, never a permission to enter the gate.
 	};
 	std::optional<SupplyRun> supply;
 	int supplyLog = -1;
@@ -490,6 +528,9 @@ private:
 	std::vector<ChainLink> chainLinks;
 	ObjectInstanceID chainHub;                  ///< the town the chain starts from
 	bool chainActive = false;                   ///< the main hero is more than one post's distance from the hub
+	ObjectInstanceID blockedFront;              ///< owned town holding a stalled leader after a rejected delivery
+	int clearedLaneDay = -1;
+	int blockedFrontDay = -100;
 	int chainNeeded = 0;                        ///< links the chain asks for (hiring)
 	int chainShort = 0;                         ///< ... of which no hero holds
 	int chainLastRun = -100;                    ///< day of the last loading
@@ -504,9 +545,11 @@ private:
 	void runRelay();
 	std::vector<ObjectInstanceID> chainRoute(ObjectInstanceID start) const; ///< from this hero to the main hero over links, every hop within today's reach
 	void relayRun(const std::vector<ObjectInstanceID> & route);
+	bool relayApproach(const CPathsInfo & paths, const CGHeroInstance * receiver, int3 & via) const;
+	bool relayMeeting(const CGHeroInstance * leader, const CGPathNode * visit, bool occupied) const;
 	std::map<ObjectInstanceID, int> chainTownRun; ///< town: day of its last loading
 	bool walkTo(ObjectInstanceID hero, const int3 & tile);
-	SlotID keeperSlot(const CArmedInstance * source) const; ///< the stack one creature of which stays with a hero that hands its army on
+	SlotID keeperSlot(const CArmedInstance * source, unsigned leave = 0) const; ///< the stack one creature of which stays with a hero that hands its army on
 	bool keepsKeeper(const CArmedInstance * source) const;
 	std::set<SlotID> usefulSlots(const CArmedInstance * army) const; ///< the stacks of an army the main hero could take
 	void relayTransfer(ObjectInstanceID receiver, ObjectInstanceID giver); ///< a hand-over of the chain: all that is for the main hero goes on
@@ -529,8 +572,16 @@ private:
 	void takeSecondLine(ObjectInstanceID hero, const CGTownInstance * town);
 	void formWardens();
 	void planSupplyRun();
-	double supplyRoadThreat(const CGPathNode * node) const;
-	std::vector<Target> supplyTargets(const CGHeroInstance * hero, const CPathsInfo & paths);
+	void trySupplyTown(const CGHeroInstance * leader, std::set<ObjectInstanceID> & rejected);
+	void packForFront(const CGHeroInstance * courier, const CGTownInstance * town);
+	double supplyRoadThreat(const CGPathNode * node, bool handoff = false) const;
+	const CGPathNode * supplyStop(const CGPathNode * node, double cargo, bool nearGate = false) const;
+	const CGPathNode * alternativeStage(const CPathsInfo & paths, const CGHeroInstance * leader, double cargo) const;
+	bool safeStageRoute(const CGPathNode * node, double cargo) const;
+	bool canSupplyGate(const CGHeroInstance * hero, const CGHeroInstance * leader, const CGPathNode * node) const;
+	bool defendedArrival(const CGHeroInstance * leader, const CGPathNode * node, const CGHeroInstance ** blocker = nullptr) const;
+	bool clearSupplyLane(const CGHeroInstance * carrier, const CGHeroInstance * leader, const CPathsInfo & paths, const CGPathNode * dest, double cargo);
+	std::vector<Target> supplyTargets(const CGHeroInstance * hero, const CPathsInfo & paths, std::shared_ptr<CPathsInfo> & stagePaths);
 	/// Relations to the owner of an object: a valid player we are at war with / a team mate (never ourselves)
 	bool isEnemy(PlayerColor owner) const;
 	bool isAlly(PlayerColor owner) const;
@@ -579,8 +630,10 @@ private:
 	int mapTiles = 0;
 	bool exploringStalled() const;
 	int breakoutDebugDay = -1;
+	int reserveLogDay = -1; ///< Separate from the first frontier review. A release can occur later in the turn.
 	int trappedLog = -1; ///< day of the last "marching home" line (log only)
 	std::set<ObjectInstanceID> scoutsToday; ///< secondary heroes exploring without the territory limit
+	std::set<ObjectInstanceID> pendingCollectors; ///< secondary heroes not yet given their turn today
 	/// Strength our hero is expected to lose to moat and arrow towers before the walls fall
 	double siegeOverhead(const CGHeroInstance * hero, int fortLevel) const;
 	void rememberStaticObjects();
@@ -613,6 +666,8 @@ private:
 	int oppositionHero = -1; ///< the hero type behind oppositionHeroes (for the log)
 	mutable std::set<int> heavyPartLog; ///< (safeParts) day and hero already logged
 	std::map<int, Sighting> enemySightings; ///< hero type -> last time we saw it on the map
+	std::map<int, Sighting> recentVictors; ///< enemy troops seen in our own lost defensive battles, until seen again
+	std::set<int> lastAttackers; ///< types of heroes that beat us between turns, including those still visible
 	std::set<ObjectInstanceID> secondLeaders; ///< (secondArmy) heroes beside the main hero that lead an army of their own
 	bool oppositionKnown = false;             ///< the enemies' best heroes have been seen lately (what the campaign asks for, too)
 	std::map<int, int> heroFirstSeen;       ///< hero type -> the day we first saw it on the map (guarded by intelMutex)
@@ -689,14 +744,22 @@ private:
 	/// the hero's estimated attack and defence on its troops; -1: leave it alone (parameter heroForecast)
 	double heroFightLoss(const CGHeroInstance * hero, const ObservedObject & enemy, double * shareOut = nullptr) const;
 	/// (heroDuel) owner's rule 1 of 5.12.2026: the enemy hero to attack today, or the town to go home to
-	std::optional<Target> duelTarget(const CGHeroInstance * hero, const CPathsInfo & paths, bool & stay);
+	std::optional<Target> duelTarget(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, bool & stay);
+	std::optional<Target> shelterDetour(const CGHeroInstance * hero, const CPathsInfo & paths, const int3 & home, bool & stay) const;
+	std::optional<Target> saferNight(const CGHeroInstance * hero, const CPathsInfo & paths, const int3 & home, const std::vector<Target> & targets, bool & stay) const;
+	bool shelterOnApproach(const CGHeroInstance * hero, const CPathsInfo & paths, const Target & goal) const;
 	/// (courierCare) owner's rule 3 of 5.12.2026: a courier keeps out of a stronger enemy's reach
-	void courierCareFor(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, bool & stay);
+	void courierCareFor(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, bool & stay, const int3 & lastWalkFrom);
 	/// (upgradeRun) owner's rule 2 of 5.12.2026: plain shooters to have upgraded and brought back
+	const CGHeroInstance * upgradeErrandHere(const CGHeroInstance * hero, const CGTownInstance * town, const std::set<CreatureID> & plain);
 	std::optional<Target> errandTarget(const CGHeroInstance * hero, const CPathsInfo & paths);
 	void handOverForUpgrade(const CGHeroInstance * main, const CGHeroInstance * other);
 	bool upgradesHere(const CGTownInstance * town, CreatureID creature) const;
 	std::map<ObjectInstanceID, std::set<CreatureID>> upgradeErrands; ///< (upgradeRun) hero -> the plain shooters it carries for the main hero
+	ObjectInstanceID upgradeCarrier;
+	ObjectInstanceID upgradeTown;
+	int upgradeDay = -100;
+	int64_t upgradeGold = 0;
 	int duelLogDay = -1;
 	std::map<ObjectInstanceID, int> duelHome; ///< (heroDuel) hero -> the day it turned for home before a stronger enemy hero
 	std::set<std::pair<int, int>> courierCareLog; ///< (courierCare) day, hero - said once a day
@@ -851,11 +914,50 @@ private:
 	/// (secondArmy) the field strength a second leader needs; below zero: no second army now
 	double secondArmyBar() const;
 	void updateSecondLeaders();
-	std::shared_ptr<CPathsInfo> computePaths(const CGHeroInstance * hero, bool ignoreGuards, int horizon = 0) const;
+	std::shared_ptr<CPathsInfo> computePaths(const CGHeroInstance * hero, bool ignoreGuards, int horizon = 0, double avoidAbove = -1) const;
 	/// (debugging aid) where the ways of `paths` come nearest to `to`, and what stands around that tile
 	std::string stuckAt(const CPathsInfo & paths, const int3 & to, const CPathsInfo * freeWay = nullptr) const;
 
-	std::vector<Target> collectTargets(const CGHeroInstance * hero, const CPathsInfo & paths, const CPathsInfo & freePaths);
+	struct Sortie
+	{
+		ObjectInstanceID town;
+		ObjectInstanceID guard;
+	};
+	std::vector<Target> collectTargets(const CGHeroInstance * hero, const CPathsInfo & paths, const CPathsInfo & freePaths, const Sortie & trip);
+	struct JourneyIntent
+	{
+		ObjectInstanceID goal;
+		int cost = 0;
+	};
+	// A comparison remains relevant only while the normal planner still
+	// selects the same pickup and every actual step shortens its approach.
+	struct KeptVisit
+	{
+		ObjectInstanceID goal;
+		int3 expected = int3(-1);
+		int nextStep = -1;
+		int cost = 0;
+		std::vector<ObjectInstanceID> compared;
+	};
+	// No paths or object pointers survive a server move. This only records
+	// the original task displaced by a detour in the current playHero call.
+	struct JourneyDue
+	{
+		ObjectInstanceID goal;
+		ObjectInstanceID detour;
+		int3 tile = int3(-1);
+		int offered = -1;
+		int lastStep = -1;
+		int previousCost = 0;
+		bool guard = false;
+		bool collected = false;
+	};
+	const Target * resumeJourney(const CGHeroInstance * hero, const CPathsInfo & paths, const Target & first,
+		const std::vector<Target> & targets, int step, JourneyDue & due);
+	/// Select only a legal first target. Rebuild the remaining itinerary after every step.
+	std::optional<Target> planJourney(const CGHeroInstance * hero, const CPathsInfo & paths,
+		const Target & first, const Target & objective, const std::vector<Target> & alternatives, const int3 & previous,
+		int step, const JourneyIntent & intent, KeptVisit & kept);
 	double objectValue(const CGHeroInstance * hero, const ObservedObject & object, const CGObjectInstance * instance) const;
 	double resourceValue(GameResID resource) const;
 	double expValue(const CGHeroInstance * hero) const;
@@ -869,6 +971,7 @@ private:
 	{
 		bool win = false;
 		double lossShare = 1.0; ///< of our army value
+		double breathRisk = 0;   ///< optional allowance for variation across plans in guarded buildings
 		double lossValue = 0;
 		int mana = 0;           ///< spell points our hero uses in the plan
 		double manaShare = 0;   ///< ... and what they are worth, as a share of our army value (spellForecast)
@@ -879,9 +982,10 @@ private:
 	double manaPointShare(const CGHeroInstance * hero) const;
 	/// army and (with spellForecast) spell points and spells of a hero: the same hash, the same forecast
 	uint64_t fightSignature(const CGHeroInstance * hero) const;
-	FightForecast forecastMonsterFight(const CGHeroInstance * hero, CreatureID creature, int count) const;
+	FightForecast forecastMonsterFight(const CGHeroInstance * hero, CreatureID creature, int count, int guardSpread = 0) const;
 	/// the same without the cache (also called from the battle callbacks, on another thread)
-	FightForecast simulateMonsterFight(const CGHeroInstance * hero, CreatureID creature, int count) const;
+	FightForecast simulateMonsterFight(const CGHeroInstance * hero, CreatureID creature, int count,
+		SlotID source = SlotID(), int singles = 0, int guardSpread = 0, bool allowUpgrade = true, int order = 0) const;
 	/// (fightForecast 2) How a stack of wandering monsters is judged: two simulated fights over the range the map shows
 	struct MonsterJudgement
 	{
@@ -921,10 +1025,10 @@ private:
 	/// expected loss (gold) of attacking this stack of wandering monsters; -1: leave it alone
 	double monsterLoss(const CGHeroInstance * hero, const ObservedObject & monster, bool simulate = false) const;
 	/// How a fight against guards is forecast (parameter forecastPlans): as the combat AI will play it
-	Combat::ForecastOptions guardForecastOptions() const;
+	Combat::ForecastOptions guardForecastOptions(bool detailed = false) const;
 	/// same for whatever guards a tile
 	double guardLoss(const CGHeroInstance * hero, const int3 & tile) const;
-	mutable std::map<std::tuple<int, uint64_t, int, int>, FightForecast> forecastCache;
+	mutable std::map<std::tuple<int, uint64_t, int, int, int>, FightForecast> forecastCache;
 
 	// ---- buildings valued by the public table of their kind (parameter tables)
 	/// what one reward of a table is worth to this hero, in gold; what the building takes is subtracted
@@ -1031,7 +1135,7 @@ private:
 	/// Moves the hero one step towards `tile`. Returns false if no step could be made.
 	bool stepTowards(const CGHeroInstance * hero, const int3 & tile, const CPathsInfo & paths);
 	/// (passOwn) `blocker`, a hero of ours standing on the way of `mover`, steps off that way; true if it moved
-	bool makeWay(const CGHeroInstance * blocker, const CGHeroInstance * mover, const CGPath & way);
+	bool makeWay(const CGHeroInstance * blocker, const CGHeroInstance * mover, const CGPath & way, int laneSteps = 0);
 	bool makingWay = false; ///< a hero is being moved aside: its steps do not ask others to make way in turn
 	std::set<int3> wedgedToday; ///< (passOwn) tiles where a hero of ours stands that could not step aside today: no way past it today
 	bool madeWay = false;   ///< the last step moved another hero out of the way (progress, though the hero itself stands where it stood)
@@ -1078,6 +1182,26 @@ private:
 	void mergeDuplicates(const CArmedInstance * army);
 	/// (fillSlots) single creatures of the weakest kind in every free slot before a fight; merged back after it
 	void fillSingles(const CGHeroInstance * hero, ObjectInstanceID target);
+	struct ScreenForecast
+	{
+		std::array<double, 3> cost{}, downside{};
+		std::array<bool, 3> unsafe{};
+	};
+	ScreenForecast estimateScreens(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available, int order) const;
+	using ScreenSlots = std::map<SlotID, CreatureID>;
+	struct GoblinScreen
+	{
+		SlotID source;
+		CreatureID kind = CreatureID::NONE;
+		std::vector<SlotID> singles;
+		ScreenSlots original;
+	};
+	bool placeScreenArmy(ObjectInstanceID heroId, const ScreenSlots & wanted, bool restoring);
+	int planDeployment(const CGHeroInstance * hero, const ObservedStack & guard, GoblinScreen & screen);
+	GoblinScreen prepareGoblinScreen(const CGHeroInstance * hero, const ObservedObject * guard);
+	int chooseGoblinScreen(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available) const;
+	int compareGoblinScreens(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available) const;
+	void regroupGoblins(ObjectInstanceID heroId, const GoblinScreen & screen);
 	void mergeSingles(const CGHeroInstance * hero);
 	/// (formation) shooters at the two ends of the army, singles beside them
 	void arrangeFormation(const CGHeroInstance * hero);
@@ -1096,7 +1220,8 @@ private:
 	void pickBestCreatures(const CArmedInstance * destination, const CArmedInstance * source, bool takeAll = false);
 	double transferableValue(const CGHeroInstance * from) const;
 	/// army value `destination` would really gain by taking troops from `source` (see pickBestCreatures)
-	double transferGain(const CArmedInstance * destination, const CArmedInstance * source) const;
+	enum class LoadContext { STANDARD, UNRESERVED, SUPPLY };
+	double transferGain(const CArmedInstance * destination, const CArmedInstance * source, LoadContext context = LoadContext::STANDARD, unsigned leave = 0) const;
 	/// > 1 when troops waiting for the main hero are big compared with its army (parameter couriers)
 	double reinforcementBoost(double troops) const;
 	/// (gather) what troops count for when they close the gap between the main hero and the edge it asks for against the strongest enemy hero seen lately: 1 to 3, or 0 when that is not the question

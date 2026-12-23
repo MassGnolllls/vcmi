@@ -186,6 +186,11 @@ std::optional<PossibleSpellcast> BattleEvaluator::findBestCreatureSpell(const CS
 
 BattleAction BattleEvaluator::selectStackAction(const CStack * stack)
 {
+	return selectStackAction(stack, true);
+}
+
+BattleAction BattleEvaluator::selectStackAction(const CStack * stack, bool allowWait)
+{
 #if BATTLE_TRACE_LEVEL >= 1
 	logAi->trace("Select stack action");
 #endif
@@ -221,7 +226,7 @@ BattleAction BattleEvaluator::selectStackAction(const CStack * stack)
 		cachedAttack.ap = bestAttack;
 		cachedAttack.score = evaluationResult.score;
 		cachedAttack.turn = 0;
-		cachedAttack.waited = evaluationResult.wait;
+		cachedAttack.waited = allowWait && evaluationResult.wait;
 
 		//TODO: consider more complex spellcast evaluation, f.e. because "re-retaliation" during enemy move in same turn for melee attack etc.
 		if(bestSpellcast.has_value() && bestSpellcast->value > bestAttack.damageDiff())
@@ -250,7 +255,7 @@ BattleAction BattleEvaluator::selectStackAction(const CStack * stack)
 
 			if (moveTarget.score <= score)
 			{
-				if(evaluationResult.wait)
+				if(allowWait && evaluationResult.wait)
 				{
 					return BattleAction::makeWait(stack);
 				}
@@ -305,7 +310,7 @@ BattleAction BattleEvaluator::selectStackAction(const CStack * stack)
 		cachedAttack.score = score;
 		cachedAttack.turn = moveTarget.turnsToReach;
 
-		if(stack->waited())
+		if(!allowWait || stack->waited())
 		{
 			logAi->debug(
 				"Moving %s towards hex %s[%d], score: %2f",
@@ -343,7 +348,7 @@ BattleAction BattleEvaluator::selectStackAction(const CStack * stack)
 		}
 	}
 
-	return stack->waited() ?  BattleAction::makeDefend(stack) : BattleAction::makeWait(stack);
+	return !allowWait || stack->waited() ? BattleAction::makeDefend(stack) : BattleAction::makeWait(stack);
 }
 
 uint64_t timeElapsed(std::chrono::time_point<std::chrono::steady_clock> start)

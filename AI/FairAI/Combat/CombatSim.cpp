@@ -126,6 +126,8 @@ bool canHitOwn(const IBonusBearer & unit)
 void DamageTable::build(const CBattleInfoCallback & cb, const std::vector<const battle::Unit *> & units, bool abilities)
 {
 	n = units.size();
+	defending.clear();
+	stanceRatios.clear();
 	chargeDmg.clear();
 	meleeDmg.assign(n * n, 0.0);
 	rangedNear.assign(n * n, 0.0);
@@ -300,9 +302,76 @@ double DamageTable::formula(const ACreature & attacker, const CCreature * attack
 	return damage;
 }
 
+void DamageTable::shiftMelee(const std::vector<SimUnit> & units, BattleSide favored)
+{
+	// VCMI averages up to ten uniform damage rolls per hit. Stress only
+	// the follow-up melee damage by about one standard deviation. Keep
+	// the public ranges used for choosing targets and the opening hit.
+	if(units.size() != n || meleeLowDmg.empty() || meleeHighDmg.empty())
+		return;
+	for(size_t a = 0; a < n; ++a)
+	{
+		const double direction = units[a].side == favored ? 1.0 : -1.0;
+		const double scale = direction / std::sqrt(12.0 * std::clamp(units[a].count, 1, 10));
+		for(size_t d = 0; d < n; ++d)
+		{
+			const size_t i = a * n + d;
+			const double width = meleeHighDmg[i] - meleeLowDmg[i];
+			if(width > 0 && units[a].side != units[d].side)
+				meleeDmg[i] = std::clamp(meleeDmg[i] + scale * width, meleeLowDmg[i], meleeHighDmg[i]);
+		}
+	}
+}
+
+void DamageTable::buildDefence(const std::vector<const battle::Unit *> & units)
+{
+	// Live damage estimates include any *current* stance. Compute the ratio
+	// to the opposite stance once per pair, so that both taking a stance
+	// and losing an existing one are represented in the rollout.
+	defending.assign(n, 0);
+	stanceRatios.assign(n * n, {1.0, 1.0});
+	for(size_t d = 0; d < n; ++d)
+	{
+		const auto * victim = units[d];
+		defending[d] = victim->hasBonusOfType(BonusType::UNIT_DEFENDING);
+		BonusList defence = *victim->getBonuses(Selector::typeSubtype(BonusType::PRIMARY_SKILL, BonusSubtypeID(PrimarySkill::DEFENSE)));
+		const int before = defence.totalValue();
+		if(defending[d])
+			defence.remove_if([](const Bonus * b) { return b->source == BonusSource::OTHER && (b->duration & BonusDuration::STACK_GETS_TURN) != 0; });
+		else
+		{
+			// Match BattleActionProcessor::doDefendAction, including weak stacks.
+			const auto skill = BonusSubtypeID(PrimarySkill::DEFENSE);
+			defence.push_back(std::make_shared<Bonus>(BonusDuration::STACK_GETS_TURN, BonusType::PRIMARY_SKILL,
+				BonusSource::OTHER, 20, BonusSourceID(), skill, BonusValueType::PERCENT_TO_ALL));
+			defence.push_back(std::make_shared<Bonus>(BonusDuration::STACK_GETS_TURN, BonusType::PRIMARY_SKILL,
+				BonusSource::OTHER, victim->valOfBonuses(BonusType::DEFENSIVE_STANCE), BonusSourceID(), skill, BonusValueType::ADDITIVE_VALUE));
+		}
+		const int change = defending[d] ? defence.totalValue() - before : std::max(1, defence.totalValue() - before);
+		if(!change)
+			continue;
+		for(size_t a = 0; a < n; ++a)
+		{
+			if(a == d)
+				continue;
+			const auto * attacker = units[a];
+			const auto * from = attacker->creatureId().toCreature();
+			const auto * to = victim->creatureId().toCreature();
+			for(int shot = 0; shot <= (attacker->isShooter() ? 1 : 0); ++shot)
+			{
+				const double live = formula(*attacker, from, *victim, to, shot != 0);
+				if(live > 0)
+					stanceRatios[a * n + d][shot] = formula(*attacker, from, *victim, to, shot != 0, 0, 0, change) / live;
+			}
+		}
+	}
+}
+
 void DamageTable::build(const std::vector<StackSpec> & stacks)
 {
 	n = stacks.size();
+	defending.clear();
+	stanceRatios.clear();
 	chargeDmg.clear();
 	meleeLowDmg.clear();
 	meleeHighDmg.clear();
@@ -412,8 +481,11 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 		s.pos = u->getPosition();
 		s.active = !u->hasBonusOfType(BonusType::NOT_ACTIVE);
 		s.activeNext = u->canMove(1);
-		s.acted = u->moved() || !s.active || (!s.canMove && !s.shooter);
+		// DEFEND sets defending, not movedThisRound. Using moved() alone gives a
+		// defending stack another turn in every subsequent search this round.
+		s.acted = !u->willMove() || (!s.canMove && !s.shooter);
 		s.waited = u->waited();
+		s.defendingNow = table.wasDefending(units.size());
 		s.hadMorale = state->hadMorale;
 		units.push_back(s);
 	}
@@ -931,7 +1003,13 @@ int SimState::nextActiveUnit()
 					continue;
 				}
 				const auto & b = units[best];
-				if(u.initiative != b.initiative)
+				// VCMI queues WAIT_MORALE before WAIT, regardless of speed.
+				if(waitPhase && u.hadMorale != b.hadMorale)
+				{
+					if(u.hadMorale)
+						best = i;
+				}
+				else if(u.initiative != b.initiative)
 				{
 					// the fastest first - but among units that waited the slowest first (engine rule:
 					// whoever waits with the fastest unit gets the last word of the round)
@@ -946,6 +1024,7 @@ int SimState::nextActiveUnit()
 			if(best >= 0)
 			{
 				auto & chosen = units[best];
+				chosen.defendingNow = false;
 				if(!waitPhase && chosen.regeneration > 0)
 					chosen.firstHP = std::min(chosen.maxHP, chosen.firstHP + chosen.regeneration);
 				return best;
@@ -1554,7 +1633,7 @@ void SimState::heal(int unit, double amount)
 	u.firstHP = static_cast<int>(total - static_cast<int64_t>(u.count - 1) * u.maxHP);
 }
 
-void SimState::strike(int attacker, int target, bool ranged, int chargeHexes, bool ownTurn)
+void SimState::strike(int attacker, int target, bool ranged, int chargeHexes, bool ownTurn, int64_t firstHit)
 {
 	const SimUnit a = units[attacker]; // copy: fire shield may hurt the attacker while we still need its numbers
 	units[target].active = true; // blindness, paralysis and petrification end when the unit is attacked
@@ -1563,6 +1642,14 @@ void SimState::strike(int attacker, int target, bool ranged, int chargeHexes, bo
 	const double able = 1.0 - std::min(1.0, a.stunned);
 	const double sapped = std::max(0.3, 1.0 - SKILL_POINT * a.attackLost) * (1.0 - a.cursed * (1.0 - a.lowDamage));
 	const double turns = (ownTurn ? a.turnFactor : 1.0) * able * sapped;
+	auto physical = [&](int victim, double amount)
+	{
+		// The estimate for the first physical hit already includes the
+		// current stack count and defence. Roll no dice in the search.
+		if(victim == target && firstHit >= 0)
+			return removeHealth(victim, static_cast<double>(firstHit));
+		return dealDamage(victim, amount * damage->stanceFactor(attacker, victim, ranged, units[victim].defendingNow));
+	};
 	if(ranged)
 	{
 		const bool far = shotIsFar(attacker, target);
@@ -1575,10 +1662,10 @@ void SimState::strike(int attacker, int target, bool ranged, int chargeHexes, bo
 			for(int i = 0; i < aroundCount; ++i)
 			{
 				units[around[i]].active = true;
-				dealDamage(around[i], damage->ranged(attacker, around[i], far) * a.count * a.rangedFactor * turns);
+				physical(around[i], damage->ranged(attacker, around[i], far) * a.count * a.rangedFactor * turns);
 			}
 		}
-		dealDamage(target, damage->ranged(attacker, target, far) * a.count * a.rangedFactor * turns);
+		physical(target, damage->ranged(attacker, target, far) * a.count * a.rangedFactor * turns);
 		afterHit(attacker, target, true, able, far);
 		return;
 	}
@@ -1590,7 +1677,7 @@ void SimState::strike(int attacker, int target, bool ranged, int chargeHexes, bo
 	{
 		const bool wasLiving = units[victim].living;
 		const double shield = units[victim].fireShield;
-		const int64_t dealt = dealDamage(victim, amount);
+		const int64_t dealt = physical(victim, amount);
 		if(wasLiving)
 			dealtToLiving += dealt;
 		burn += shield * dealt;
@@ -1764,10 +1851,16 @@ void SimState::finishTurn(int unit, bool waited)
 	lastMoved = u.side;
 }
 
-void SimState::apply(int unit, const SimAction & action)
+void SimState::apply(int unit, const SimAction & action, int64_t firstHit)
 {
 	lastAction = action;
 	auto & u = units[unit];
+	if(watchWait == unit)
+	{
+		if(u.waited)
+			afterWait = action.type;
+		watchWait = -1;
+	}
 	switch(action.type)
 	{
 	case SimActionType::MOVE:
@@ -1804,11 +1897,21 @@ void SimState::apply(int unit, const SimAction & action)
 			place(unit, action.hex);
 		}
 		int target = action.target;
+		if(counterWatch && counterWatch->target == target && counterWatch->attacker < 0
+			&& units[target].retaliationsLeft && !u.blocksRetaliation)
+		{
+			// Include a lethal first blow. Lower damage could leave a reply.
+			counterWatch->attacker = unit;
+			counterWatch->charge = chargeHexes;
+			counterWatch->health = units[target].totalHP();
+			counterWatch->attackerHealth = u.totalHP();
+			counterWatch->from = u.pos;
+		}
 		for(int strikeNo = 0; strikeNo < units[unit].meleeAttacks; ++strikeNo)
 		{
 			if(!units[unit].alive() || !units[target].alive())
 				break;
-			strike(unit, target, false, strikeNo == 0 ? chargeHexes : 0, true);
+			strike(unit, target, false, strikeNo == 0 ? chargeHexes : 0, true, strikeNo == 0 ? firstHit : -1);
 			auto & t = units[target];
 			if(t.alive() && units[unit].alive() && t.retaliationsLeft > 0 && !units[unit].blocksRetaliation)
 			{
@@ -1828,7 +1931,7 @@ void SimState::apply(int unit, const SimAction & action)
 	case SimActionType::SHOOT:
 		for(int shot = 0; shot < units[unit].rangedAttacks; ++shot)
 			if(units[action.target].alive())
-				strike(unit, action.target, true, 0, true);
+				strike(unit, action.target, true, 0, true, shot == 0 ? firstHit : -1);
 		units[unit].shots = std::max(0, units[unit].shots - 1);
 		finishTurn(unit, false);
 		break;
@@ -1838,6 +1941,7 @@ void SimState::apply(int unit, const SimAction & action)
 		break;
 
 	case SimActionType::DEFEND:
+		u.defendingNow = true;
 		finishTurn(unit, false);
 		break;
 	}
@@ -1913,6 +2017,20 @@ double SimState::meleeTradeValue(int attacker, int target) const
 {
 	const auto & a = units[attacker];
 	const auto & t = units[target];
+	if(a.sequentialMelee && a.meleeAttacks > 1 && t.retaliationsLeft && !a.blocksRetaliation)
+	{
+		// Raiders take the retaliation after the first hit. Only the survivors
+		// deliver the second, even when two full hits would kill the defender.
+		double own = a.totalHP();
+		double enemy = t.totalHP();
+		for(int hit = 0; hit < a.meleeAttacks && own > 0 && enemy > 0; ++hit)
+		{
+			enemy = std::max(0.0, enemy - damage->melee(attacker, target) * std::ceil(own / a.maxHP));
+			if(hit < t.retaliationsLeft && enemy > 0)
+				own = std::max(0.0, own - damage->melee(target, attacker) * std::ceil(enemy / t.maxHP));
+		}
+		return (t.totalHP() - enemy) / t.maxHP * t.value - (a.totalHP() - own) / a.maxHP * a.value;
+	}
 	double dealt = std::min<double>(t.totalHP(), damage->melee(attacker, target) * a.count * a.meleeAttacks);
 	double gain = dealt / t.maxHP * t.value;
 
@@ -2253,6 +2371,22 @@ void SimState::playDefault(int unit)
 
 	if(bestTarget >= 0 && ((own != Stance::HOLD && own != Stance::AMBUSH && own != Stance::GUARD) || bestValue > 0))
 	{
+		// In the counter-order probe the first unit in reach need not
+		// attack. A fragile ally may leave the retaliation until after
+		// our shooters and a harder first blow. This affects forecasts only.
+		if(counterWatch && counterWatch->round == round && counterWatch->target == bestTarget
+			&& counterWatch->attacker < 0 && counterWatch->exposedShare > 0 && !u.blocksRetaliation
+			&& units[bestTarget].retaliationsLeft > 0 && bestValue < 0)
+		{
+			const auto & t = units[bestTarget];
+			const double survivors = std::ceil((t.totalHP() - u.count * damage->melee(unit, bestTarget)) / t.maxHP);
+			if(survivors > 0 && damage->melee(bestTarget, unit) * survivors >= u.totalHP() * counterWatch->exposedShare)
+			{
+				++counterWatch->passed;
+				apply(unit, {SimActionType::DEFEND, -1, BattleHex()});
+				return;
+			}
+		}
 		apply(unit, {SimActionType::ATTACK, bestTarget, bestHex});
 		return;
 	}

@@ -85,6 +85,63 @@ struct Params
 	double artCarryMin = 300;          ///< see artCarry: what the artifacts must add for a hero to walk for them; artCarry 2: 150, and artifacts that raise a town's growth (the parts of the Statue of Legion) count for the hero that waits in a town when the week begins, little for the main hero (owner's game of 3.12.2026: the Loins of Legion on the main hero); artCarry 3: as 2, and what an artifact does to the enemy's side (the Demon's Horseshoe: their luck -1) counts as good, not as harm (owner's game of 3.12.2026, 18:13: the Horseshoe stayed with a secondary hero)
 	int pathPickup = 0;                ///< 1: a pile, chest or artifact beside the way is taken when the detour costs at most pathPickupFree days (owner's game of 3.12.2026: the main hero walked around piles it could have picked up on its way)
 	double pathPickupFree = 0.07;      ///< see pathPickup (one tile of rough ground)
+	int pickupSlackPct = 0;            ///< Same-day blocking visits with slack. 0 preserves the original 0.1 double cutoff, 10 matches pathfinder precision, up to 16 for exploration.
+	int resourceStop = 0;              ///< One safe step off an exploration route for a visible pile. 1 restricts the visit to high value, 2 also considers ordinary piles.
+	int steadyPickup = 0;              ///< 1 finish before repeating an edge, 2 also before the first reversal with spare movement, 3 extend 1 to a short unfinished detour, 4 include stat buildings, 5 include other non-urgent destinations.
+	int routePickup = 0;               ///< 1: blocking visits, 2: share reservations, 3: check slack and threats, 4: Stronghold pairs, 5: also extend scout range, 6: before tomorrow's goal, 7: finish detours, 8: 6+7, 9: before backtracking, 10: 7+9, 11: adjacent loot before exploring tomorrow, 12: 7+11.
+	                                   ///< 13: evaluate today's unguarded blocking pickups from the tile on which the hero will remain.
+	                                   ///< 14: value loose loot over personal training, 15: also over other loot,
+	                                   ///< 16: test both orders today, 17: check a later collector, 18: both checks.
+	int strongholdOpening = 0;         ///< Week 1: 1 Raiders, 2 Behemoths, 3 Tavern first, 4/5 economy after Rocs (5 optional Raiders), 6 economy after Wolves.
+	int itinerary = 0;                 ///< Visible land routes through day three. 1 observe, 2 exhaustive, 3 beam, 4 insert, 5 sample.
+	int breathCare = 0;                ///< 1 avoid new pairs before a pending breath attack, 2 also separate neighbours before a fast guard's next turn.
+	                                   ///< 3 offer a supporting position in the search, 4 simulate straight breath in battle plans, 5 combine both.
+	                                   ///< 6 as 3, prefer support to a near-tied wait or defence if the second continuation improves.
+	                                   ///< 7 as 6, simulate breath for guards who opened in melee, 8 for guards currently in contact.
+	                                   ///< Add 16 to simulate straight friendly breath in continuations, including counterattacks.
+	int shotCare = 0;                  ///< 1 fire at the predicted attacker instead of defending after waiting, 2 also test the first wait separately.
+	int replySearch = 0;               ///< Replan before defending after waiting. 1 trace, 2 attack control, 3 best plan, 4 majority, 5 one noncaster control.
+	int tacticAdvance = 0;             ///< Percent weight on earlier contact with ranged guards against loss of distance penalty.
+	int campClear = 0;                 ///< Steps to clear a supply lane. 99 observe, 201-209 allow road steps. Add 100 to include scouts already under threat.
+	int campRecruit = 0;               ///< Percent of free gold for an idle army at a threatened town. 101 observe, add 200 to rank by value per gold.
+	int supplyBefore = 0;              ///< Minimum exposure score per thousand to bring an existing delivery before a fight. 1001 observes only.
+	int screenPolicy = 0;              ///< Compact Stronghold armies. 1 observe, 2 simulation, 3 fitted, 4 stricter, 5 looser, 6 two, 7 one.
+	                                    ///< 8-13 joint order and split. Observe, fitted, stricter, looser, simulated or empirical.
+	                                    ///< 14-16 extra margin of 3, 5, 7 points. 17 half simulated. 18 split only, riders first.
+	int chanceWeight = 0;              ///< Duel risk test. 100 uses public rates for a good morale turn or lucky blow. 0 uses the original average damage.
+	int chanceKinds = 3;               ///< 1 morale, 2 luck, 3 both on the first eligible enemy order.
+	int battleNextPct = -1;             ///< Per player, -1 inherits the combat environment.
+	int kiteReview = 0;                ///< After waiting, compare a further evasive move with up to six attacks. 1 observe, 100 break even. Add 200 for varied damage, 400 to weight the worst result.
+	int duelStrike = 0;                ///< Percent given to the longer view when a hero's unit would wait or defend despite a legal hit.
+	int duelConfirm = 0;               ///< Require the deeper advantage to survive a more cautious enemy response.
+	int counterOrder = 0;              ///< Lone guard. 1 hit from planned hex, 2/3 compare allied losses, 4/5 charge, 6/7 integrate retaliation risk.
+	                                   ///< After a wait, if the shooter remains untouched either way, compare the ordinary best shot (4),
+	                                   ///< the gain before reactivation (8) or the average of all continuations with the best one (16).
+	                                   ///< 32 keep the tested target. 64 compare safe shots and defence with kiting. 128 take the best safe shot with kiting.
+	                                   ///< 256 reconsider only a defence left over after the ordinary kiting choice.
+	                                   ///< 512 audit passes against a lone guard. 1024 take a clean lethal strike from the current hex.
+	                                   ///< 2048 compare a shot with defending before the wait phase against the last guard.
+	int wolfTactics = 0;               ///< Guards: 1 stage wolves, 2 sequential strikes, 4 split goblins, 8 branch next allied action, 16 compare formations, 32 paired guard scenarios, 64 two decoys with a small army, 128 spread against area melee, 256 one decoy against fast melee with five stacks, 512 compare two continuations before passing, 1024 favor an unanswered strike after waiting, 2048 limit that preference to shots, 4096 simulate taking and losing a defensive stance, 8192 also in guard target selection, 16384 check passing under variable melee damage, 32768 check competing strikes.
+	                                   ///< 65536 vary the first hit before passing, 131072 when choosing targets,
+	                                   ///< 262144 check two short horizons before defending, 524288 before waiting.
+	                                   ///< 1048576 check a shot until next activation before defending, 2097152 before waiting,
+	                                   ///< 4194304 compare with always taking an eligible shot within the same margin.
+	                                   ///< 8388608 use spent retaliation before defending, 16777216 before moving,
+	                                   ///< 33554432 compare both without requiring a second move before the enemy.
+	                                   ///< 67108864 defend instead of waiting when none of our continuations loses
+	                                   ///< and the guards are done, 134217728 also before they have finished.
+	                                   ///< 268435456 compare with immediate defence while kiting, 536870912 require a defensive continuation.
+	                                   ///< 1073741824 separate pairs exposed to a visible neutral guard's breath during tactics.
+	int gateSearch = 0;                ///< 1 credit guarded two-way exits, 2 track changes of level, 4 send scouts to unused exits, 8 disregard inaccessible reserves, 16 discount distant reserves, 32 evaluate fog near exits, 64 open frontiers without exits, 128 scout broad frontiers, 256 skip the new exploration pause with 2, 512 discount beyond three days instead of two with 16.
+	                                   ///< 1024 remove used gate discovery rewards for collectors, 2048 for scouts.
+	                                   ///< 4096 stop rewarding a repeat crossing by the same secondary hero today, 8192 for seven days.
+	                                   ///< 16384 stop rewarding a repeated crossing by the leader on the same day.
+	                                   ///< 32768 pause exploration of a gate for five days after two days of crossings with little new land.
+	                                   ///< 65536 skip a side trip that has already returned us to this portal with unchanged movement.
+	                                   ///< 131072 defer that side trip for this activation, 262144 try to complete a safe pickup before moving on.
+	                                   ///< 524288 leave resource detours to a nearby collector who would take that item first today.
+	                                   ///< With 524288 recheck a delegated pickup beside the leader (1048576), or all adjacent stops (2097152).
+	int tacticalTempo = 0;             ///< 1: skip redundant waits, 2: extra round vs heroes, 3: strike then kite, 4: combine 2 and 3, 5: siege wait check, 6: field too, 7: answer health loss, 8/9: two unanswered shooting rounds (complete/ongoing), 10: only replace passes in round two, 11: retain the plan if already pinning a shooter, 12: also allow a wait if another attack is available this round.
 	int slowForecast = 0;              ///< 1: fight forecasts on the map let our hero cast Slow (on every enemy stack with expert Earth Magic, else on the biggest), as it does in the battle, when it knows the spell and has the spell points (owner's game of 3.12.2026: the main hero left Bellwether Armadillos alone for two weeks that it beat with Slow without a loss)
 	int castForecast = 0;              ///< 1: as slowForecast, and the hero may open with Haste, Prayer or Blind instead (owner's word of 3.12.2026: haste, prayer, chain lightning, implosion and blind belong in the forecast, above all with the expert magic school): Haste and Prayer on every stack of ours with the expert school, else on the strongest; Blind on the strongest enemy stack. Damage spells (Chain Lightning, Implosion...) come with spellForecast; the forecast itself with fightForecast 2
 	int homeFirst = 0;                 ///< 1: in the first three weeks a secondary hero counts a pile, chest or artifact lying within a day of our towns twice (owner's game of 3.12.2026: gold, mercury and an artifact beside the start town lay there for a week while the heroes explored)
@@ -97,7 +154,9 @@ struct Params
 	int drainPlan = 0;                 ///< 1: (battle and forecasts) owner's rule 5 of 4.12.2026 - one more plan: only our troops that drain life (vampire lords) go for the enemy, all others hold back; the forecasts on the adventure map play it too
 	int skeletonCare = 0;              ///< 1: owner's rule 8 of 4.12.2026 - in battle our skeletons count 1.5 times their worth in the army of a hero with Necromancy (the skeleton farm is the strength of the faction), half in an army of living troops (fodder first); Necromancy needs no free slot where the army holds skeletons or skeleton warriors (the game raises skeleton warriors then)
 	int riskCheck = 0;                 ///< 1: (fightForecast 2) a guard stack that may be worth as much as our army (worstCaseRatio) is fought only when the fight against the largest number its range allows keeps at least 1 - riskSafeShare of the army (instead of half: forecastSafeShare), and the record of our cheaper fights (forecastCalibration below 1) does not scale its loss down - owner's game of 4.12.2026: 17 Horned Demons against an army of 9,014, judged "may be as strong as we are" in the morning, taken after a level and two single centaurs at a forecast of 10 % (scaled by 0.54), 78 % lost; the same battle played 42 times: 31 % lost on average, twice the whole army
-	double riskSafeShare = 0.3;        ///< (riskCheck) see there
+	double riskSafeShare = 0.3;        ///< (riskCheck) see there. At level 2 check the leader against three possible formations at the top of the visible range.
+	int bankBreath = 0;                ///< For guarded buildings with breath attacks, price at least the median (1) or upper quartile (2) loss over our simulated plans.
+	                                   ///< 3 and 4: same quantiles with four stances and the neutral guard model for these encounters only.
 	int casterForecast = 0;            ///< 1: forecasts play creatures that cast damage spells by themselves (faerie dragons: a spell drawn at random each turn, five a battle, power by their number) - the spell instead of the blow when worth more, as an expected value. Owner's game of 5.12.2026: three faerie dragons guarding their dwelling, forecast 4 % of an army of 43,035 lost, 39 % lost in the battle
 	int islandRule = 0;                ///< 1: owner's rule of 5.12.2026 16:29 for maps of islands. Our home island (the land around the town we began with, as far as we have seen it; the fog counted by the nearest tile seen - land of the island or sea) uncovered to islandExplored or more, no town on it that is not ours (on it: where a hero of ours can walk, guards fought - a town walled in by mountains, reached by boat or Dimension Door only, lies beyond the water; owner's word of 5.12.2026 19:10), land unseen or a foreign town beyond the water, and a way to sea known: the main hero is on an expedition. A town on the island that holds the voyage back is worth what a town is worth on campaign on top of its own worth to the main hero, and so is the guard on the way to it. It leaves the targets on the home island alone - but for the enemy's heroes and towns there, a way out of danger (a much stronger enemy hero after it), an enemy hero on the island that none of our secondary heroes there can beat, and troops at home (in our towns, with our heroes) worth half its army or more -, goes to sea (boat, shipyard, the guard before it), and exploring by boat counts five times to it and to the scouts; a town over the water counts 1.5 times to it (twice with Town Portal at Advanced Earth Magic: the way back to it). One or two scouts (two on maps of L and larger with 40 % or more unseen) explore the other islands and pick up what lies about. The main hero's boat is kept from the scouts. With Town Portal at Advanced or Expert Earth Magic the main hero goes at any time to a town of ours an enemy hero can take and ours beats, and to a town a short march from a strong enemy hero (a quarter of our army or more) it beats; on the expedition also home to the troops (half its army or more) and back to the newest town of ours over the water. Owner's game of 5.12.2026: the main hero (4 million) never left its island in 300 days, 82 % of the map unseen on day 107
 	double islandExplored = 0.8;       ///< (islandRule) share of our home island uncovered from which the main hero's work lies over the water
@@ -131,9 +190,11 @@ struct Params
 	int raiseHold = 0;                 ///< 1: (battle) owner's rule 4 of 5.12.2026 12:29 - before a blow that would end the battle: while our hero has the mana for Animate Dead (undead troops) or Resurrection (living ones, Earth Magic advanced or expert) and troops of ours are dead or hurt that it can bring back, nobody strikes the last enemy stack, and the hero raises them first - until the mana is gone or everything is back. Not while the last enemy does more harm in a round than a cast brings back
 	int raiseNeutral = 0;              ///< 1: owner's word of 7.12.2026 19:10 - against neutral troops our hero brings the dead back first (Animate Dead for undead troops, Resurrection for living ones with Earth Magic advanced or expert): those spells cost nothing in the spell choice, other spells twice the usual while it could still raise; and the forecast of a fight on the map counts what the hero's spell points left after the battle plan bring back
 	int blowFirst = 0;                 ///< 1: (battle) owner's word of 7.12.2026 19:10 - units stepped beside the enemy without striking although a blow (even one that killed its target without a strike back) scored the same: the look-ahead let the others finish the job and a hair's breadth of the evaluation decided. Now a step, a wait or a defence is taken instead of the best blow only when it is better by more than half a per cent of our side
-	int heroDuel = 0;                  ///< 1: owner's rule 1 of 5.12.2026 12:29 - an enemy hero in the open within today's march is attacked by the main hero when the simulated battle costs less than 95 % of the army (heroFightLoss: 0.95 instead of 0.6); one that would cost more and can reach the main hero sends it home: the best town of ours (walls first) - there it buys troops and waits behind the walls, in the gate's garrison
+	int heroDuel = 0;                  ///< 1: duel below 95% estimated loss, 2: check second army, 3: Stronghold also weighs enemy size and capture opportunities.
+	int battleMemory = 0;              ///< Skip minor pursuits near the winner of a recent defensive battle. 1 uses the last enemy turn, 2 also remembers the previous four days.
+	int nightReach = 0;                ///< Main army vs stronger visible heroes. 1 after a lost defence, 2 all, 3 no assumed boots, 4 add observed marches, 5 as 2 with visible exits.
 	int upgradeRun = 0;                ///< 1: owner's rule 2 of 5.12.2026 12:29 - a main hero with shooters of a kind both upgraded and not hands the plain ones to the other hero at a meeting; that hero has them upgraded in a town of ours and brings them back
-	int courierCare = 0;               ///< 1: owner's rule 3 of 5.12.2026 12:29 - a hero bringing troops to the main hero ends no step where a stronger enemy hero reaches it (a delivery today aside); threatened, it shuts itself into the nearest town of ours
+	int courierCare = 0;               ///< 1: owner's rule 3 of 5.12.2026 12:29 - a hero bringing troops to the main hero ends no step where a stronger enemy hero reaches it (a delivery today aside); threatened, it shuts itself into the nearest town of ours. 2: do not walk back into danger on a multi-day supply run. 3: complete a safe handoff today even from an exposed road. 4: also allow a safe overnight stop further along the road. 5: pause at the last safe tile when blocked, exposed overnight or doubling back.
 	int rehireLeader = 0;              ///< 1: our main hero that retreated from a lost battle waits in the tavern until the week ends: its price is kept back, it is hired back at once (beyond the usual number of heroes, from all the gold there is) and leads again; until then nobody else is made the main hero (owner's word of 4.12.2026: the main hero stays the same - a new one only when the old one cannot be got back) (owner's game of 4.12.2026: Loynis, level 8, was not hired back - veterans 2 asks for five levels above the new leader)
 	int manaCare = 0;                  ///< 1: spell points of the main hero count at the price the battle AI pays for them: what a well restores, and a night in one of our towns with a mage guild when the hero can reach it today and lacks a third of its points or more (it stays there for the night) - owner's game of 4.12.2026: the main hero often went into fights with little mana
 	int battleSettle = 0;              ///< milliseconds of quiet after every battle before the next request: the server goes on with the visit the guards had stopped, and its question comes a moment after the battle (owner's game of 3.12.2026: "has to answer queries before attempting any further actions")
@@ -192,6 +253,42 @@ struct Params
 	double defenceWallsFort = 1.3;     ///< our own town with a fort: defenders count this much more
 	double defenceWallsCitadel = 1.5;  ///< same with a citadel or castle
 	double fleeGain = 4;               ///< trapped (no safe tile today): flee only if the threats' path distance grows by this much
+	int finishFlight = 0;              ///< 1 finish a flight already started, 2 also use a short escape when surprised in the field.
+	int shelterAccess = 0;             ///< 1 reconsider shelter after a blocked visit, 2 exclude towns with another visitor up front.
+	int holdGate = 0;                  ///< When confined to the last town, skip a retreat into the open after returning (1) or from the start (2).
+	int relief = 0;                    ///< Allow a retreat to a friendly town reachable today if its visitor can legally enter the empty garrison.
+	int watchGate = 0;                 ///< 1: complete a threatened town's short round trip, 2: allow for a nearby army the day after a retreat, 3: both.
+	int siegeWindow = 0;               ///< 1 attack the sole threat at a gate today, 2 also tomorrow if strong, 3 compare public army reports,
+	                                   ///< 4 allow a two-town trade, 5 respect visible absence of walls, 6 also distinguish a fort from a citadel,
+	                                   ///< 7 consider one night in the field for a raid near a visible enemy gate after a prolonged standoff,
+	                                   ///< 8 retain that field target over ordinary objects for the rest of the march if still safe.
+	                                   ///< 9 exchange a pinned last town for a lightly held visible town when even our walls are too weak,
+	                                   ///< 10 consider this also if our field army alone would be outmatched.
+	                                   ///< 11 as 3, allow two nights against the only visible threat after a week stalled and with a larger margin.
+	                                   ///< 12 as 11, break a last-town siege via a known subterranean gate to a visible, weakly held town.
+	                                   ///< 13 also accept a pathfinder-confirmed connection between visible gates and safe overnight exits.
+	                                   ///< 14 allow a stop at the entrance if both gate tiles are safe for the night.
+	                                   ///< 15 after crossing, finish a safe siege today if the only home town would already be overrun.
+	int frontSupply = 0;               ///< Longer safe supply routes to an idle leader in town (2: account for unloading, 3: stop short of danger, 4: include smaller loads, 5: also check short routes to fortified towns, 6: known gates and long fortified routes, 7: pass own heroes, 8: allow a full final day, 9: leave unusable stacks at home, 10: maximize feasible loads, 11: as 10 on clear roads only, 12: continue over exposed land to verified safe stops).
+	                                   ///< 13: check a chain of safe overnight stops before an exposed intermediate night.
+	                                   ///< 14: also try a fortified delivery when a long field handoff would leave an unsafe night.
+	                                   ///< 15: if a front route fails, try another safe town with a waiting visitor. 16: include garrison heroes.
+	                                   ///< 17-18: look for a safe staging tile off the direct route, within 0.75 or 1 day of the leader.
+	                                   ///< 19: also search for an approach to that tile entirely outside the known enemy's reach.
+	                                   ///< 6: permit observed two-way subterranean gates on the approach and use the same arrival test for long routes.
+	                                   ///< 7: an unthreatened friendly hero on an earlier leg can make way.
+	int gateSupply = 0;                ///< Bring a substantial load to a threatened, defensible town. Check every loaded overnight stop.
+	int courierGrace = 0;              ///< Give a productive, loaded courier one bounded extension of its delivery window.
+	int loadEstimate = 0;              ///< Exclude reserved plain shooters from all estimates (1) or only the courier's delivery test (2).
+	int weeklyRetry = 0;               ///< Respect failed visits to the weekly recruitment town.
+	int upgradeFund = 0;               ///< Reserve one day's affordable shooter upgrade. Level 2 spends it on arrival even with no movement left.
+	int outpostHall = 0;               ///< Secure Stronghold side towns after the capital has a City Hall. 1: Town Hall first, 2: continue to City Hall.
+	                                   ///< 3 allow one extra Roc per day from side-town savings. 4 also from Castle savings.
+	                                   ///< 5 as 4, limit the extra purchase by one day of income instead of one creature.
+	                                   ///< 6-8 as 2. Until Castle, skip the bonus (6), require free cash (7), or protect this week's Castle (8).
+	int holdConquest = 0;              ///< Reserve recruits in a newly conquered town after defeating the strongest known enemy.
+	int shelterRisk = 0;               ///< Main hero. Detour allowance near the predicted end of a multi-day retreat, 100 for 14 tiles at double strength.
+	int homeSafety = 0;                ///< On a multi-day return from a dangerous enemy, prefer 1 a safe night, 2 also a much less exposed position, 3 preserve small gains during a flight, 4 extend 2 across levels with known paths.
 	int standFast = 0;                 ///< 1: a hero that is threatened with nothing safe in reach does not flee out of a town of ours whose walls and garrison add to its defence, and with such a town within today's march it goes there instead of fleeing into the open: the tiles it could flee to are within the enemy's reach as well, and there it fights without walls. (Logged: a main hero of 350,000 retook its town, fled from it before an army of 734,000 for six steps, turned round for home and was beaten in the open two tiles from the gate.) Off until a test shows a gain
 	double townDefenceValue = 10000;   ///< value of returning to a threatened own town
 	int townGuard = 1;                 ///< 1: town defence weighs the town's own means, the main hero only makes round trips from a town that needs it and clears the gate of our other heroes (0: old rules)
@@ -237,6 +334,10 @@ struct Params
 	double incomeHorizonDays = 28;     ///< days of income a mine/building is worth (as long as a dwelling counts; 14 was measurably worse on medium maps)
 	double neutralTownValue = 12000;   ///< capturing a neutral town (income, creatures, a base)
 	double enemyTownValue = 20000;     ///< capturing an enemy town (also takes it from the enemy)
+	int siegePrize = 0;                ///< Visible enemy town today. 1 audit only, 2 half of the defending troops, 3 full credit for a single observed army.
+	int rescueMarch = 0;               ///< Last town lost. 1 trace a halt on the approach, 2 avoid a dangerous stop, 3 allow for the enemy's longer march.
+	int artifactMeet = 0;              ///< Pricing a meeting. 1 observe, 2 require a possible handover, 3 count the best net improvement.
+	int guardSortie = 0;               ///< A trip from the last town to a guard. 1 audit, 2 reserve the return, 3 also reserve 150 points.
 	double dwellingHorizonWeeks = 4; ///< weeks of growth a dwelling is worth
 	double primarySkillValueMain = 700;
 	double primarySkillValueOther = 150;
@@ -260,6 +361,7 @@ struct Params
 	double supplyShare = 0.2;          ///< supply runs: smallest load worth a run, as a share of the main hero's army
 	int supplyDays = 4;                ///< supply runs: the leader must be within this many days' march
 	int relayChain = 0;                ///< 1: hero chain (BAUPLAN part 1). Light heroes stand on posts between the hub - the town where most grows - and the main hero, one day's march apart; on the first day of a week (and whenever enough waits) what our towns hold is bought and handed from link to link to the main hero within the day. Between deliveries a link collects around its post and buys in our own dwellings there
+	                                   ///< 2: organize a chain only after a stalled defender cannot be supplied safely. 3: prefer accessible stock per travel day.
 	double chainSpacing = 1350;        ///< hero chain: movement points between two posts (a light hero marches 1,500 at least; the rest is slack for rough ground and the hand-over)
 	double chainShare = 0.15;          ///< hero chain: outside the first day of a week a delivery starts when this share of the main hero's army waits (not within three days of the last)
 	double chainLeash = 0.5;           ///< hero chain: a link works within this share of a day's march of its post and ends its day on it
@@ -285,6 +387,7 @@ struct Params
 	double breakoutSlack = 0.1;        ///< (breakout 3) a day of the main hero is slack when the best target it went for counts less than this share of its army's worth in gold (at least 3,000, at most 8,000). Logged games: 1,000 to 4,000 on such days with an army of 50,000 to 100,000, against 10,000 to 30,000 on days with a town, a guard worth fighting or an enemy hero to go for. Ways out it is forcing and troops fetched from our own towns and heroes do not count: an army that only grows is not being used
 	int breakoutSlackDays = 3;         ///< (breakout 3) so many slack days in a row and the hero looks for a way out
 	double breakoutReady = 0.5;        ///< (breakout 4) the search for the next town is on only while what waits in our towns and what a courier is bringing is less than this share of the army the leader has with it
+	// Experimental breakout 5 (21 Dec 2026): apply this limit to forecast troop losses separately from mana and replacement costs. Keep the existing safety checks and cap the upper forecast on newly admitted routes.
 	double breakoutLoss = 0.2;         ///< (breakout 3) a guard counts as a way out only while beating it is expected to cost no more than this share of the hero's army
 	int passage = 0;                   ///< 1: the tiles a guard watches on its far side count as land behind it (on generated maps the guard between two regions stands in a gap one tile wide and the view ends right behind it: such a guard "opened" nothing and was worth its experience); with regionValue a region counts where the land we know behind a guard runs on into land we have not seen, by the share of the map around that is unseen - no longer for every guard with unseen tiles around it (unseen rock around a treasure pocket). Off until a test shows a gain
 	double idleRho = 2.0;              ///< sites: gold counts as lying idle (free for artifacts) from this ratio of income to what our towns can spend on troops
@@ -294,6 +397,7 @@ struct Params
 
 	// --- combat (read by the battle AI of the same player)
 	int spellSearch = 2;               ///< (2 since 24.11.2026: duel against the previous version 0.58, the owner kept it) hero spells in battle. 0: VCMI's BattleAI evaluator (casts whenever a spell gains anything). 1: chosen by two rounds of look-ahead. 2: a spell is cast when it changes how the fight ENDS (troops saved, or a lost fight won) by more than its spell points are worth - no bolts into guards we beat without a loss
+	int spellLead = 0;                 ///< vs players, keep the current stack after a hero spell. 2 also weighs the end of this round, 3 instead values the next casting opportunity.
 	double manaShare = 0.15;           ///< spellSearch 2: what a full store of spell points is worth, as a share of the army it fights for
 	int spellForecast = 0;             ///< fight forecasts on the map play our hero's damage spells: what each does to every enemy stack (immunities, protection, weakness to the spell, the chance to resist), one spell a round while the spell points last, and the spell points a plan uses count against it at the price of manaShare. A hero without spell points forecasts as what it is: weaker. Off until a test shows a gain
 	int magicWorth = 2;                ///< 1: what an enemy hero's magic adds to its army is taken from measurement, not from a guess. 1,344 staged battles against BattleAI (arena/magic_calib.py; heroes alike, armies of 110,000 at five size ratios): mass Slow stands for 1.05 times the army (assumed until now: 1.6), mass Haste and Prayer the same, Berserk for nothing, Blind for 1.2, Resurrection for 1.15, damage spells for 1 + 0.7 x (the damage the hero can cast in a battle / the health of our army) - 1.11 at spell power 5, 1.52 at 12 against those armies. With the old values a main hero twice the size of the enemy's kept away from it for sixty days. 2: the same, and our own hero's spells count by the same measured values in every comparison of hero against hero (until then the enemy's magic counted and ours did not). Default 2 since 20.11.2026: level 1 against 0 +0.07 +- 0.10 (384 games to day 300) and +0.05 +- 0.11 (96 games on fresh maps), level 2 against level 1 +0.07 +- 0.07 (238 games); the base of every test since 19.11.

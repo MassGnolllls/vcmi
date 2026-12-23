@@ -8,6 +8,7 @@ set(fairAI_SRCS
 		Combat/FairBattleAI.cpp
 		Combat/Puppet.cpp
 		Adventure/AdventureAI.cpp
+		Adventure/Itinerary.cpp
 )
 
 # Components of VCMI's BattleAI reused by FairAI's combat module (hero spells, special units,
@@ -38,6 +39,11 @@ set(fairAI_HEADERS
 		Combat/FairBattleAI.h
 		Combat/Puppet.h
 		Adventure/AdventureAI.h
+		Adventure/Itinerary.h
+		Adventure/GoblinPlan.h
+		Adventure/GoblinWeights.h
+		Adventure/Deployment.h
+		Adventure/DeploymentWeights.h
 		Adventure/Params.h
 )
 

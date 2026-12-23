@@ -73,6 +73,7 @@ struct SimUnit
 	bool attacksAllAdjacent = false;
 	bool freeShooting = false; ///< can shoot while blocked
 	int meleeAttacks = 1;
+	bool sequentialMelee = false;    ///< Account for losses between attacks when ranking targets.
 	int rangedAttacks = 1;
 	int minDamage = 1;        ///< damage of one creature as the creature list has it (the model of the guards needs the span)
 	int maxDamage = 1;
@@ -135,6 +136,7 @@ struct SimUnit
 
 	bool acted = false;
 	bool waited = false;
+	bool defendingNow = false; ///< Until the next activation, including the intervening round boundary
 	bool hadMorale = false; ///< got an extra turn from good morale in this round (the game queues such a unit ahead of the others that waited)
 
 	bool alive() const { return count > 0; }
@@ -211,6 +213,15 @@ public:
 	static double formula(const ACreature & attacker, const CCreature * attackerType, const ACreature & defender, const CCreature * defenderType, bool shooting, int chargeDistance = 0, int attackBonus = 0, int defenceBonus = 0);
 	/// abilities = false: plain damage only (to measure what the knowledge of special abilities is worth)
 	void build(const CBattleInfoCallback & cb, const std::vector<const battle::Unit *> & units, bool abilities = true);
+	void buildDefence(const std::vector<const battle::Unit *> & units);
+	void shiftMelee(const std::vector<SimUnit> & units, BattleSide favored);
+	bool wasDefending(size_t unit) const { return !defending.empty() && defending[unit]; }
+	double stanceFactor(size_t attacker, size_t defender, bool shooting, bool now) const
+	{
+		if(defending.empty() || (defending[defender] != 0) == now)
+			return 1.0;
+		return stanceRatios[attacker * n + defender][shooting ? 1 : 0];
+	}
 
 	/// also filled for units of the same side where the attacker can hit its own (breath, bursting shots)
 	double melee(size_t attacker, size_t defender) const { return meleeDmg[attacker * n + defender]; }
@@ -239,6 +250,8 @@ private:
 	std::vector<double> ownSideDmg;
 	std::vector<double> chargeLowDmg;
 	std::vector<double> chargeHighDmg;
+	std::vector<uint8_t> defending;
+	std::vector<std::array<double, 2>> stanceRatios;
 };
 
 /// How a side behaves in play-outs. Evaluating against several behaviours keeps the search from
@@ -303,6 +316,7 @@ public:
 	int round = 0;
 	BattleSide lastMoved = BattleSide::NONE;
 	const DamageTable * damage = nullptr;
+	bool guardDefence = false; ///< Include temporary defence changes in the guard's target selection
 	std::array<Stance, 2> stance = {Stance::CHARGE, Stance::CHARGE}; ///< indexed by side
 	std::array<SimHero, 2> heroes; ///< attacker, defender (forecasts; a battle's own search does not play the heroes yet)
 	/// (casterForecast) per unit: the spells it casts by itself (forecasts only; owned by the caller)
@@ -341,8 +355,23 @@ public:
 	bool canShoot(int unit) const;
 
 	// --- actions
-	void apply(int unit, const SimAction & action);
+	void apply(int unit, const SimAction & action, int64_t firstHit = -1);
 	SimAction lastAction;  ///< the action applied last (what the default policy chose, for the policy check)
+	struct CounterWatch
+	{
+		int target;
+		int attacker = -1;
+		int charge = 0;
+		int64_t health = 0;
+		int64_t attackerHealth = 0;
+		BattleHex from;
+		int round = -1;
+		double exposedShare = 0;
+		int passed = 0;
+	};
+	CounterWatch * counterWatch = nullptr; ///< observer used only in a single-round, single-guard forecast
+	int watchWait = -1; ///< follow this waiting unit through copied continuations of a plan
+	SimActionType afterWait = SimActionType::WAIT; ///< no second action recorded yet
 	/// Play-outs: the units of oracleSide are played by the oracle up to round oracleLastRound
 	const EnemyOracle * oracle = nullptr;
 	BattleSide oracleSide = BattleSide::NONE;
@@ -412,7 +441,7 @@ private:
 	/// health back to a stack, fallen creatures return up to the size the stack had at the start
 	void heal(int unit, double amount);
 	/// chargeHexes: hexes walked before a melee attack; ownTurn: the unit's own action (not a retaliation)
-	void strike(int attacker, int target, bool ranged, int chargeHexes = 0, bool ownTurn = false);
+	void strike(int attacker, int target, bool ranged, int chargeHexes = 0, bool ownTurn = false, int64_t firstHit = -1);
 	/// what an attack does beyond its damage: death stare, bolts, acid, and what the target suffers from then on
 	void afterHit(int attacker, int target, bool ranged, double share, bool far = false);
 	/// fear spread by one side's units takes turns from the other side (called once the units are described)

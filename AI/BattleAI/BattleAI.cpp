@@ -130,7 +130,11 @@ int getSimulationTurnsCount(const StartInfo * startInfo)
 void CBattleAI::activeStack(const BattleID & battleID, const CStack * stack )
 {
 	LOG_TRACE_PARAMS(logAi, "stack: %s", stack->nodeName());
+	playStack(battleID, stack, true);
+}
 
+void CBattleAI::playStack(const BattleID & battleID, const CStack * stack, bool allowWait)
+{
 	auto timeElapsed = [](std::chrono::time_point<std::chrono::high_resolution_clock> start) -> uint64_t
 	{
 		auto end = std::chrono::high_resolution_clock::now();
@@ -162,7 +166,7 @@ void CBattleAI::activeStack(const BattleID & battleID, const CStack * stack )
 		getStrengthRatio(cb->getBattle(battleID), side),
 		getSimulationTurnsCount(env->game()->getStartInfo()));
 
-	result = evaluator.selectStackAction(stack);
+	result = evaluator.selectStackAction(stack, allowWait);
 
 	if(autobattlePreferences.enableSpellsUsage && evaluator.canCastSpell())
 	{

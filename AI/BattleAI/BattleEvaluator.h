@@ -49,6 +49,7 @@ class DLL_EXPORT BattleEvaluator
 
 public:
 	BattleAction selectStackAction(const CStack * stack);
+	BattleAction selectStackAction(const CStack * stack, bool allowWait);
 	bool attemptCastingSpell(const CStack * stack);
 	bool canCastSpell();
 	std::optional<PossibleSpellcast> findBestCreatureSpell(const CStack * stack);

@@ -304,6 +304,8 @@ int64_t Model::estimate(int attacker, int defender) const
 		per = s.damage->ranged(attacker, defender, shotIsFar(attacker, defender));
 	else
 		per = s.damage->melee(attacker, defender);
+	if(s.guardDefence)
+		per *= s.damage->stanceFactor(attacker, defender, a.side != s.units[defender].side && shootsNow[attacker], s.units[defender].defendingNow);
 	return static_cast<int64_t>(per * a.count + 1e-6);
 }
 
@@ -585,15 +587,18 @@ Attack Model::evaluate(int target, const BattleHex & from, bool shooting, int ch
 	const auto & t = s.units[target];
 	const double per = shooting ? s.damage->ranged(me, target, shotIsFar(me, target))
 		: s.damage->melee(me, target) + s.damage->chargeStep(me, target) * chargeDistance;
-	const double exact = per * self.count;
+	// The defender might have taken a stance in the simulated future,
+	// or its current defensive bonus might already have expired.
+	const double stance = s.guardDefence ? s.damage->stanceFactor(me, target, shooting, t.defendingNow) : 1.0;
+	const double exact = per * stance * self.count;
 	auto attackDamage = static_cast<int64_t>(exact + 1e-6);
 	// the damage of a stack as the game computes it: per creature times the stack, rounded down, at least 1
 	auto stackDamage = [](double perCreature, int64_t count)
 	{
 		return count > 0 ? std::max<int64_t>(1, static_cast<int64_t>(perCreature * count + 0.002)) : 0;
 	};
-	const double lowBlow = shooting ? 0 : s.damage->meleeLow(me, target) + s.damage->chargeLow(me, target) * chargeDistance;
-	const double highBlow = shooting ? 0 : s.damage->meleeHigh(me, target) + s.damage->chargeHigh(me, target) * chargeDistance;
+	const double lowBlow = shooting ? 0 : stance * (s.damage->meleeLow(me, target) + s.damage->chargeLow(me, target) * chargeDistance);
+	const double highBlow = shooting ? 0 : stance * (s.damage->meleeHigh(me, target) + s.damage->chargeHigh(me, target) * chargeDistance);
 	if(!shooting && chargeDistance > 0 && s.damage->chargeStep(me, target) > 0)
 		attackDamage = (stackDamage(lowBlow, self.count) + stackDamage(highBlow, self.count)) / 2; // jousting: exact for the hexes walked
 
@@ -605,8 +610,9 @@ Attack Model::evaluate(int target, const BattleHex & from, bool shooting, int ch
 	{
 		const auto light = std::min<int64_t>(health[target], stackDamage(lowBlow, self.count));
 		const auto hard = std::min<int64_t>(health[target], stackDamage(highBlow, self.count));
-		const auto least = stackDamage(s.damage->meleeLow(target, me), countOf(target, health[target] - hard));
-		const auto most = stackDamage(s.damage->meleeHigh(target, me), countOf(target, health[target] - light));
+		const double counter = s.guardDefence ? s.damage->stanceFactor(target, me, false, self.defendingNow) : 1.0;
+		const auto least = stackDamage(counter * s.damage->meleeLow(target, me), countOf(target, health[target] - hard));
+		const auto most = stackDamage(counter * s.damage->meleeHigh(target, me), countOf(target, health[target] - light));
 		retaliation = (least + most) / 2;
 	}
 
@@ -693,8 +699,10 @@ Attack Model::evaluate(int target, const BattleHex & from, bool shooting, int ch
 				continue;
 			checked |= bit(st);
 			const int count = s.units[st].count;
-			const auto ranged = static_cast<int64_t>(s.damage->ranged(st, me, false) * count + 1e-6);
-			const auto melee = static_cast<int64_t>(s.damage->melee(st, me) * count + 1e-6);
+			const double shotFactor = s.guardDefence ? s.damage->stanceFactor(st, me, true, self.defendingNow) : 1.0;
+			const double hitFactor = s.guardDefence ? s.damage->stanceFactor(st, me, false, self.defendingNow) : 1.0;
+			const auto ranged = static_cast<int64_t>(s.damage->ranged(st, me, false) * shotFactor * count + 1e-6);
+			const auto melee = static_cast<int64_t>(s.damage->melee(st, me) * hitFactor * count + 1e-6);
 			const auto cached = static_cast<int64_t>(perCreature[st][me] * count);
 			// As the original computes it - in unsigned numbers. A shooter that hits harder hand to
 			// hand than by shot (a hero with Offence and without Archery, no melee penalty) makes

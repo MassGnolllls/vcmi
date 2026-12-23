@@ -80,6 +80,7 @@ private:
 	std::map<uint32_t, int64_t> lastHealth; ///< unit -> health after the previous action (changes in between: regeneration, poison...)
 	bool lastActionWasSpell = false;
 	int actionsSeen = 0; ///< actions of this battle so far, whoever made them (numbers them for the test bench's listener)
+	std::map<uint32_t, EActionType> enemyOpenings; ///< first visible action of each opposing stack in round one
 	int quietDecisions = 0; ///< our decisions since anybody was hurt (the attacker must not let a battle stand still)
 	/// A battle that stands still. Troops that regenerate or drain life can trade blows for ever
 	/// without anybody getting weaker, and the game knows no draw: the battle - and with it the whole
@@ -95,6 +96,8 @@ private:
 	int64_t leastEnemyHealth = 0; ///< ... and of the enemy's
 	int lastChangeRound = 0;      ///< the last round in which one of the two was lower than ever before, or a hero cast
 	int lastGainRound = 0;        ///< ... in which the enemy's was, or a hero cast
+	int firstFireRound = -1;     ///< start of the current run of rounds taking unanswered ranged hits
+	int lastFireRound = -1;
 	int deadlockSince = -1;       ///< the round in which the battle was found to stand still (-1: it moves)
 	bool deadlockStaged = false;  ///< (test, FAI_TEST_DEADLOCK) the battle counts as standing still for good
 	void watchDeadlock(const BattleID & battleID);
@@ -117,6 +120,7 @@ private:
 	bool spellForecast = false; ///< the forecast logged at the start of a battle plays our hero's damage spells (as the adventure AI's does)
 	bool simAbilities = true; ///< from the player's FairAI parameters: the look-ahead knows special abilities
 	bool battlePlan = false;  ///< from the player's FairAI parameters: candidates are judged by playing several rounds ahead, holding or advancing
+	int tacticAdvance = 0;
 	bool useTactics = false;  ///< (useTactics) shooters to the corners in the tactics phase, singles beside them
 	bool areaAim = false;     ///< (areaAim) area shots aimed at the best hex, an empty one too where the rules allow
 	int guardOracle = 0;      ///< from the player's FairAI parameters: rounds the guards are played by the oracle (0 = off)
@@ -143,6 +147,21 @@ private:
 	int raiseNeutral = 0;         ///< (raiseNeutral) owner's word of 7.12.2026 19:10: against neutral troops bringing the dead back comes first
 	int blowFirst = 0;            ///< (blowFirst) owner's word of 7.12.2026 19:10: a blow that is there is taken unless a step, wait or defence is clearly better
 	bool holdLogged = false;      ///< (raiseHold) said once per battle
+	int tacticalTempo = 0;
+	int spellLead = 0;
+	int wolfTactics = 0;
+	int breathCare = 0;
+	bool alliedBreath = false;
+	int shotCare = 0;
+	int replySearch = 0;
+	bool replySpent = false;
+	int chanceWeight = 0;
+	int chanceKinds = 3;
+	int battleNextPct = -1;
+	int kiteReview = 0;
+	int duelStrike = 0;
+	int duelConfirm = 0;
+	int counterOrder = 0;
 	const CGHeroInstance * ourHero = nullptr; ///< our hero in this battle (the game's object: its mana is current)
 	struct RaiseChance
 	{
@@ -177,9 +196,10 @@ private:
 	bool shotDuelLost(const BattleID & battleID) const;
 	void logForecast(const BattleID & battleID);
 	/// urgency: 0 = free choice, 1 = waiting and defending are no option, 2 = the unit must strike (or, with nobody in reach, advance)
-	BattleAction searchUnitAction(const BattleID & battleID, const CStack * stack, int urgency = 0);
+	BattleAction searchUnitAction(const BattleID & battleID, const CStack * stack, int urgency = 0, bool breakPass = false);
 	/// The engine has the last word on where a unit gets to: an order it would turn down is replaced.
 	BattleAction withinReach(const BattleID & battleID, const CStack * stack, const BattleAction & order) const;
+	BattleAction keepApart(const BattleID & battleID, const CStack * stack, const BattleAction & order) const;
 
 	struct UnitChoice
 	{
@@ -191,13 +211,13 @@ private:
 	/// roundsAhead < 0: the search setting; spells look further ahead (their effect lasts for rounds)
 	/// urgency 1: waiting and defending are not an option (we attack and nothing has happened for rounds);
 	/// 2: the battle stands still - only blows are, and where none is in reach the way to the enemy
-	UnitChoice bestUnitAction(const std::shared_ptr<HypotheticBattle> & state, const CStack * stack, int roundsAhead = -1, int urgency = 0);
+	UnitChoice bestUnitAction(const std::shared_ptr<HypotheticBattle> & state, const CStack * stack, int roundsAhead = -1, int urgency = 0, bool breakPass = false);
 	/// Hero spells judged by the same look-ahead: every castable spell and target is applied to a
 	/// hypothetical copy of the battle (the game's own spell mechanics) and the active unit's best
 	/// continuation is compared with not casting; mana is priced by how scarce it is
 	bool trySpellSearch(const BattleID & battleID, const CStack * stack);
 	bool trySpellByOutcome(const BattleID & battleID, const CStack * stack);
-	double outcomeScore(const std::shared_ptr<HypotheticBattle> & battle) const;
+	double outcomeScore(const std::shared_ptr<HypotheticBattle> & battle, uint32_t current, int & reordered, double manaLeft) const;
 	bool spellSearchEnabled() const;
 	/// A unit of ours that can cast: the cast it makes instead of what the search chose, if any
 	std::optional<BattleAction> creatureSpell(const BattleID & battleID, const CStack * stack, const BattleAction & chosen);
