@@ -606,27 +606,27 @@
 			"properties" : {
 				"adventureAlliedAI" : {
 					"type" : "string",
-					"enum" : [ "EmptyAI", "Nullkiller", "Nullkiller2", "FairAI" ],
+					"enum" : [ "EmptyAI", "Nullkiller", "Nullkiller2", "FairAI", "ClaudeAI" ],
 					"default" : "Nullkiller2"
 				},
 				"adventureEnemyAI" : {
 					"type" : "string",
-					"enum" : [ "EmptyAI", "Nullkiller", "Nullkiller2", "FairAI" ],
+					"enum" : [ "EmptyAI", "Nullkiller", "Nullkiller2", "FairAI", "ClaudeAI" ],
 					"default" : "Nullkiller2"
 				},
 				"combatEnemyAI" : {
 					"type" : "string",
-					"enum" : [ "EmptyAI", "StupidAI", "BattleAI", "MMAI", "FairAI" ],
+					"enum" : [ "EmptyAI", "StupidAI", "BattleAI", "MMAI", "FairAI", "ClaudeAI" ],
 					"default" : "BattleAI"
 				},
 				"combatAlliedAI" : {
 					"type" : "string",
-					"enum" : [ "EmptyAI", "StupidAI", "BattleAI", "MMAI", "FairAI" ],
+					"enum" : [ "EmptyAI", "StupidAI", "BattleAI", "MMAI", "FairAI", "ClaudeAI" ],
 					"default" : "BattleAI"
 				},
 				"combatNeutralAI" : {
 					"type" : "string",
-					"enum" : [ "EmptyAI", "StupidAI", "BattleAI", "MMAI", "FairAI" ],
+					"enum" : [ "EmptyAI", "StupidAI", "BattleAI", "MMAI", "FairAI", "ClaudeAI" ],
 					"default" : "BattleAI"
 				}
 			}

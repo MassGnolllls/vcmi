@@ -73,7 +73,8 @@ def cmd_gen(args) -> int:
             for ratio in ratios:
                 for copy in range(args.armies):
                     stage = stages[copy % len(stages)]
-                    faction = rng.choice(factions)
+                    # --faction: every army from this town (a benchmark for one faction, e.g. core:stronghold)
+                    faction = args.faction if args.faction else rng.choice(factions)
                     army = battle_scenarios.faction_army(rng, town_creatures, faction, stage)
                     army_value = battle_scenarios.army_value(army, value_of)
                     count = max(1, round(ratio * army_value / guard["aiValue"]))
@@ -341,6 +342,7 @@ def main() -> int:
     g.add_argument("--primary", default="", help="the hero's attack,defence,power,knowledge, or by stage: early=1,1,3,2;mid=3,3,6,5;late=6,6,10,8 (default: the stage's might hero)")
     g.add_argument("--tag", default="", help="suffix of the map names, to keep several sets side by side (play --filter)")
     g.add_argument("--baits", type=int, default=0, help="single creatures split off the cheapest stack into free slots of the hero's army")
+    g.add_argument("--faction", default="", help="every army from this town, e.g. core:stronghold (default: a random town per battle)")
     g.add_argument("--force", action="store_true")
     p = sub.add_parser("play")
     p.add_argument("--client", required=True)

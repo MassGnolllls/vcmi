@@ -62,3 +62,7 @@ endif()
 if(ENABLE_FAIR_AI)
 	add_subdirectory(FairAI)
 endif()
+
+if(ENABLE_CLAUDE_AI)
+	add_subdirectory(ClaudeAI)
+endif()

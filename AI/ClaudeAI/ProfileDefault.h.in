@@ -1,0 +1,8 @@
+/*
+ * ProfileDefault.h, part of VCMI engine - ClaudeAI
+ * Generated from config/ai/claudeai/profile.json at configure time - do not edit.
+ * The copy of the play profile that is used where the game does not find that file.
+ */
+#pragma once
+
+static const char CAI_PROFILE_DEFAULT[] = R"CAIPROFILE(@CAI_PROFILE_CONTENT@)CAIPROFILE";

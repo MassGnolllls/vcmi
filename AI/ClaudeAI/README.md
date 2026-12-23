@@ -1,0 +1,40 @@
+# ClaudeAI
+
+An independent, non-cheating AI for VCMI (adventure map and combat), branched on 24 December 2026
+from FairAI's lab state V170. It lives next to FairAI: its own library (`ClaudeAI`), its own
+namespace (`CAI`), its own play profile. FairAI stays untouched and is the reference every change
+is measured against - both can play in one game.
+
+Why a branch and not more switches: see the evaluation of 23 December 2026 (project document
+`evaluierung-fairai-stronghold-2026-12-23`). In short: 360 parameters, decisions overridden after
+the search, series of one to four games. ClaudeAI keeps what was measured, fixes what was found
+and replaces special cases by general components that are tested before they become default.
+
+## What differs from FairAI
+
+`git diff --no-index AI/FairAI AI/ClaudeAI` shows every difference - the file names are the same on
+purpose. The log lines keep the prefixes `FairAI ...` and `FairBattleAI: ...` so that all tools in
+`arena/` read both AIs (the colour tells them apart).
+
+- **Play profile as a readable file:** `config/ai/claudeai/profile.json` (a copy is built into the
+  library). Layers: profile -> `CAI_PARAMS` (environment) -> the arena's per-player parameters.
+  `"useProfile": 0` leaves the profile out. Unknown parameter names are errors in the log.
+- **Fixes (on):** a battle in a town without a fort is played by our own search (`fieldTowns`);
+  Bloodlust goes to units that fight hand to hand, Precision to shooters (`casterTargets`); the
+  draw for random blessings is repeatable.
+- **Search over our next decisions** against map guards (`deepSearch`, `Combat/DeepSearch.h`) with
+  rolled damage (`rollDamage`): off until the guard benchmark carried it.
+- **Town buildings that raise hero stats** (Hall of Valhalla and the like) valued by what they give
+  (`heroBuildings`), **hero specialties** in the choice of heroes (`heroSpecialty`): off until whole
+  games carried them.
+
+The state of every proposal of the evaluation: `STATUS.md` (German, for the owner).
+
+## Rules (unchanged from FairAI)
+
+- No cheating: everything the AI knows about others comes through `Perception/`.
+  `python3 arena/check_fairness.py` must stay clean.
+- A new parameter is off until a test of sufficient size carried it; fixes of plain errors are on.
+  Every parameter has a comment in `Adventure/Params.h`: what, why, what was measured.
+- Tests: `arena/guard_bench.py` (battles against guards, paired), `arena/sprt.py` (sequential test
+  for whole games), `arena/ab_test.py`, `arena/unit_lab.py`.

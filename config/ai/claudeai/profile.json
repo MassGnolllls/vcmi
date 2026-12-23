@@ -1,0 +1,93 @@
+{
+	// Claude AI - play profile.
+	//
+	// Every entry sets one parameter of AI/ClaudeAI/Adventure/Params.h (its comment there says what the
+	// parameter does and what was measured). Parameters that are not listed keep their default.
+	// Layers, later ones win key by key: this file -> CAI_PARAMS (environment, JSON object) -> the
+	// arena's per-player parameters. "useProfile" : 0 in one of the later layers leaves this file out.
+	// A name that Params.h does not know is reported as an error in the log, never silently ignored.
+	//
+	// Rule of the project: an entry comes in here when a test carried it, or when the owner asked for it.
+
+	// --- 1. play package (owner's word of 2.12. and 4.12.2026; measured 62/5/5 against Nullkiller2 + BattleAI)
+	"statPlaces" : 1,
+	"collectorRing" : 2,
+	"dwellingRounds" : 1,
+	"supplyRuns" : 2,
+	"supplyShare" : 0.1,
+	"supplyWeek" : 1,
+	"scouts" : -2,
+
+	// --- 2. the owner's start file "spall" of 8.12.2026: his rules, each asked for by him
+	"formation" : 2,
+	"heroMerge" : 1,
+	"rehireLeader" : 1,
+	"manaCare" : 1,
+	"shooterStay" : 2,
+	"useTactics" : 1,
+	"spellCharge" : 1,
+	"safeExits" : 1,
+	"battleSettle" : 400,
+	"payEval" : 2,
+	"expPlaces" : 1,
+	"obeliskValue" : 2500,
+	"seerAsk" : 1000,
+	"artCarry" : 3,
+	"pathPickup" : 1,
+	"homeFirst" : 1,
+	"approachGuards" : 1,
+	"sites" : 1,
+	"garrisonBehind" : 1,
+	"heroesByWork" : 2,
+	"fightForecast" : 2,
+	"spellForecast" : 1,
+	"castForecast" : 1,
+	"slowForecast" : 1,
+	"firstShooter" : 2,
+	"mustPick" : 1,
+	"raiseDead" : 2,
+	"drainPlan" : 1,
+	"skeletonCare" : 1,
+	"riskCheck" : 1,
+	"skillOrder" : 1,
+	"raiseHold" : 1,
+	"upgradeRun" : 1,
+	"courierCare" : 1,
+	"casterForecast" : 1,
+	"islandRule" : 1,
+	"islandTowns" : 2,
+	"tradeRule" : 2,
+	"skillArtifacts" : 1,
+	"teleportCare" : 1,
+	"nightStops" : 1,
+	"capitalRule" : 1,
+	"guildRule" : 2,
+	"mineWeek" : 1,
+	"townReach" : 1,
+	"sideHeroes" : 1,
+	"boatSpells" : 1,
+	"portalRule" : 1,
+	"artSwap" : 1,
+	"enemyMobility" : 1,
+	"raiseNeutral" : 1,
+	"blowFirst" : 1,
+	"leaderChoice" : 1,
+	"scrollValue" : 1,
+	"smallMap" : 1,
+	"calibLeaders" : 1,
+	"breakout" : 4,
+
+	// --- 3. taken over from the lab state V170 / "GPT AI" (21.-23.12.2026). Not yet confirmed by a test of
+	//        sufficient size (direct comparison 7 wins, 7 losses, 2 open): candidates for the first ablation.
+	//        itinerary 64000132 is a decimal packing read by Itinerary.cpp: the last two digits (32) are the
+	//        mode, the hundreds digit (1) an extra switch, the leading 640 a set of flag bits.
+	"heroDuel" : 2,
+	"routePickup" : 3,
+	"tacticalTempo" : 6,
+	"itinerary" : 64000132,
+	"screenPolicy" : 3,
+	"campRecruit" : 100,
+	"battleNextPct" : 15
+
+	// --- 4. Claude AI's own additions come below once a test has carried them (see AI/ClaudeAI/STATUS.md)
+}

@@ -232,6 +232,13 @@ void ClientCommandManager::handleGoSolo(const std::string & argument, const std:
 			messages.push_back(extra && *extra ? std::string("gosolo: FairAI-Schalter aus der Startdatei: ") + extra
 				: std::string("gosolo: FairAI ohne Zusatz-Schalter (normale Version)"));
 		}
+		if(colourAI == "ClaudeAI" && color == humans.front())
+		{
+			// Claude AI plays its profile (config/ai/claudeai/profile.json); a start file may add switches (CAI_PARAMS)
+			const char * extra = std::getenv("CAI_PARAMS");
+			messages.push_back(extra && *extra ? std::string("gosolo: Claude AI mit Zusatz-Schaltern aus der Startdatei: ") + extra
+				: std::string("gosolo: Claude AI mit ihrem Spielprofil"));
+		}
 		client.installNewPlayerInterface(CDynLibHandler::getNewAI(colourAI), color);
 		client.soloColors.insert(color);
 	}

@@ -134,6 +134,7 @@ void CSettingsView::fillValidCombatAILibraries(QComboBox * comboBox, QString act
 
 #ifdef ENABLE_FAIR_AI
 	comboBox->addItem(tr("FairAI (experimental, plays without cheats)"), "FairAI");
+	comboBox->addItem(tr("Claude AI (experimental, plays without cheats)"), "ClaudeAI");
 #endif
 
 	fillValidAnyAILibraries(comboBox, activeAI);
@@ -155,6 +156,7 @@ void CSettingsView::fillValidAdventureAILibraries(QComboBox * comboBox, QString 
 
 #ifdef ENABLE_FAIR_AI
 	comboBox->addItem(tr("FairAI (experimental, plays without cheats)"), "FairAI");
+	comboBox->addItem(tr("Claude AI (experimental, plays without cheats)"), "ClaudeAI");
 #endif
 
 	fillValidAnyAILibraries(comboBox, activeAI);
