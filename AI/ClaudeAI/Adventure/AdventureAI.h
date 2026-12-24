@@ -1027,6 +1027,8 @@ private:
 	double monsterLoss(const CGHeroInstance * hero, const ObservedObject & monster, bool simulate = false) const;
 	/// How a fight against guards is forecast (parameter forecastPlans): as the combat AI will play it
 	Combat::SimSwitches simSwitches() const;
+	/// (screens) set while formations are compared: the forecasts made meanwhile are the detailed ones (four plans, guards by the model), whatever forecastPlans says
+	mutable bool forecastDetail = false;
 	Combat::ForecastOptions guardForecastOptions(bool detailed = false) const;
 	/// same for whatever guards a tile
 	double guardLoss(const CGHeroInstance * hero, const int3 & tile) const;

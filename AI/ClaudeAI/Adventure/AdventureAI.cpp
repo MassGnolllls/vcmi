@@ -5309,7 +5309,7 @@ Combat::ForecastOptions AdventureAI::guardForecastOptions(bool detailed) const
 	options.switches = simSwitches();
 	options.drain = params.drainPlan != 0;
 	options.casters = params.casterForecast != 0;
-	if(!params.forecastPlans && !detailed)
+	if(!params.forecastPlans && !detailed && !forecastDetail)
 		return options;
 	options.ownStances = 4;
 	// guards are played by the game's neutral battle AI - VCMI's BattleAI unless the game is set up otherwise
@@ -18543,6 +18543,19 @@ int AdventureAI::compareGoblinScreens(const CGHeroInstance * hero, const Observe
 		return 0;
 	const int lo = guard.minCount;
 	const int hi = guard.maxCount;
+	// (screens) Formations are compared by the forecast that plays the fight the way the combat AI plays
+	// it: four plans for us, the guards by the model. Measured on 557 guard battles with Stronghold
+	// armies and 558 with armies of every town (24.12.2026, arena/bench_baits.py): choosing by this
+	// forecast saves 0.0088 and 0.0056 of the army, choosing by the plain one (two plans, guards by
+	// their stance) 0.0073 and 0.0039; its mean error is 0.070 against 0.090.
+	struct DetailScope
+	{
+		bool & flag;
+		const bool before;
+		~DetailScope() { flag = before; }
+	} detailScope{forecastDetail, forecastDetail};
+	if(plain)
+		forecastDetail = true;
 	const auto [cost, downside, unsafe] = estimateScreens(hero, guard, source, available, 0);
 	// Keep the conservative upper forecast as a separate safety check.
 	// A guard judged too strong by the adventure planner is never engaged here.

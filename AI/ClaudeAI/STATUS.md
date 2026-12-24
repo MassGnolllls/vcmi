@@ -22,6 +22,7 @@ Kämpfe gegen Wachen mit HotA, Schwierigkeit 4, Startwert 9000; gepaart, Kampf f
 | `screens` nach Prognose, Stronghold-Armeen | 557 | −0,0090 ± 0,0049 (0,1626 → 0,1537) | **trägt**; ins Profil nur mit dem Wort des Nutzers |
 | `screens` nach Prognose, Armeen aller Städte | 558 | −0,0064 ± 0,0057 (0,1647 → 0,1583) | wie oben |
 | immer 1 / 2 / 3 Einzelkreaturen, Stronghold | 558 | −0,0049 / −0,0087 / −0,0095 | zwei genügen |
+| `screens` nach der einfachen Prognose (zwei Pläne) | 557 / 558 | −0,0073 ± 0,0056 / −0,0039 ± 0,0052 | `screens` vergleicht deshalb mit der genauen Prognose (vier Pläne, Wache nach Modell) |
 | ein einzelner Ogre Mage als Zauberer | 231 | +0,0019 ± 0,0117 | keine Regel gebaut |
 | `deepSearch 1`, `deepMargin` 0 / 10 / 30 / 60 / 100 | je 558 | −0,0033 / −0,0030 / −0,0052 / −0,0046 / −0,0010 | – |
 | `deepSearch 1`, `deepMargin 30`, frische Kämpfe | 558 | −0,0005 ± 0,0043; beide Sätze −0,0029 ± 0,0032 | **trägt nicht**, bleibt aus |
@@ -45,6 +46,8 @@ je Sitz; Gegner FairAI V170 mit dem GPT-Profil):
 | Claude AI im Standard, Sichtung (Startwerte 201–206) | 36 | 5 Siege, 7 Niederlagen, 24 offen | weder bestätigt noch widerlegt |
 | mit `screens` + `heroBuildings` + `heroSpecialty`, Sichtung | 36 | 10 Siege, 4 Niederlagen, 22 offen; gepaart +0,11 ± 0,14 | Kandidat |
 | dieselben drei Schalter, sequenzieller Test (50 % gegen 65 %, Startwerte ab 207) | 120 | 27 Siege, 21 Niederlagen, 72 offen (56 %, 95 %: 42–69 %); Kennzahl −0,41 bei ±2,94 | **nicht entschieden**; nach 20 Startwerten angehalten, fortsetzbar ab Startwert 227 |
+
+Die ganzen Partien liefen mit dem Stand davor: `screens` verglich dort noch nach der einfachen Prognose.
 
 Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 
@@ -75,7 +78,7 @@ Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 | K2 Würfeln statt Mittelwert | gebaut | `rollDamage` (aus): gewürfelter Schaden im Simulator, gleiche Würfel für alle verglichenen Züge. Bisher nur innerhalb von `deepSearch` genutzt; nicht einzeln gemessen. Moral, Glück, Blitz werden nicht gewürfelt. |
 | K3 Rundenplan je Stack | offen | |
 | K4 Wachen-Löser | gebaut | `deepSearch` (aus), `DeepSearch.h`: Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. `deepBeam`, `deepTop`, `deepBudget`, `deepMargin`. Die Messung trägt nicht (siehe oben). Der Plan wird nicht über Züge behalten, Übersteuerungen sind nicht entfernt. |
-| K5 Aufstellungs-Optimierer | teilweise | `screens` (aus): 1er-Stacks aus der billigsten Truppe für jede Armee, Anzahl nach Simulation dieses Kampfes. Reihenfolge der Plätze und Tactics-Phase nicht. |
+| K5 Aufstellungs-Optimierer | teilweise | `screens` (aus): 1er-Stacks aus der billigsten Truppe für jede Armee, Anzahl nach der genauen Prognose dieses Kampfes (vier Pläne, Wache nach Modell). Welcher Stack geteilt wird, die Reihenfolge der Plätze und die Tactics-Phase werden nicht gewählt. |
 | K6 Zauber in der Suche | offen | |
 | K7 Belagerungsmodul, Cyclops auf Mauern | offen | Die Engine erlaubt den Wandschuss für jede Einheit mit `CATAPULT`. Es fehlt ein Prüfstand: `--arena-genbattle` kennt keine Städte. Ohne Prüfstand keine Regel. |
 | K8 Gelernte Stellungsbewertung | offen | |
