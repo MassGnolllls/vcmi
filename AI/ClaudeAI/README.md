@@ -27,6 +27,11 @@ purpose. The log lines keep the prefixes `FairAI ...` and `FairBattleAI: ...` so
 - **Single creatures in front for any army** (`screens`): before a guard fight the main hero puts
   one or two single creatures of its cheapest stack in front where the forecast of that fight says
   so. Off; the offline test on the guard benchmark carried it (`arena/bench_baits.py`).
+- **Sieges** (all off; each carried by fresh sieges of `arena/siege_bench.py`): cyclops shoot at the
+  gate until it is down (`siegeShots`); single cyclops are set apart before the step into a walled
+  town (`siegeSingles`); our own search plays our shooters and flyers instead of VCMI's BattleAI
+  (`siegeSearch 3`, the simulator counts the wall penalty). Measured without gain and left off:
+  our own search behind our own walls (`siegeDefence`), a wall factor by fort level (`wallsByFort`).
 - **Search over our next decisions** against map guards (`deepSearch`, `Combat/DeepSearch.h`) with
   rolled damage (`rollDamage`): off - the guard benchmark has not carried it so far.
 - **Town buildings that raise hero stats** (Hall of Valhalla and the like) valued by what they give
