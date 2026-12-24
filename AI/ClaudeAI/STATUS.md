@@ -292,4 +292,4 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | T12 Fairness-Prüfung | fertig | `check_fairness.py` prüft `AI/FairAI`, `AI/ClaudeAI`, `AI/BattleAI`. Die Liste der Zeigerzugriffe fehlt. |
 | T13 Sichten mit Versuchsplan | gelaufen | Vier Sichtungen mit je 15 Themen (54, 144, 156 und 102 Partien), siehe oben. |
 | T14 Vermeidbarer Verlust | teilweise | `tools/cmp.py`, `tools/baits.py`: gleiche Kämpfe, mehrere Spielweisen, Kampf für Kampf. |
-| T15 Ablation des Profils | teilweise | Sichtung 4: 15 der 72 Regeln des Profils, 102 Partien. `smallMap` kostet, `mineWeek`, `homeFirst`, `scouts` tragen. Die übrigen 57 Regeln sind nicht geprüft. |
+| T15 Ablation des Profils | teilweise | Sichtung 1 und 4 nahmen zusammen 24 der 72 Einträge des Profils einzeln heraus (Sichtung 4: 17 Einträge in 15 Themen, 102 Partien). `smallMap` kostet, `mineWeek`, `homeFirst`, `scouts` tragen. 48 Einträge sind nicht geprüft. |
