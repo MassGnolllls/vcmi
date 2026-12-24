@@ -20,7 +20,7 @@ for n in (0, 1, 2):
         r = json.loads(line); b = (r.get('result') or {}).get('battle') or {}
         if not b.get('sides'): continue
         h = b['sides'][0]; won = b.get('winnerSide') == 'attacker'
-        key = re.sub(r'SHB\d$', '', r['map'].rsplit('/', 1)[-1].upper())
+        key = re.sub(r'(__\d+)[A-Z]+\d$', r'\1', r['map'].rsplit('/', 1)[-1].upper())  # the set's tag (SHB0, GAB1 ...) off
         p = r.get('planforecast')
         d[key] = (min(1.0, h['lostStrength'] / h['initialStrength']) if won else 1.0,
                   floss(p[2], p[3], p[0]) if p and len(p) >= 4 else None, won, h['initialStrength'])

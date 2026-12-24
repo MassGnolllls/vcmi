@@ -97,8 +97,10 @@ def cmd_gen(args) -> int:
                     # caster whose spell does not depend on its number casts once more per round this way
                     # (an ogre mage and its Bloodlust). Only where three or more are there and a slot is free.
                     if args.split:
-                        kind, _, times = args.split.partition(":")
-                        for _ in range(int(times or 1)):
+                        kind, _, times = args.split.rpartition(":")
+                        if not times.isdigit():  # "core:ogreMage" names a creature, "core:ogreMage:2" two of them
+                            kind, times = args.split, "1"
+                        for _ in range(int(times)):
                             donor = next((entry for entry in army if entry[0] == kind and entry[1] >= 3), None)
                             if len(army) >= 7 or not donor:
                                 break

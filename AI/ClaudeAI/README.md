@@ -19,11 +19,16 @@ purpose. The log lines keep the prefixes `FairAI ...` and `FairBattleAI: ...` so
 - **Play profile as a readable file:** `config/ai/claudeai/profile.json` (a copy is built into the
   library). Layers: profile -> `CAI_PARAMS` (environment) -> the arena's per-player parameters.
   `"useProfile": 0` leaves the profile out. Unknown parameter names are errors in the log.
+  The profile's section `"factions"` holds what a town plays differently, as data.
 - **Fixes (on):** a battle in a town without a fort is played by our own search (`fieldTowns`);
   Bloodlust goes to units that fight hand to hand, Precision to shooters (`casterTargets`); the
-  draw for random blessings is repeatable.
+  draw for random blessings is repeatable; what the simulator knows beyond plain damage belongs to
+  the player (`SimSwitches`), not to the process.
+- **Single creatures in front for any army** (`screens`): before a guard fight the main hero puts
+  one or two single creatures of its cheapest stack in front where the forecast of that fight says
+  so. Off; the offline test on the guard benchmark carried it (`arena/bench_baits.py`).
 - **Search over our next decisions** against map guards (`deepSearch`, `Combat/DeepSearch.h`) with
-  rolled damage (`rollDamage`): off until the guard benchmark carried it.
+  rolled damage (`rollDamage`): off - the guard benchmark has not carried it so far.
 - **Town buildings that raise hero stats** (Hall of Valhalla and the like) valued by what they give
   (`heroBuildings`), **hero specialties** in the choice of heroes (`heroSpecialty`): off until whole
   games carried them.
@@ -36,5 +41,9 @@ The state of every proposal of the evaluation: `STATUS.md` (German, for the owne
   `python3 arena/check_fairness.py` must stay clean.
 - A new parameter is off until a test of sufficient size carried it; fixes of plain errors are on.
   Every parameter has a comment in `Adventure/Params.h`: what, why, what was measured.
-- Tests: `arena/guard_bench.py` (battles against guards, paired), `arena/sprt.py` (sequential test
-  for whole games), `arena/ab_test.py`, `arena/unit_lab.py`.
+- Tests: `arena/guard_bench.py` (battles against guards; `gen --faction`, `--baits`, `--split`),
+  `arena/bench_compare.py` (two runs battle by battle), `arena/bench_kinds.py`, `arena/bench_baits.py`,
+  `arena/unit_lab.py --ai ClaudeAI` (simulator against the game), `arena/sprt.py` (sequential test for
+  whole games), `arena/game_compare.py`, `arena/make_faction_maps.py`, `arena/ab_test.py`.
+- Windows: `windows/` holds the installer for the package the workflow `fairai-windows.yml` publishes
+  as release `claudeai-latest` (input `package: ClaudeAI`). It never touches `fairai-latest`.

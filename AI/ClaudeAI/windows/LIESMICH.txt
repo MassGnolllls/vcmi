@@ -1,0 +1,42 @@
+Claude AI für VCMI 1.7.5 (Windows x64)
+======================================
+
+Was das ist
+-----------
+Eine eigene, unabhängige KI für Abenteuerkarte und Kampf. Sie ist aus dem Laborstand V170 von FairAI
+("GPT AI") entstanden und spielt ohne Schummeln. Im selben Paket liegt FairAI (Stand V170) zum Vergleich.
+Den Stand jedes Vorschlags aus der Evaluierung vom 23.12.2026 beschreibt AI/ClaudeAI/STATUS.md im Fork.
+
+Installieren
+------------
+"Claude AI installieren oder aktualisieren.bat" in einen Ordner deiner Wahl legen und doppelklicken.
+Die Datei
+  1. lädt das Paket aus dem Fork github.com/MassGnolllls/vcmi (Release "claudeai-latest") und prüft
+     seine Prüfsumme,
+  2. entpackt es in den Unterordner "VCMI-ClaudeAI" neben der Datei,
+  3. legt eigene Einstellungen im Unterordner "Einstellungen-ClaudeAI" an und trägt dort Claude AI als
+     Gegner auf der Abenteuerkarte ein,
+  4. legt die Verknüpfung "VCMI mit Claude AI" auf den Desktop.
+
+Was unverändert bleibt
+----------------------
+Deine VCMI-Installation, ihre Einstellungen, eine vorhandene FairAI- oder GPT-AI-Installation und deren
+Einstellungen. Spieldaten, Karten, Mods und Spielstände unter Dokumente\My Games\vcmi werden gemeinsam
+genutzt und nicht verändert.
+
+Das Spielprofil
+---------------
+VCMI-ClaudeAI\config\ai\claudeai\profile.json ist das Profil, mit dem Claude AI spielt. Die Datei ist
+lesbar und kommentiert. Ein Wert, den man dort ändert, gilt ab dem nächsten Start oder Laden einer
+Partie (Werte für den Kampf ab dem nächsten Kampf); ein Name, den die KI
+nicht kennt, steht als Fehler im Log (VCMI_Client_log.txt), statt stillschweigend ignoriert zu werden.
+
+Entfernen
+---------
+Die Ordner "VCMI-ClaudeAI" und "Einstellungen-ClaudeAI" und die Verknüpfung löschen. Mehr legt die
+Installation nicht an.
+
+Hinweis
+-------
+Das Installationsskript ist aus dem bewährten FairAI-Skript abgeleitet (andere Namen, eigener
+Einstellungsordner). Auf einem Windows-Rechner wurde diese Fassung noch nicht ausgeführt.

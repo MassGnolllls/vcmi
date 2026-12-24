@@ -4,15 +4,25 @@ name: FairAI Windows build
 # The resulting zip is available as an artifact of the workflow run.
 # Only on request (Actions tab > FairAI Windows build > Run workflow, or `gh workflow run`):
 # a build on every push meant some forty builds a day, most of them cancelled by the next push.
-# With "publish" the package also becomes the public download of this fork (release
-# "fairai-latest"), where the installer script in AI/FairAI/windows fetches it without a login.
+# With "publish" the package also becomes a public download of this fork: release "fairai-latest"
+# (package FairAI, fetched by the installer script in AI/FairAI/windows) or "claudeai-latest" (package
+# ClaudeAI, fetched by the one in AI/ClaudeAI/windows) - without a login.
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: 'Publish the package as release fairai-latest (public download)'
+        description: 'Publish the package as a release (public download), see "package"'
         type: boolean
         default: true
+      # Which release the package goes to. On this branch (claudeai) the default is ClaudeAI, so that a
+      # run with the defaults can never replace "fairai-latest" - the play package the owner has installed.
+      package:
+        description: 'ClaudeAI: release claudeai-latest. FairAI: release fairai-latest (the installed play package!)'
+        type: choice
+        options:
+          - ClaudeAI
+          - FairAI
+        default: ClaudeAI
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -324,22 +334,28 @@ jobs:
 
     # The package under fixed names in the release "fairai-latest" of this repository, with its
     # SHA-256 and the commit it was built from. Each run replaces the files of the run before.
-    - name: Publish package as release fairai-latest
+    - name: Publish package as release
       if: ${{ matrix.pack == 1 && inputs.publish }}
       env:
         GH_TOKEN: ${{ github.token }}
+        PACKAGE: ${{ inputs.package }}
       run: |
         cd "${{github.workspace}}/out/build/${{matrix.preset}}"
-        cp "${{ env.VCMI_PACKAGE_FILE_NAME }}.${{ matrix.extension }}" VCMI-FairAI-windows-x64.zip
-        sha256sum VCMI-FairAI-windows-x64.zip | cut -d' ' -f1 > VCMI-FairAI-windows-x64.sha256
-        printf '%s\n' "${{ github.sha }}" > VCMI-FairAI-version.txt
-        if ! gh release view fairai-latest --repo "${{ github.repository }}" > /dev/null 2>&1; then
-          gh release create fairai-latest --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
-            --title "VCMI 1.7.5 with FairAI - Windows x64 (latest build)" \
-            --notes "Built by the workflow 'FairAI Windows build'. VCMI-FairAI-version.txt names the commit the files were built from."
+        case "$PACKAGE" in
+          FairAI) RELEASE=fairai-latest ;;
+          ClaudeAI) RELEASE=claudeai-latest ;;
+          *) echo "unknown package '$PACKAGE'"; exit 1 ;;
+        esac
+        cp "${{ env.VCMI_PACKAGE_FILE_NAME }}.${{ matrix.extension }}" "VCMI-$PACKAGE-windows-x64.zip"
+        sha256sum "VCMI-$PACKAGE-windows-x64.zip" | cut -d' ' -f1 > "VCMI-$PACKAGE-windows-x64.sha256"
+        printf '%s\n' "${{ github.sha }}" > "VCMI-$PACKAGE-version.txt"
+        if ! gh release view "$RELEASE" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+          gh release create "$RELEASE" --repo "${{ github.repository }}" --target "${{ github.sha }}" --prerelease \
+            --title "VCMI 1.7.5 with $PACKAGE - Windows x64 (latest build)" \
+            --notes "Built by the workflow 'FairAI Windows build'. VCMI-$PACKAGE-version.txt names the commit the files were built from."
         fi
-        gh release upload fairai-latest --repo "${{ github.repository }}" --clobber \
-          VCMI-FairAI-windows-x64.zip VCMI-FairAI-windows-x64.sha256 VCMI-FairAI-version.txt
+        gh release upload "$RELEASE" --repo "${{ github.repository }}" --clobber \
+          "VCMI-$PACKAGE-windows-x64.zip" "VCMI-$PACKAGE-windows-x64.sha256" "VCMI-$PACKAGE-version.txt"
 
     - name: Upload AAB Artifact
       id: upload_aab
