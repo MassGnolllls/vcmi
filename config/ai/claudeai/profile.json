@@ -73,7 +73,7 @@
 	"blowFirst" : 1,
 	"leaderChoice" : 1,
 	"scrollValue" : 1,
-	"smallMap" : 1,
+	// ("smallMap" stood here: taken out on the owner's word of 24.12.2026 19:36, see group 4)
 	"calibLeaders" : 1,
 	"breakout" : 4,
 
@@ -89,9 +89,16 @@
 	"campRecruit" : 100,
 	"battleNextPct" : 15,
 
-	// --- 4. Claude AI's own additions come above this line once a test has carried them and the owner has
-	//        agreed (see AI/ClaudeAI/STATUS.md). Candidates with a measured gain (24.12.2026): "screens" : 1,
-	//        "siegeShots" : 1, "siegeSingles" : 2, "siegeSearch" : 3.
+	// --- 4. Claude AI's own additions: what a test carried and the owner agreed to (AI/ClaudeAI/STATUS.md).
+	//        Owner's word of 24.12.2026 19:36: the S-map build rule out, and "whatever gives the better
+	//        results" - the settings of sequential test 4, which won 40 : 20 against FairAI V170
+	//        (test 3, the same without "smallMap" : 0, ended 43 : 40).
+	"smallMap" : 0,
+	"siegeShots" : 1,
+	"siegeSingles" : 2,
+	"siegeSearch" : 3,
+	"screens" : 1,
+	"townWorth" : 1,
 
 	// --- 5. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town

@@ -6,6 +6,11 @@ Stand: 24.12.2026. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterla
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
 Test es trägt und der Nutzer zustimmt. Ausnahmen wie in der Übergabe vom 21.12.: behobene Fehler.
 
+**Im Profil seit 24.12.2026** (Wort des Nutzers von 19:36: `smallMap` heraus, sonst „was bessere Ergebnisse erzielt"):
+`smallMap 0`, `siegeShots 1`, `siegeSingles 2`, `siegeSearch 3`, `screens 1`, `townWorth 1` – die Einstellungen von Test 4
+(40 : 20 gegen FairAI V170). Geprüft: Das Profil spielt 49 Tage auf beiden Sitzen genau wie diese Einstellungen als
+Parameter. `siegeSingles` steht bewusst gegen die Regel „1er-Stacks nur bei unvermeidbaren Verlusten".
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -73,7 +78,7 @@ FairAI V170 mit dem GPT-Profil (dort `smallMap 1`). Startwerte 900–923, sonst 
 | Angriffe auf Städte mit 5.000+ Verteidigerwert, Armee 1,5- bis 2,5-fach | 70 (Claude AI) / 44 (FairAI) | gewonnen 100 % / 98 %; Verlust 0,281 / 0,361 | wie in Test 3 |
 
 Test 3 und Test 4 unterscheiden sich nur in `smallMap`: 43 : 40 mit der Regel, 40 : 20 ohne. `smallMap` ist eine Regel des
-Nutzers (8.12.2026); im Profil bleibt sie, bis er entscheidet.
+Nutzers (8.12.2026); er hat sie am 24.12.2026 19:36 aus dem Profil von Claude AI genommen.
 
 Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 
@@ -231,7 +236,7 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | K4 Wachen-Löser | gebaut | `deepSearch` (aus), `DeepSearch.h`: Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. `deepBeam`, `deepTop`, `deepBudget`, `deepMargin`. Die Messung trägt nicht (siehe oben). Der Plan wird nicht über Züge behalten, Übersteuerungen sind nicht entfernt. |
 | K5 Aufstellungs-Optimierer | teilweise | `screens` (aus): 1er-Stacks aus der billigsten Truppe für jede Armee, Anzahl nach der genauen Prognose dieses Kampfes (vier Pläne, Wache nach Modell). Welcher Stack geteilt wird, die Reihenfolge der Plätze und die Tactics-Phase werden nicht gewählt. |
 | K6 Zauber in der Suche | offen | |
-| K7 Belagerungsmodul, Cyclops auf Mauern | gebaut, gemessen | Prüfstand `arena/siege_bench.py` (Städte in `--arena-genbattle`). `siegeShots` (Cyclops aufs Tor), `siegeSingles` (einzelne Cyclops vor der Belagerung abteilen, Abenteuer-KI), `siegeSearch 3` (eigene Suche führt Schützen und Flieger; der Simulator kennt den Mauer-Malus): alle drei tragen auf frischen Belagerungen, alle aus bis zum Wort des Nutzers. `siegeDefence` ohne Wirkung. Offen: Läufer und der Weg durch die Bresche, Türme, Verteidigung, Helden mit Ballistics. |
+| K7 Belagerungsmodul, Cyclops auf Mauern | gebaut, gemessen | Prüfstand `arena/siege_bench.py` (Städte in `--arena-genbattle`). `siegeShots` (Cyclops aufs Tor), `siegeSingles` (einzelne Cyclops vor der Belagerung abteilen, Abenteuer-KI), `siegeSearch 3` (eigene Suche führt Schützen und Flieger; der Simulator kennt den Mauer-Malus): alle drei tragen auf frischen Belagerungen und stehen seit 24.12.2026 im Profil. `siegeDefence` ohne Wirkung. Offen: Läufer und der Weg durch die Bresche, Türme, Verteidigung, Helden mit Ballistics. |
 | K8 Gelernte Stellungsbewertung | offen | |
 | K9 Rechenzeit nach Bedeutung | offen | `deepBudget` ist eine feste Zahl von Durchläufen. |
 | K10 Regeln als Vorschläge | offen | |
