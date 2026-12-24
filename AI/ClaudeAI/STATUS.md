@@ -53,6 +53,84 @@ Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 
 
 
+## Belagerungen (24.12.2026, Prüfstand `arena/siege_bench.py`)
+
+Echte Belagerungen in der Arena: `--arena-genbattle` baut jetzt auch eine Stadt (Fort, Citadel oder Castle; Garnison
+allein oder mit Held). Ein Stronghold-Held greift Städte von je sechs anderen Fraktionen an; Garnison 30 % oder 60 % des
+Armeewerts; Stufe „mid" gegen Fort und Citadel, „late" gegen Citadel und Castle. Verteidiger: VCMIs BattleAI (er führt in
+jeder Belagerung auch die Truppen von FairAI und Nullkiller2). Gepaart, Belagerung für Belagerung; Verlust = Anteil des
+Armeewerts, verlorene Belagerung = 1,0; ± = 95 %. Sätze: `a` (192, Armeen wie sie kommen), `ck` (192, mit 6 bzw. 14 Cyclops
+Kings), frisch zur Bestätigung `b` (384) und `cx` (384), `cu`/`cs` (384 Paare: Kings in einem Stack / zwei einzelne
+abgeteilt), `nw` (192, Städte ohne Mauern, Garnison 40 / 80 %).
+
+| Was | Belagerungen | Ergebnis | Folge |
+|---|---|---|---|
+| Stand bisher (BattleAI führt unsere Truppen): Satz `a` / `ck` / `b` / `cx` | 192 / 192 / 384 / 384 | gewonnen 96 / 93 / 94 / 95 %, Verlust 0,315 / 0,390 / 0,341 / 0,347 | Belagerungen kosten das Doppelte eines Kampfs gegen Wachen (0,153) |
+| … nach Mauern (Satz `ck`): Fort / Citadel / Castle | 48 / 96 / 48 | 0,189 / 0,390 / 0,591; gewonnen 100 / 94 / 85 % | – |
+| … wer stirbt (Satz `a`) | 192 | Läufer 25 %, Flieger 58 %, Schützen 15 % ihres eigenen Werts | Flieger gehen allein hinein |
+| Cyclops schießen auf eine Mauer, bis ein Weg frei ist | 192 (`ck`) | −0,007 ± 0,015 | nein |
+| … danach weiter auf Türme und Keep | 192 | −0,034 ± 0,018 | – |
+| Cyclops schießen aufs Tor, bis irgendein Weg frei ist | 192 | −0,058 ± 0,020 | – |
+| … danach auf Türme und Keep | 192 | −0,066 ± 0,022 | – |
+| **Cyclops schießen aufs Tor, bis es fällt, dann wieder auf Truppen** (`siegeShots 1`) | 192 | −0,075 ± 0,022 (0,390 → 0,315; gewonnen 93 → 97 %) | Kandidat |
+| dieselbe Regel, frische Belagerungen (`cx`) | 384 | **−0,036 ± 0,013** (0,347 → 0,311) | **trägt** |
+| dieselbe Regel, Armeen wie sie kommen (`b`) | 384 | −0,009 ± 0,011 | wirkt nur, wo Cyclops da sind |
+| Flieger warten, bis die Läufer hineinkönnen | 192 (`ck`) / 192 (`a`) | +0,005 ± 0,009 / +0,012 ± 0,014 | nein, wieder ausgebaut |
+| **zwei einzelne Cyclops Kings abgeteilt** (`siegeSingles 2`), beide Seiten mit der Tor-Regel | 384 Paare | **−0,029 ± 0,014** (0,357 → 0,327); Castle −0,070 ± 0,030 (gewonnen 82 → 91 %) | **trägt** |
+| eigene Suche führt unsere Schützen (`siegeSearch 1`) | 192 (`a`) | −0,025 ± 0,011 | – |
+| eigene Suche führt unsere Flieger (`siegeSearch 2`) | 192 | −0,014 ± 0,015 | – |
+| eigene Suche führt unsere Läufer, sobald ein Weg frei ist (`siegeSearch 4`) | 192 | +0,023 ± 0,012 | nein |
+| **eigene Suche führt Schützen und Flieger** (`siegeSearch 3`) | 192 | −0,041 ± 0,013 (0,315 → 0,274) | Kandidat |
+| dasselbe, frische Belagerungen (`b`) | 384 | **−0,037 ± 0,012** (0,341 → 0,305) | **trägt** |
+| Tor-Regel und eigene Suche zusammen (`siegeShots 1` + `siegeSearch 3`), gegen die Tor-Regel allein | 384 (`cx`) | −0,034 ± 0,009 (0,311 → 0,277; gewonnen 96 → 98 %) | zusammen 0,347 → 0,277: ein Fünftel weniger Verlust |
+| Türme im Simulator (jede Runde Schaden auf die Einheit, die der Turm wählen würde), mit `siegeSearch 3` | 192 (`a`) / 384 (`b`) | −0,003 ± 0,008 / +0,005 ± 0,005 | kein Gewinn, wieder ausgebaut |
+| eigene Suche verteidigt hinter unseren Mauern (`siegeDefence 1`), Angreifer FairAI V170 | 192 | Verlust des Angreifers +0,005 ± 0,019 | kein Unterschied, bleibt aus |
+| Korrektur `fieldTowns` in Städten ohne Mauern, wir greifen an | 192 (`nw`) | an 0,218 (98 %), aus 0,330 (93 %): −0,112 ± 0,021 | Korrektur bleibt an |
+| … wir verteidigen (Angreifer FairAI V170) | 192 | Verlust des Angreifers an 0,410 (gewonnen 89 %), aus 0,330 (93 %): +0,080 ± 0,022 | Korrektur bleibt an |
+
+Warum das Tor: Hinter dem zerstörten Tor liegt kein Graben (die Brücke deckt ihn), hinter einer Bresche schon. Das Katapult
+zielt ohne Ballistics von selbst und trifft das Tor nie, solange eine Mauer steht (`Catapult::getPotentialTargets`). Ein
+Wandschuss ist gleich stark, ob ein Cyclops schießt oder zwanzig – deshalb lohnen einzelne.
+
+Prognosen: Die Feldprognose (ohne Mauern) verspricht für Satz `a` 0,062 Verlust, wirklich sind es 0,315. Die Abenteuer-KI
+schätzt Belagerungen aber nicht damit, sondern mit dem Quadratgesetz und einem Mauerfaktor 1,5 – der passt im Mittel
+(0,340 gegen 0,353 wirklich). Nach Mauern getrennt passen 1,24 (Fort), 1,57 (Citadel), 2,11 (Castle); als Schalter
+`wallsByFort` gebaut, in ganzen Partien aber eher schlechter (siehe Sichtung 2) → bleibt aus.
+
+## Sichtungen in ganzen Partien (24.12.2026)
+
+Claude AI gegen Claude AI, Karten `SH_S_1..3`, 112 Tage, Versuchsplan mit 15 Themen (`--duel-plan`): in jeder Partie ist
+jedes Thema bei genau einer Seite an. Wertung der Seite mit dem Thema: Sieg 1, Niederlage 0, offene Partie nach Material;
+± = 95 %. Eine Sichtung findet nur große Wirkungen.
+
+Sichtung 1 (54 Partien, 30 offen; von mir nach 9 Startwerten beendet, um Platz für Sichtung 2 zu machen):
+
+| Thema | Wertung | Siege : Niederlagen |
+|---|---|---|
+| Heldenwahl (`heroChoice 1`, `heroSpecialty 1`) | 0,601 ± 0,087 | 16 : 8 |
+| ohne `fieldTowns` | 0,567 ± 0,092 | 15 : 9 |
+| ohne `tacticalTempo` / ohne `casterTargets` / `screens 1` / ohne `itinerary` / `heroBuildings 1` | 0,519 / 0,513 / 0,512 / 0,504 / 0,502 (je ± 0,096) | – |
+| `campaignEdge 1.5` / `forecastPlans 1` / ohne `routePickup` / ohne `heroDuel` | 0,484 / 0,479 / 0,477 / 0,466 | – |
+| ohne `campRecruit`+`battleNextPct` / ohne `screenPolicy` / `primaryByArmy`+`artifactCare` / Nebenstädte-Paket | 0,461 / 0,458 / 0,449 / 0,443 | – |
+
+Sichtung 2 (138 Partien, 106 offen; Themen zum Beenden von Partien und Wiederholung der zwei auffälligen):
+
+| Thema | Wertung | Siege : Niederlagen | Folge |
+|---|---|---|---|
+| `townWorth 1` | 0,548 ± 0,047 | 17 : 15 | Kandidat, nicht gesichert |
+| `campaignEdge 2.0` | 0,528 ± 0,048 | 19 : 13 | Kandidat, nicht gesichert |
+| ohne `fieldTowns` | 0,516 ± 0,048 | 18 : 14 | Verdacht aus Sichtung 1 nicht bestätigt; im Kampf ist die Korrektur klar besser (oben) |
+| `siegeShots` (Tor, danach Türme) | 0,514 ± 0,048 | 20 : 12 | – |
+| `surrender 2` / `secondArmy 1` / `refillShare 0.4` / `muster 1` / `townKeep 1` / `siegePrize 3` / `threatSpend 1` | 0,513 / 0,508 / 0,501 / 0,491 / 0,488 / 0,488 / 0,482 | – | nichts zu sehen |
+| Heldenwahl | 0,482 ± 0,048 | 15 : 17 | Sichtung 1 nicht bestätigt; beide zusammen 0,515 |
+| `gather 2` | 0,477 ± 0,048 | 13 : 19 | eher schlechter |
+| `wallsByFort 1` | 0,465 ± 0,048 | 9 : 23 | schlechter, bleibt aus |
+| `race 1` | 0,386 ± 0,040 | 7 : 25 | **schadet** |
+
+Aus den Partiedaten (217 Partien bis dahin): 135 liefen ins Tageslimit. In ihnen ist die Gesamtarmee der stärkeren Seite
+im Median 1,46-mal so groß, ihr Hauptheld aber nur 1,10-mal so stark wie Hauptheld plus Garnisonen der schwächeren –
+die Truppen stehen verteilt. Städte werden fast nur mit mehr als 2,5-facher Überlegenheit angegriffen.
+
 ## Stufe 0 – Sichern und aufräumen
 
 | Punkt | Stand | Was getan wurde |
@@ -80,7 +158,7 @@ Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 | K4 Wachen-Löser | gebaut | `deepSearch` (aus), `DeepSearch.h`: Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. `deepBeam`, `deepTop`, `deepBudget`, `deepMargin`. Die Messung trägt nicht (siehe oben). Der Plan wird nicht über Züge behalten, Übersteuerungen sind nicht entfernt. |
 | K5 Aufstellungs-Optimierer | teilweise | `screens` (aus): 1er-Stacks aus der billigsten Truppe für jede Armee, Anzahl nach der genauen Prognose dieses Kampfes (vier Pläne, Wache nach Modell). Welcher Stack geteilt wird, die Reihenfolge der Plätze und die Tactics-Phase werden nicht gewählt. |
 | K6 Zauber in der Suche | offen | |
-| K7 Belagerungsmodul, Cyclops auf Mauern | offen | Die Engine erlaubt den Wandschuss für jede Einheit mit `CATAPULT`. Es fehlt ein Prüfstand: `--arena-genbattle` kennt keine Städte. Ohne Prüfstand keine Regel. |
+| K7 Belagerungsmodul, Cyclops auf Mauern | gebaut, gemessen | Prüfstand `arena/siege_bench.py` (Städte in `--arena-genbattle`). `siegeShots` (Cyclops aufs Tor), `siegeSingles` (einzelne Cyclops vor der Belagerung abteilen, Abenteuer-KI), `siegeSearch 3` (eigene Suche führt Schützen und Flieger; der Simulator kennt den Mauer-Malus): alle drei tragen auf frischen Belagerungen, alle aus bis zum Wort des Nutzers. `siegeDefence` ohne Wirkung. Offen: Läufer und der Weg durch die Bresche, Türme, Verteidigung, Helden mit Ballistics. |
 | K8 Gelernte Stellungsbewertung | offen | |
 | K9 Rechenzeit nach Bedeutung | offen | `deepBudget` ist eine feste Zahl von Durchläufen. |
 | K10 Regeln als Vorschläge | offen | |
@@ -95,7 +173,7 @@ Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 |---|---|---|
 | 1 Simulator für Stronghold | teilweise | Siehe K1. |
 | 2 Ogre Magi | teilweise | Ziel berichtigt (`casterTargets`). Einzelne Ogre Magi als Zauberer: offen (gehört zu K5). |
-| 3 Belagerungen selbst spielen | offen | Siehe K7. |
+| 3 Belagerungen selbst spielen | teilweise | Siehe K7 und den Abschnitt Belagerungen. |
 | 4 Hall of Valhalla | gebaut | `heroBuildings` (aus): Stadtgebäude, die einem besuchenden Helden etwas geben, zählen nach dem, was sie geben, statt pauschal 100. |
 | 5 Spezialitäten bei der Heldenwahl | gebaut | `heroSpecialty` (aus), `specialtyCombat`, `specialtyCreature`: Wert aus den Boni der Spezialität (Kreatur, Schaden, Bewegung) in Tavern und Führungswahl. |
 | 6 Bauplaner | offen | Siehe A4. |
@@ -115,7 +193,7 @@ Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 | A6 Truppen-Logistik | offen |
 | A7 Bedrohungsmodell | offen |
 | A8 Gegner finden | offen |
-| A9 Partien beenden | offen |
+| A9 Partien beenden | offen – die vorhandenen Schalter dafür (`gather`, `muster`, `secondArmy`, `refillShare`, `townKeep`, `race`, `siegePrize`, `threatSpend`, `surrender`) zeigen in Sichtung 2 keinen Gewinn, `race` und `wallsByFort` schaden; `townWorth` und `campaignEdge 2.0` sind Kandidaten |
 | A10 Aufräumen und automatisch einstellen | offen |
 | A11 Regeln als lesbarer Plan | offen |
 | A12 Siegprognose, Schattenmodus | offen |
@@ -139,6 +217,6 @@ Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 | T10 Der Nutzer als Maßstab | offen | Braucht Par-Werte des Nutzers. |
 | T11 Rechenort | – | Alles in der Cloud-Umgebung; Zweitrechner bleibt pausiert. |
 | T12 Fairness-Prüfung | fertig | `check_fairness.py` prüft `AI/FairAI`, `AI/ClaudeAI`, `AI/BattleAI`. Die Liste der Zeigerzugriffe fehlt. |
-| T13 Sichten mit Versuchsplan | offen | Werkzeug vorhanden (`--duel-plan`), nicht gelaufen. |
+| T13 Sichten mit Versuchsplan | gelaufen | Zwei Sichtungen mit je 15 Themen (54 und 138 Partien), siehe oben. |
 | T14 Vermeidbarer Verlust | teilweise | `tools/cmp.py`, `tools/baits.py`: gleiche Kämpfe, mehrere Spielweisen, Kampf für Kampf. |
 | T15 Ablation des Profils | offen | |
