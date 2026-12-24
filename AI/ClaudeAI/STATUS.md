@@ -191,6 +191,21 @@ einer Seite eine Regel des Profils heraus; über 0,5 heißt: ohne die Regel bess
 Warum `smallMap` kostet, an einer Partie gezeigt (gleiche Karte, gleicher Startwert): ohne die Regel steht das Capitol an
 Tag 18 statt 27 und das Behemoth Lair an Tag 21 statt 31; an Tag 21 ist das Einkommen 6.000 statt 2.500 am Tag.
 
+Sichtung 5 – weitere Einträge des Profils auf dem neuen Profil (144 Partien, 89 offen; Stand `p1`: ohne `smallMap`, mit
+den fünf Schaltern). Über 0,5 heißt wieder: ohne die Regel besser.
+
+| Thema | Wertung | Siege : Niederlagen | Folge |
+|---|---|---|---|
+| ohne `firstShooter` | **0,598 ± 0,064** | 37 : 18 | Kandidat, Test 5 |
+| ohne `riskCheck` | 0,577 ± 0,065 | 35 : 20 | Kandidat, Test 5 |
+| ohne `courierCare` | 0,556 ± 0,067 (Sichtung 4: 0,538) | 35 : 20 | Kandidat, Test 5 |
+| ohne `expPlaces`+`statPlaces` | 0,550 ± 0,067 | 35 : 20 | noch einmal sichten |
+| ohne `skillOrder`+`skillArtifacts` / `dwellingRounds` / `leaderChoice`+`rehireLeader` / `capitalRule` | 0,542 / 0,527 / 0,516 / 0,513 | – | nichts Sicheres; `capitalRule` aus Sichtung 4 nicht bestätigt |
+| ohne `shooterStay` / `formation`+`useTactics` / `guildRule` / `heroMerge` | 0,482 / 0,481 / 0,472 / 0,471 | – | – |
+| `incomeHorizonDays 45` | 0,459 ± 0,067 | 25 : 30 | nein |
+| ohne `safeExits`+`nightStops` | 0,456 ± 0,067 | 23 : 32 | die Regeln tragen eher |
+| ohne `collectorRing` | **0,393 ± 0,063** | 15 : 40 | die Regel trägt klar |
+
 Kämpfe gegen Wachen, vorhandene Plan-Schalter (Stronghold-Satz, 1.116 Kämpfe, gepaart gegen den Standard 0,1526):
 
 | Was | Ergebnis | Folge |
@@ -295,6 +310,6 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | T10 Der Nutzer als Maßstab | offen | Braucht Par-Werte des Nutzers. |
 | T11 Rechenort | – | Alles in der Cloud-Umgebung; Zweitrechner bleibt pausiert. |
 | T12 Fairness-Prüfung | fertig | `check_fairness.py` prüft `AI/FairAI`, `AI/ClaudeAI`, `AI/BattleAI`. Die Liste der Zeigerzugriffe fehlt. |
-| T13 Sichten mit Versuchsplan | gelaufen | Vier Sichtungen mit je 15 Themen (54, 144, 156 und 102 Partien), siehe oben. |
+| T13 Sichten mit Versuchsplan | gelaufen | Fünf Sichtungen mit je 15 Themen (54, 144, 156, 102 und 144 Partien), siehe oben. |
 | T14 Vermeidbarer Verlust | teilweise | `tools/cmp.py`, `tools/baits.py`: gleiche Kämpfe, mehrere Spielweisen, Kampf für Kampf. |
-| T15 Ablation des Profils | teilweise | Sichtung 1 und 4 nahmen zusammen 24 der 72 Einträge des Profils einzeln heraus (Sichtung 4: 17 Einträge in 15 Themen, 102 Partien). `smallMap` kostet, `mineWeek`, `homeFirst`, `scouts` tragen. 48 Einträge sind nicht geprüft. |
+| T15 Ablation des Profils | teilweise | Sichtung 1, 4 und 5 nahmen zusammen 41 der 72 Einträge des alten Profils einzeln oder paarweise heraus. `smallMap` kostet (heraus seit 24.12.), `firstShooter`, `riskCheck`, `courierCare` kosten eher (Test 5); `collectorRing`, `mineWeek`, `homeFirst`, `scouts` tragen. 31 Einträge sind nicht geprüft. |
