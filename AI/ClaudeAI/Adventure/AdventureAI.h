@@ -525,6 +525,7 @@ private:
 		std::map<ObjectInstanceID, int> tried; ///< heroes a meeting brought nothing from, and the day of that meeting
 		std::set<ObjectInstanceID> visited;    ///< towns loaded on this round (every town once; a new round after a week of waiting)
 		int roundDay = 0;
+		ObjectInstanceID waitTown;               ///< the town of ours it waits in because the road to the main hero is not safe for it: the main hero comes for the troops if its own road is
 	};
 	std::optional<Rally> rally;
 	int rallyLog = -1;

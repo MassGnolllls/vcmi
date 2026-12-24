@@ -7540,6 +7540,24 @@ void AdventureAI::updateThreats()
 					logAi->info("FairAI %s day %d: muster over", me.toString(), today);
 			}
 		}
+		// (rally) The rally's hero waits in a town of ours with troops worth a good part of the leader's
+		// army because the enemy's main hero is stronger than it is: the leader comes for them, however
+		// far that town is - if its own road is safe, which is judged as for any target of its.
+		if(params.rally && rally && rally->waitTown.hasValue() && leader && !musterTown.hasValue())
+		{
+			const CGHeroInstance * carrier = ownHero(rally->hero);
+			const CGTownInstance * waitTown = carrier ? carrier->getVisitedTown() : nullptr;
+			if(waitTown && waitTown->id == rally->waitTown && leader->getVisitedTown() != waitTown
+				&& transferGain(leader, carrier) >= params.rallyShare * std::max(1.0, static_cast<double>(leader->getArmyStrength())))
+			{
+				musterTown = waitTown->id;
+				musterUrgent = true;
+				if(musterTown != musterBefore)
+					logAi->info("FairAI %s day %d: rally - %s waits in %s with %llu the main hero could use (it leads %llu): the main hero goes there for them", me.toString(), today,
+						carrier->getNameTranslated(), waitTown->getNameTranslated(), static_cast<unsigned long long>(carrier->getArmyStrength()),
+						static_cast<unsigned long long>(leader->getArmyStrength()));
+			}
+		}
 	}
 	// Does an enemy still have towns we have not found? Every enemy in the game has at least one
 	// (or is about to drop out); the thieves' guild ranks the players by their number of towns.
@@ -10123,6 +10141,34 @@ bool AdventureAI::rallyRoadSafe(const CGHeroInstance * hero, const CGPathNode * 
 	if(!hero || !node || !node->reachable())
 		return false;
 	const double army = static_cast<double>(hero->getArmyStrength());
+	// An enemy hero shut in: it stands in a town of its own and our main hero stands within a day's
+	// march of that town, strong enough to take it the day its defender is gone (half that hero's
+	// strength). It can sortie and be back by night, no more: beyond half a day's march of its town
+	// it does not count for this road. (In a replayed game the rally's hero waited at home for three
+	// weeks with 218,000 to 526,000 for an enemy of 317,000 to 477,000 that did not leave its last
+	// town once, while the main hero stood before that town with as much again.)
+	ObjectInstanceID shutIn;
+	int3 shutPos(-1);
+	double shutReach = 0;
+	double shutStrength = 0;
+	if(const CGHeroInstance * leader = ownHero(mainHero); leader && hero->id != mainHero)
+	{
+		for(const Threat & t : threats)
+		{
+			if(t.age > 1 || t.strength <= shutStrength || leader->visitablePos().z != t.pos.z || leader->visitablePos().dist2d(t.pos) > t.reach
+				|| fieldStrength(leader) < 0.5 * t.strength)
+				continue;
+			bool inTown = false;
+			for(const auto & [id, object] : perception.knownObjects())
+				inTown = inTown || (object.type == Obj::TOWN && isEnemy(object.owner) && object.visitablePos == t.pos);
+			if(!inTown)
+				continue;
+			shutIn = t.hero;
+			shutPos = t.pos;
+			shutReach = t.reach;
+			shutStrength = t.strength;
+		}
+	}
 	int turns = -1;
 	for(const CGPathNode * n = node; n && n->theNodeBefore; n = n->theNodeBefore)
 	{
@@ -10131,8 +10177,13 @@ bool AdventureAI::rallyRoadSafe(const CGHeroInstance * hero, const CGPathNode * 
 		if(n->turns == turns)
 			continue;
 		turns = n->turns;
-		const double stand = defenceAt(hero, n->coord) + (n == node ? together : 0.0);
-		if(threatAt(n->coord, ObjectInstanceID(), true) > tolerance(hero) * stand)
+		// (the measure of a hero that leads - heroTolerance: what it carries is a main army's worth; with
+		// nine tenths of that, a rally of 526,000 waited for an enemy of 477,000)
+		const double limit = (params.heroModel ? params.heroTolerance : tolerance(hero)) * (defenceAt(hero, n->coord) + (n == node ? together : 0.0));
+		double threat = threatAt(n->coord, ObjectInstanceID(), true);
+		if(threat > limit && shutIn.hasValue() && !(n->coord.z == shutPos.z && n->coord.dist2d(shutPos) <= 0.5 * shutReach))
+			threat = threatAt(n->coord, shutIn, true);
+		if(threat > limit)
 			return false;
 	}
 	return true;
@@ -10297,6 +10348,7 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 	// today's part of the rally: load where it stands, on to the next town that holds troops (every
 	// town once a round), and when none is left, to the main hero
 	bool delivered = false;
+	bool waiting = false; // (the road to the main hero is not safe for this army today)
 	std::set<ObjectInstanceID> attempted; // (what was gone for today: nothing twice a day)
 	auto todayStop = [](const CGPathNode * node) -> int3
 	{
@@ -10475,6 +10527,7 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 			}
 			else if(!attempted.count(mainHero))
 			{
+				waiting = true;
 				if(rally->waitLog != today)
 				{
 					rally->waitLog = today;
@@ -10577,6 +10630,11 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 			gateway.waitTillFree();
 	}
 	hero = ownHero(heroId);
+	// (waiting behind our walls: the main hero comes for the troops if its own road is safe - see the muster)
+	rally->waitTown = ObjectInstanceID();
+	if(hero && waiting)
+		if(const auto * town = hero->getVisitedTown(); town && town->tempOwner == me)
+			rally->waitTown = town->id;
 	if(hero)
 		logAi->info("FairAI %s: %s (rally) ends at %s, army %llu, in the field %.0f, known threat %.0f%s", me.toString(), hero->getNameTranslated(), hero->visitablePos().toString(),
 			static_cast<unsigned long long>(hero->getArmyStrength()), fieldStrength(hero), threatAt(hero->visitablePos(), ObjectInstanceID(), true), hero->getVisitedTown() ? ", in town" : "");
@@ -13839,6 +13897,10 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 				return waiting * params.goldPerArmyValue * params.ferryFactor * armyFactor * reinforcementBoost(waiting);
 			}
 			double troops = townTroops(town, hero);
+			// (rally) the rally's hero waiting in this town's gate holds what the main hero comes for
+			if(params.rally && rally && isMain(hero) && town->id == musterTown && rally->waitTown == town->id)
+				if(const CGHeroInstance * gate = town->getVisitingHero(); gate && gate->id == rally->hero)
+					troops += transferGain(hero, gate);
 			// (relayChain) What grows in a town where a link of the chain stands comes to the main hero:
 			// it does not walk home for it - unless the chain is short of links, or nothing has come
 			// for ten days.
