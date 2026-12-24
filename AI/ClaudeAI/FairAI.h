@@ -80,6 +80,9 @@ public:
 	void waitTillFree();
 	/// (battleSettle) a quiet time after every battle before the next request
 	void setBattleSettle(int ms) { status.setSettle(ms); }
+	/// (moveWait) wait for the server's notice that a hero's movement is done
+	void setMoveWait(bool on) { moveWait = on; }
+	void playerBlocked(int reason, bool start) override;
 	/// Throws if the turn was interrupted (game over, shutdown)
 	void checkInterruption();
 
@@ -89,6 +92,7 @@ private:
 	std::unique_ptr<Perception> perception;
 	std::unique_ptr<AdventureAI> adventure; // after perception: destroyed first
 	Status status;
+	std::atomic<bool> moveWait{false};
 	BattleSide battleSide = BattleSide::NONE;
 	uint64_t battleOwnStrength = 0; ///< our army strength when the battle started (loss calibration log)
 	uint64_t battleEnemyStrength = 0;

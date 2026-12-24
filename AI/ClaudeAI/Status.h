@@ -54,6 +54,7 @@ class Status
 	std::map<int, QueryID> requestToQueryID;
 	std::vector<ObjectInstanceID> objectsBeingVisited;
 	bool ongoingHeroMovement = false;
+	std::chrono::steady_clock::time_point changedAt; ///< the last change of what the turn waits for (a movement notice that never ends must not stall the game)
 	bool havingTurn = false;
 
 public:

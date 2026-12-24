@@ -105,6 +105,19 @@
 	//        belongs here as data, not into the code as a test of the town's name.
 	"factions" :
 	{
-		"core:stronghold" : {}
+		// Sequential test 5 of 24.12.2026 (ClaudeAI against itself, Stronghold on SH_S_1..3, 112 days, both
+		// seats; fixed before the first game: 50 % against 65 % of the decided games): without these
+		// three entries 25 won, 9 lost, 50 undecided - accepted for the side without them. They were
+		// taken out together after the fifth screening, where each one alone leaned the same way (without
+		// firstShooter 0.598 +- 0.064, without riskCheck 0.577 +- 0.065, without courierCare 0.556 +- 0.067);
+		// which of the three carries how much is not measured. All three are rules of the owner (3.12.,
+		// 4.12. and 5.12.2026): for the other towns they stay as he set them - measured for Stronghold only.
+		// On the owner's word of 24.12.2026 19:36 ("whatever gives the better results").
+		"core:stronghold" :
+		{
+			"firstShooter" : 0,
+			"riskCheck" : 0,
+			"courierCare" : 0
+		}
 	}
 }

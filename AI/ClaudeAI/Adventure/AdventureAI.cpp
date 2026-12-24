@@ -579,6 +579,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("obeliskValue", obeliskValue);
 	read("firstShooter", firstShooter);
 	read("battleSettle", battleSettle);
+	read("moveWait", moveWait);
 	read("rehireLeader", rehireLeader);
 	read("mustPick", mustPick);
 	read("heroDuel", heroDuel);
@@ -744,6 +745,7 @@ AdventureAI::AdventureAI(FairAIGateway & gateway, std::shared_ptr<CCallback> cb,
 	// (this->cb: the argument of the same name has been moved from)
 	params.loadOverrides(me.getNum(), startFaction(this->cb ? this->cb->getStartInfo() : nullptr, me));
 	gateway.setBattleSettle(params.battleSettle);
+	gateway.setMoveWait(params.moveWait != 0);
 	statsFile = std::getenv("FAI_STATS"); // the test bench asks for statistics of this game
 	if(statsFile && !*statsFile)
 		statsFile = nullptr;

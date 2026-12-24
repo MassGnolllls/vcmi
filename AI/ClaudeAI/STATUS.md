@@ -11,6 +11,12 @@ Test es trägt und der Nutzer zustimmt. Ausnahmen wie in der Übergabe vom 21.12
 (40 : 20 gegen FairAI V170). Geprüft: Das Profil spielt 49 Tage auf beiden Sitzen genau wie diese Einstellungen als
 Parameter. `siegeSingles` steht bewusst gegen die Regel „1er-Stacks nur bei unvermeidbaren Verlusten".
 
+**Für Stronghold seit 24.12.2026 22:40** (Abschnitt `factions` → `core:stronghold` des Profils): `firstShooter 0`,
+`riskCheck 0`, `courierCare 0` – das Ergebnis von Test 5 (25 : 9 für die Seite ohne die drei Regeln, siehe unten). Alle
+drei sind Regeln des Nutzers (3.12., 4.12., 5.12.2026); für die anderen Städte gelten sie unverändert, gemessen ist nur
+Stronghold. Geprüft: Das Profil spielt wie diese drei Einstellungen als Parameter (die Partie mit Claude AI auf Blau nimmt
+bei gleichem Startwert zwei Verläufe – beide Stände nehmen dieselben zwei; Ursache siehe „Wiederholbarkeit").
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -83,6 +89,28 @@ Nutzers (8.12.2026); er hat sie am 24.12.2026 19:36 aus dem Profil von Claude AI
 Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 
 
+
+Sequenzieller Test 5 (24.12.2026 21:31–22:35, vor der ersten Partie festgelegt): Claude AI gegen Claude AI, beide mit dem
+Profil vom Abend (`p2`), eine Seite zusätzlich mit `firstShooter 0`, `riskCheck 0`, `courierCare 0` – die drei Einträge,
+deren Herausnahme in Sichtung 5 am besten abschnitt. Karten `SH_S_1..3`, beide Sitze, 112 Tage, Startwerte 1300–1313.
+H0 50 %, H1 65 % der entschiedenen Partien, α = β = 0,05.
+
+| | Wert |
+|---|---|
+| Partien | 84 |
+| Siege : Niederlagen der Seite ohne die drei Regeln | **25 : 9**, 50 offen |
+| Anteil an den entschiedenen Partien | 73,5 % (95 %: 57–85 %) |
+| Kennzahl des Tests | +3,35 (Grenzen ±2,94) → **H1 angenommen** |
+
+Was der Test nicht sagt: welche der drei Regeln wie viel kostet (sie wurden gemeinsam herausgenommen); ob es gegen andere
+Gegner, auf größeren Karten oder mit anderen Städten ebenso ist.
+
+**Wiederholbarkeit.** Dieselbe Partie mit demselben Startwert nimmt gelegentlich zwei Verläufe (fünf Läufe: drei und zwei).
+Ursache gefunden (Logs zweier Läufe verglichen, erste Abweichung an Tag 24): Der Flächenschuss eines Magog trifft drei
+Stacks, und das Spiel selbst arbeitet sie von Lauf zu Lauf in anderer Reihenfolge ab – der gewürfelte Schaden fällt dann
+anders. Das liegt im Spiel (Server), nicht in der KI; es bringt Rauschen in die Tests, aber keine Schieflage. Die
+Vermutung „feste Wartezeit nach Kämpfen" (`battleSettle`) hat sich nicht bestätigt: mit `moveWait 1` und `battleSettle 0`
+bleiben beide Verläufe.
 
 ## Belagerungen (24.12.2026, Prüfstand `arena/siege_bench.py`)
 

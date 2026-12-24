@@ -542,6 +542,15 @@ void FairAIGateway::requestRealized(PackageApplied * pa)
 		status.receivedAnswerConfirmation(pa->requestID, pa->result);
 }
 
+void FairAIGateway::playerBlocked(int reason, bool start)
+{
+	// (moveWait) The server tells the player when the movement of one of its heroes begins and when
+	// all of it is done - the battle against the guards, the visit of what lies behind them, every
+	// question on the way. The turn thread waits for that (Status::waitTillFree).
+	if(moveWait && reason == PlayerBlocked::ONGOING_MOVEMENT)
+		status.setMove(start);
+}
+
 void FairAIGateway::heroVisit(const CGHeroInstance * visitor, const CGObjectInstance * visitedObj, bool start)
 {
 	status.heroVisit(visitedObj, start);

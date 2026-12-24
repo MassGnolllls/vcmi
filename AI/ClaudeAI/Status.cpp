@@ -60,6 +60,7 @@ void Status::addQuery(QueryID id, const std::string & description)
 	remainingQueries[id] = description;
 	cv.notify_all();
 	logAi->debug("FairAI: query %d added (%s), open queries: %d", id.getNum(), description, remainingQueries.size());
+	changedAt = std::chrono::steady_clock::now();
 }
 
 void Status::removeQuery(QueryID id)
@@ -67,6 +68,7 @@ void Status::removeQuery(QueryID id)
 	remainingQueries.erase(id);
 	cv.notify_all();
 	logAi->debug("FairAI: query %d answered, open queries: %d", id.getNum(), remainingQueries.size());
+	changedAt = std::chrono::steady_clock::now();
 }
 
 void Status::attemptedAnsweringQuery(QueryID id, int answerRequestID)
@@ -109,6 +111,7 @@ void Status::heroVisit(const CGObjectInstance * obj, bool started)
 		// start/end notifications are guaranteed to be stack-ordered
 		objectsBeingVisited.pop_back();
 	}
+	changedAt = std::chrono::steady_clock::now();
 	cv.notify_all();
 }
 
@@ -116,6 +119,7 @@ void Status::setMove(bool ongoing)
 {
 	std::unique_lock lock(mx);
 	ongoingHeroMovement = ongoing;
+	changedAt = std::chrono::steady_clock::now();
 	cv.notify_all();
 }
 
@@ -154,6 +158,14 @@ void Status::waitTillFree()
 	{
 		cv.wait_for(lock, std::chrono::milliseconds(10));
 		turnInterruption.interruptionPoint();
+		// (moveWait) nothing but the movement notice is open, and nothing has changed for twenty seconds:
+		// the notice of its end is lost - go on rather than stall the game
+		if(ongoingHeroMovement && battle == BattleState::NO_BATTLE && remainingQueries.empty() && objectsBeingVisited.empty()
+			&& std::chrono::steady_clock::now() - std::max(changedAt, battleEndedAt) > std::chrono::seconds(20))
+		{
+			logAi->warn("FairAI: the server's notice that a hero's movement has ended did not come within 20 seconds - going on");
+			ongoingHeroMovement = false;
+		}
 	}
 }
 
