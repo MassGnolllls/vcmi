@@ -624,6 +624,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("leaderMargin", leaderMargin);
 	read("scrollValue", scrollValue);
 	read("smallMap", smallMap);
+	read("hallFirst", hallFirst);
+	read("cityHallFirst", cityHallFirst);
 	read("calibLeaders", calibLeaders);
 	read("fleeAll", fleeAll);
 	read("courierFund", courierFund);
@@ -20239,6 +20241,26 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 				for(const auto & entry : options)
 					top = std::max(top, entry.second.score);
 				options[step] = Option{step, state, 2.0 * top + 1.0, info->buildings.at(goal)->getNameTranslated() + ", the first shooters, " + std::to_string(steps) + " step(s)"};
+			}
+		}
+	}
+
+	// (hallFirst, cityHallFirst) trial: the halls before everything else - income from the first days on
+	if((params.hallFirst || params.cityHallFirst) && (params.hallFirst >= 2 || !capitalTown.hasValue() || town->id == capitalTown))
+	{
+		const bool capital = !capitalTown.hasValue() || town->id == capitalTown;
+		const BuildingID goal = params.cityHallFirst && capital && !town->hasBuilt(BuildingID::CITY_HALL) && !town->hasBuilt(BuildingID::CAPITOL)
+			? BuildingID::CITY_HALL : BuildingID::TOWN_HALL;
+		if(!town->hasBuilt(goal) && !town->hasBuilt(BuildingID::CITY_HALL) && !town->hasBuilt(BuildingID::CAPITOL) && info->buildings.count(goal))
+		{
+			const auto [step, steps] = nextStepTo(town, goal);
+			const EBuildingState state = cb->canBuildStructure(town, step);
+			if((state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES) && info->buildings.count(step) && step != BuildingID::GRAIL)
+			{
+				double top = 0;
+				for(const auto & entry : options)
+					top = std::max(top, entry.second.score);
+				options[step] = Option{step, state, 2.0 * top + 1.0, info->buildings.at(goal)->getNameTranslated() + " first, " + std::to_string(steps) + " step(s)", true};
 			}
 		}
 	}
