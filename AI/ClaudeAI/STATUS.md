@@ -9,7 +9,46 @@ Test es trägt und der Nutzer zustimmt. Ausnahmen wie in der Übergabe vom 21.12
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
-@@MESSUNGEN@@
+## Messungen (24.12.2026, Cloud-Umgebung)
+
+Kämpfe gegen Wachen mit HotA, Schwierigkeit 4, Startwert 9000; gepaart, Kampf für Kampf
+(`arena/bench_compare.py`). Verlust = Anteil des Armeewerts, der stirbt; verlorener Kampf = 1,0; ± = 95 %.
+
+| Was | Kämpfe | Ergebnis | Folge |
+|---|---|---|---|
+| Claude AI ohne die zwei Korrekturen gegen FairAI V170 | 558 | 558 identisch | Basis stimmt |
+| Claude AI im Standard gegen FairAI V170 | 558 | −0,0006 ± 0,0010 (9 anders) | Korrekturen bleiben an |
+| Umbau `SimSwitches` gegen davor | 558 | 558 identisch | – |
+| `screens` nach Prognose, Stronghold-Armeen | 557 | −0,0090 ± 0,0049 (0,1626 → 0,1537) | **trägt**; ins Profil nur mit dem Wort des Nutzers |
+| `screens` nach Prognose, Armeen aller Städte | 558 | −0,0064 ± 0,0057 (0,1647 → 0,1583) | wie oben |
+| immer 1 / 2 / 3 Einzelkreaturen, Stronghold | 558 | −0,0049 / −0,0087 / −0,0095 | zwei genügen |
+| ein einzelner Ogre Mage als Zauberer | 231 | +0,0019 ± 0,0117 | keine Regel gebaut |
+| `deepSearch 1`, `deepMargin` 0 / 10 / 30 / 60 / 100 | je 558 | −0,0033 / −0,0030 / −0,0052 / −0,0046 / −0,0010 | – |
+| `deepSearch 1`, `deepMargin 30`, frische Kämpfe | 558 | −0,0005 ± 0,0043; beide Sätze −0,0029 ± 0,0032 | **trägt nicht**, bleibt aus |
+| `simAfterHit` + `simMultiHex`, allgemein | 558 | −0,0011 ± 0,0060 | bleibt aus |
+| `simAfterHit` + `simMultiHex`, Stronghold-Armeen | 1.116 | +0,0006 ± 0,0022 | bleibt aus |
+| Unit-Lab, 14 Stronghold-Kreaturen | 84 Duelle | alle innerhalb 15 %; Thunderbird real/vorhergesagt 1,02 ohne, 0,92 mit `simAfterHit` | – |
+
+Befunde am Rand:
+- Stronghold-Armeen (1.116 Kämpfe, Verlust 0,153): gegen Schützen 0,259, Läufer 0,135, Flieger 0,124. Vom verlorenen
+  Wert entfallen 29 % auf Wolf Riders/Raiders, 19 % auf Rocs/Thunderbirds, 17 % auf Goblins/Hobgoblins.
+- Prognose vor dem Kampf (vier Pläne, Wache nach Modell): 0,197 gegen 0,153 wirklich, mittlerer Betrag des Fehlers 0,068.
+  Aus drei Aufstellungen wählt sie in 255 von 557 Kämpfen die wirklich beste.
+- Ganze Partie zweimal mit gleichem Startwert bis Tag 42: identisch.
+- Profil aus der Datei und aus der eingebauten Kopie: identisches Spiel.
+
+Ganze Partien (Stronghold gegen Stronghold, Karten `SH_S_1..3`, beide Sitze, 112 Tage, zufälliger Stronghold-Starthelden
+je Sitz; Gegner FairAI V170 mit dem GPT-Profil):
+
+| Was | Partien | Ergebnis | Folge |
+|---|---|---|---|
+| Claude AI im Standard, Sichtung (Startwerte 201–206) | 36 | 5 Siege, 7 Niederlagen, 24 offen | weder bestätigt noch widerlegt |
+| mit `screens` + `heroBuildings` + `heroSpecialty`, Sichtung | 36 | 10 Siege, 4 Niederlagen, 22 offen; gepaart +0,11 ± 0,14 | Kandidat |
+| dieselben drei Schalter, sequenzieller Test (50 % gegen 65 %, Startwerte ab 207) | 120 | 27 Siege, 21 Niederlagen, 72 offen (56 %, 95 %: 42–69 %); Kennzahl −0,41 bei ±2,94 | **nicht entschieden**; nach 20 Startwerten angehalten, fortsetzbar ab Startwert 227 |
+
+Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
+
+
 
 ## Stufe 0 – Sichern und aufräumen
 
@@ -35,7 +74,7 @@ noch nicht · **teilweise** · **offen**.
 | K1 Simulator-Treue | teilweise | Unit-Lab läuft für Claude AI (`unit_lab.py --ai ClaudeAI`); Kennzahlen für die 14 Stronghold-Kreaturen gemessen. `simAfterHit`/`simMultiHex` gemessen, kein Gewinn → bleiben aus. Bloodlust im Simulator fehlt. Keine Prüfung bei jedem Build. |
 | K2 Würfeln statt Mittelwert | gebaut | `rollDamage` (aus): gewürfelter Schaden im Simulator, gleiche Würfel für alle verglichenen Züge. Bisher nur innerhalb von `deepSearch` genutzt; nicht einzeln gemessen. Moral, Glück, Blitz werden nicht gewürfelt. |
 | K3 Rundenplan je Stack | offen | |
-| K4 Wachen-Löser | gebaut | `deepSearch` (aus), `DeepSearch.h`: Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. `deepBeam`, `deepTop`, `deepBudget`, `deepMargin`. Messung trägt noch nicht (siehe oben). Der Plan wird nicht über Züge behalten, Übersteuerungen sind nicht entfernt. |
+| K4 Wachen-Löser | gebaut | `deepSearch` (aus), `DeepSearch.h`: Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. `deepBeam`, `deepTop`, `deepBudget`, `deepMargin`. Die Messung trägt nicht (siehe oben). Der Plan wird nicht über Züge behalten, Übersteuerungen sind nicht entfernt. |
 | K5 Aufstellungs-Optimierer | teilweise | `screens` (aus): 1er-Stacks aus der billigsten Truppe für jede Armee, Anzahl nach Simulation dieses Kampfes. Reihenfolge der Plätze und Tactics-Phase nicht. |
 | K6 Zauber in der Suche | offen | |
 | K7 Belagerungsmodul, Cyclops auf Mauern | offen | Die Engine erlaubt den Wandschuss für jede Einheit mit `CATAPULT`. Es fehlt ein Prüfstand: `--arena-genbattle` kennt keine Städte. Ohne Prüfstand keine Regel. |
@@ -87,7 +126,7 @@ noch nicht · **teilweise** · **offen**.
 |---|---|---|
 | T1 Reproduzierbarkeit | teilweise | Probe bestanden (siehe Messungen). Kein eigener Arena-Modus, `battleSettle` unverändert. |
 | T2 Testpyramide | teilweise | Wachen-Prüfstand wieder in Betrieb: 1.116 allgemeine Kämpfe, 1.116 mit Stronghold-Armeen (`guard_bench.py gen --faction`), 3 × 558 mit 0/1/2 Einzelkreaturen, 300 echte Kämpfe. Unit-Lab für Stronghold. Keine Mini-Szenarien für die Karte, keine Belagerungen. |
-| T3 Sequenzieller Test | fertig | `arena/sprt.py` (einzeln und gepaart, Abbruchregel nach Wald). Noch keine Serie damit entschieden. |
+| T3 Sequenzieller Test | fertig | `arena/sprt.py` (einzeln und gepaart, Abbruchregel nach Wald). Erster Test gelaufen (120 Partien), noch nicht entschieden. |
 | T4 Liga mit Wertungszahl | offen | |
 | T5 Offene Partien entscheiden | teilweise | `sprt.py --adjudicate STÄDTE,ARMEE` als feste Regel. Kein Prognosemodell. |
 | T6 Aus Spielständen starten | offen | |
