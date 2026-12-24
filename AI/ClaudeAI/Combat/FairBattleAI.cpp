@@ -449,8 +449,28 @@ std::set<SpellID> spellsOn(const CStack * stack)
 
 FairBattleAI::FairBattleAI() = default;
 
+/// Test bench (CAI_BATTLE_TRACE): every action and every hit of the battle goes to the log, told once by
+/// the attacker's side - for battles our own search does not play (sieges) and so leaves no trace of.
+static bool battleTraceEnabled()
+{
+	static const bool wanted = std::getenv("CAI_BATTLE_TRACE") != nullptr;
+	return wanted;
+}
+
 void FairBattleAI::battleStacksAttacked(const BattleID & battleID, const std::vector<BattleStackAttacked> & bsa, bool ranged)
 {
+	if(battleTraceEnabled() && side == BattleSide::ATTACKER && cb)
+	{
+		if(const auto battle = cb->getBattle(battleID))
+		{
+			for(const auto & hit : bsa)
+			{
+				const auto * target = battle->battleGetStackByID(hit.stackAttacked, false);
+				logAi->info("FairAI trace|  hit|%s|%s|damage %lld|killed %d|count %d", target ? (target->unitSide() == BattleSide::ATTACKER ? "A" : "D") : "?",
+					target ? target->creatureId().toCreature()->getJsonKey() : std::string("?"), static_cast<long long>(hit.damageAmount), static_cast<int>(hit.killedAmount), target ? target->getCount() : 0);
+			}
+		}
+	}
 	if(!bsa.empty())
 		quietDecisions = 0;
 	if((tacticalTempo < 8 || tacticalTempo > 12) || !cb)
@@ -915,6 +935,21 @@ void FairBattleAI::policyCheck(const BattleID & battleID, const BattleAction & a
 
 void FairBattleAI::actionStarted(const BattleID & battleID, const BattleAction & action)
 {
+	if(battleTraceEnabled() && side == BattleSide::ATTACKER && cb)
+	{
+		if(const auto battle = cb->getBattle(battleID))
+		{
+			static const char * const names[] = {"none", "tactics end", "retreat", "surrender", "hero spell", "walk", "wait", "defend", "attack", "shoot", "wall shot", "creature spell", "bad morale", "heal"};
+			const int type = static_cast<int>(action.actionType);
+			const auto * unit = battle->battleGetStackByID(action.stackNumber, false);
+			std::string where;
+			for(const auto & destination : action.getTarget(battle.get()))
+				where += " " + std::to_string(destination.hexValue.toInt()) + (destination.unitValue ? "(" + destination.unitValue->creatureId().toCreature()->getJsonKey() + ")" : "");
+			logAi->info("FairAI trace|R%d|%s|%s x%d @%d|%s|%s", battle->battleGetRound(), action.side == BattleSide::ATTACKER ? "A" : "D",
+				unit ? unit->creatureId().toCreature()->getJsonKey() : std::string("hero"), unit ? unit->getCount() : 0, unit ? unit->getPosition().toInt() : -1,
+				type >= 0 && type < 14 ? names[type] : "?", where);
+		}
+	}
 	// test bench: every action of the battle is told to whoever plays it from outside (Puppet.h)
 	if(Puppet::listening())
 	{
@@ -1186,6 +1221,10 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	rollDamage = params.rollDamage;
 	casterTargets = params.casterTargets;
 	fieldTowns = params.fieldTowns;
+	siegeShots = params.siegeShots;
+	siegeWalkers = params.siegeWalkers;
+	siegeSearch = params.siegeSearch;
+	siegeDefence = params.siegeDefence;
 	duelStrike = params.duelStrike;
 	duelConfirm = params.duelConfirm;
 	counterOrder = params.counterOrder;
@@ -2184,6 +2223,78 @@ bool FairBattleAI::tryHeroSpell(const BattleID & battleID, const CStack * stack)
 	return evaluator.canCastSpell() && evaluator.attemptCastingSpell(stack);
 }
 
+std::optional<BattleAction> FairBattleAI::siegeWallShot(const BattleID & battleID, const CStack * stack) const
+{
+	// (siegeShots) A siege we lead: our creatures that shoot walls - cyclops one shot a turn, cyclops kings two -
+	// shoot at the gate until it is down, and at troops again from then on. Behind the gate there is no moat
+	// (the bridge covers it), and the catapult, which the game aims itself unless the hero has Ballistics,
+	// never hits the gate while a wall stands. Measured on the siege benchmark (STATUS.md): the gate beats a
+	// wall as the target, and going on at towers and keep afterwards adds nothing.
+	if(siegeShots <= 0 || stack->unitSide() != BattleSide::ATTACKER || !stack->hasBonusOfType(BonusType::CATAPULT)
+		|| stack->creatureId() == CreatureID::CATAPULT)
+		return std::nullopt;
+	auto battle = cb->getBattle(battleID);
+	// Only where the creature could shoot at all: not blocked, shots left. The engine does not ask for it
+	// (its own note: "TODO: check shots"); we do not use that gap.
+	if(!battle->battleCanShoot(stack))
+		return std::nullopt;
+
+	// our troops that need a way in: those that neither fly nor shoot
+	double walkers = 0;
+	double all = 0;
+	double rows = 0;
+	for(const auto * unit : battle->battleGetAllStacks(false))
+	{
+		if(!unit->alive() || unit->unitSide() != stack->unitSide() || unit->isTurret() || unit->hasBonusOfType(BonusType::SIEGE_WEAPON))
+			continue;
+		const double value = static_cast<double>(unit->getCount()) * unit->creatureId().toCreature()->getAIValue();
+		all += value;
+		if(!unit->hasBonusOfType(BonusType::FLYING) && !unit->isShooter())
+		{
+			walkers += value;
+			rows += value * unit->getPosition().getY();
+		}
+	}
+	if(all <= 0 || walkers <= 0 || walkers < siegeWalkers * all)
+		return std::nullopt;
+
+	static const std::array<EWallPart, 4> walls{EWallPart::BELOW_GATE, EWallPart::OVER_GATE, EWallPart::BOTTOM_WALL, EWallPart::UPPER_WALL};
+	std::optional<EWallPart> target;
+	if(battle->isWallPartAttackable(EWallPart::GATE))
+		target = EWallPart::GATE;
+	else if(battle->battleGetGateState() != EGateState::DESTROYED)
+	{
+		// a gate that cannot be shot at and is not down: a wall then, unless one is down already - the one
+		// nearest to falling, among equals the one nearest to the rows our walkers stand in
+		const double row = rows / walkers;
+		double best = std::numeric_limits<double>::max();
+		for(EWallPart part : walls)
+		{
+			if(battle->battleGetWallState(part) == EWallState::DESTROYED)
+				return std::nullopt;
+			if(!battle->isWallPartAttackable(part))
+				continue;
+			const double cost = 100.0 * static_cast<int>(battle->battleGetWallState(part)) + std::abs(battle->wallPartToBattleHex(part).getY() - row);
+			if(cost < best)
+			{
+				best = cost;
+				target = part;
+			}
+		}
+	}
+	if(!target)
+		return std::nullopt;
+
+	BattleAction shot;
+	shot.aimToHex(battle->wallPartToBattleHex(*target));
+	shot.actionType = EActionType::CATAPULT;
+	shot.side = side;
+	shot.stackNumber = stack->unitId();
+	logAi->debug("FairBattleAI: %s shoots at wall part %d (hex %d), walkers %.0f of %.0f", stack->getDescription(), static_cast<int>(*target),
+		battle->wallPartToBattleHex(*target).toInt(), walkers, all);
+	return shot;
+}
+
 std::optional<BattleAction> FairBattleAI::siegeWalkerAction(const BattleID & battleID, const CStack * stack) const
 {
 	auto battle = cb->getBattle(battleID);
@@ -2362,6 +2473,33 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 		}
 		// sieges: our simulator knows no walls, moat or towers - VCMI's BattleAI handles them until FairAI
 		// models sieges itself, except that our walkers do not wade into the moat while there is no way in
+		// test bench (CAI_SIEGE_FORECAST): what the forecasts say of a siege, to compare with how it ends
+		// (arena/siege_bench.py) - the simulator and the adventure AI's forecast know nothing of walls and towers
+		if(!forecastLogged && side == BattleSide::ATTACKER && walled(*cb->getBattle(battleID)))
+		{
+			static const bool wanted = std::getenv("CAI_SIEGE_FORECAST") != nullptr;
+			if(wanted)
+			{
+				forecastLogged = true;
+				try
+				{
+					logForecast(battleID);
+				}
+				catch(const std::exception & e)
+				{
+					logAi->info("FairAI forecast: failed in a siege (%s)", e.what());
+				}
+			}
+		}
+		// (siegeShots) ... and that our cyclops shoot at the gate
+		if(siegeShots > 0 && walled(*cb->getBattle(battleID)))
+		{
+			if(auto shot = siegeWallShot(battleID, stack))
+			{
+				cb->battleMakeUnitAction(battleID, *shot);
+				return;
+			}
+		}
 		if(!needsFallback(stack) && walled(*cb->getBattle(battleID)))
 		{
 			if(auto action = siegeWalkerAction(battleID, stack))
@@ -2370,7 +2508,24 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 				return;
 			}
 		}
-		if(needsFallback(stack) || walled(*cb->getBattle(battleID)))
+		// (siegeSearch, siegeDefence) the turns of a siege that our own search plays after all
+		bool siegeByFallback = walled(*cb->getBattle(battleID));
+		if(siegeByFallback && !needsFallback(stack))
+		{
+			if(side == BattleSide::DEFENDER)
+			{
+				if(siegeDefence > 0)
+					siegeByFallback = false;
+			}
+			else if(siegeSearch > 0)
+			{
+				const bool shooter = stack->isShooter() && cb->getBattle(battleID)->battleCanShoot(stack);
+				const bool flyer = stack->hasBonusOfType(BonusType::FLYING);
+				if(shooter ? (siegeSearch & 1) : flyer ? (siegeSearch & 2) : (siegeSearch & 4))
+					siegeByFallback = false;
+			}
+		}
+		if(needsFallback(stack) || siegeByFallback)
 		{
 			// A siege bypasses our normal wait filter. Ask the public battle queue
 			// who would play after a wait, preserving side priority on speed ties.

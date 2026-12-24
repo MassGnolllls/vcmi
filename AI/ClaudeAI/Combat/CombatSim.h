@@ -72,6 +72,7 @@ struct SimUnit
 	bool blocksRetaliation = false; ///< enemies do not retaliate against this unit
 	bool attacksAllAdjacent = false;
 	bool freeShooting = false; ///< can shoot while blocked
+	bool noWallPenalty = false; ///< shoots over town walls at full strength
 	int meleeAttacks = 1;
 	bool sequentialMelee = false;    ///< Account for losses between attacks when ranking targets.
 	int rangedAttacks = 1;
@@ -333,6 +334,9 @@ public:
 	/// Tiles that end a walk (Quicksand, a moat) - those our side sees. A unit that steps on one stands
 	/// there, and strikes nobody this turn; the hexes it starts its move on do not count.
 	std::bitset<FIELD_SIZE> stoppers;
+	/// A siege (siegeSearch): the first hex of the walls in each row of the field, -1 where no walls stand. A shot of the
+	/// besieger from outside at a unit behind them counts half, as the engine's wall penalty does.
+	std::array<int16_t, 11> wallHex{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 	int round = 0;
 	/// (rollDamage) 0: every blow deals its expected damage. Otherwise the state of a small random
 	/// generator: every blow is rolled the way the game rolls it - up to ten creatures of the stack

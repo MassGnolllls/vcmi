@@ -1003,6 +1003,51 @@ int generateBattleMap(const po::variables_map & vm)
 		for(int sel = 0; sel < 2; ++sel)
 		{
 			const JsonNode & side = sides[sel];
+			// "town": {"faction": "core:castle", "fort": 0..3, "buildings": "all" | N} - the second side holds a
+			// town and the first side's hero attacks it: a siege (0 no walls, 1 Fort, 2 Citadel, 3 Castle; default 3).
+			// "buildings": how many of the town's other buildings stand - the arrows of its towers grow with
+			// them; "all" (default) is a town built to the end. With "hero" the side's hero stands in the town,
+			// without it the side's "army" is the town's garrison. The game itself starts the battle
+			// (TurnOrderProcessor::onGameStarted: the first hero visits the town), as in its battle-only mode.
+			std::shared_ptr<CGTownInstance> town;
+			if(!side["town"].isNull())
+			{
+				if(sel != 1)
+					throw std::runtime_error("only the second side can hold a town");
+				const JsonNode & spec = side["town"];
+				const auto faction = requireId<FactionID>("faction", spec["faction"].String());
+				auto townFactory = LIBRARY->objtypeh->getHandlerFor(Obj::TOWN, faction);
+				town = std::dynamic_pointer_cast<CGTownInstance>(townFactory->create(&callback, townFactory->getTemplates().front()));
+				static_cast<CGObjectInstance &>(*town).setOwner(PlayerColor(1));
+				town->pos = int3(5, 5, 0);
+				const int fort = spec["fort"].isNull() ? 3 : static_cast<int>(spec["fort"].Integer());
+				const int limit = spec["buildings"].isNumber() ? static_cast<int>(spec["buildings"].Integer()) : 1000;
+				int others = 0;
+				for(const auto & number : town->getTown()->getAllBuildings())
+				{
+					const BuildingID building(number);
+					if(building == BuildingID::FORT || building == BuildingID::CITADEL || building == BuildingID::CASTLE)
+					{
+						if(fort >= 1 + (building == BuildingID::CITADEL) + 2 * (building == BuildingID::CASTLE))
+							town->addBuilding(building);
+					}
+					else if(others++ < limit)
+						town->addBuilding(building);
+				}
+				if(side["hero"].isNull())
+				{
+					const auto & garrison = side["army"].Vector();
+					for(size_t slot = 0; slot < garrison.size() && slot < GameConstants::ARMY_SIZE; ++slot)
+					{
+						const auto creature = requireId<CreatureID>("creature", garrison[slot].Vector().at(0).String());
+						const int count = static_cast<int>(garrison[slot].Vector().at(1).Integer());
+						if(count > 0)
+							town->getArmy()->setCreature(SlotID(slot), creature, count);
+					}
+					map->getEditManager()->insertObject(town);
+					continue;
+				}
+			}
 			if(!side["guard"].isNull())
 			{
 				// map guards instead of a hero: a wandering monster the first side's hero attacks; the game
@@ -1110,6 +1155,8 @@ int generateBattleMap(const po::variables_map & vm)
 				hero->setSecSkillLevel(requireId<SecondarySkill>("skill", skill.Vector().at(0).String()), levels.at(skill.Vector().at(1).String()), ChangeValueMode::ABSOLUTE);
 
 			map->getEditManager()->insertObject(hero);
+			if(town)
+				map->getEditManager()->insertObject(town);
 		}
 
 		CMapService mapService;

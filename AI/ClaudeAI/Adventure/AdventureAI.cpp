@@ -389,6 +389,10 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("retreatValue", retreatValue);
 	read("collectorRadius", collectorRadius);
 	read("wallsFactor", wallsFactor);
+	read("wallsByFort", wallsByFort);
+	read("wallsFort", wallsFort);
+	read("wallsCitadel", wallsCitadel);
+	read("wallsCastle", wallsCastle);
 	read("maxHeroes", maxHeroes);
 	read("keepGarrison", keepGarrison);
 	read("collectorsRoam", collectorsRoam);
@@ -705,6 +709,11 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("rollDamage", rollDamage);
 	read("casterTargets", casterTargets);
 	read("fieldTowns", fieldTowns);
+	read("siegeShots", siegeShots);
+	read("siegeWalkers", siegeWalkers);
+	read("siegeSearch", siegeSearch);
+	read("siegeDefence", siegeDefence);
+	read("siegeSingles", siegeSingles);
 	read("heroBuildings", heroBuildings);
 	read("screens", screens);
 	read("screenShare", screenShare);
@@ -3567,12 +3576,35 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				}
 			}
 		}
+		GoblinScreen wallShooters;
+		if(params.siegeSingles > 0 && hero && aimed && (aimedType == Obj::TOWN || aimedType == Obj::HERO) && aimed->tempOwner != me)
+		{
+			// (siegeSingles) only the step that starts the siege: never keep singles on the march
+			CGPath route;
+			if(paths->getPath(route, best.tile) && route.nodes.size() >= 2)
+			{
+				const auto & next = route.nodes[route.nodes.size() - 2];
+				bool walls = false;
+				for(const auto & [townId, level] : townFortLevel)
+				{
+					const auto town = perception.knownObjects().find(townId);
+					walls = walls || (level >= CGTownInstance::FORT && town != perception.knownObjects().end() && town->second.visitablePos == best.tile);
+				}
+				if(walls && next.turns == 0 && next.coord == best.tile)
+				{
+					wallShooters = prepareSiegeSingles(hero);
+					hero = ownHero(heroId);
+				}
+			}
+		}
 		bool sent = hero && stepTowards(hero, best.tile, *paths);
 		if(sent)
 			gateway.waitTillFree();
 		activeHero = -1;
 		if(!screen.singles.empty() || !screen.original.empty())
 			regroupGoblins(heroId, screen);
+		if(!wallShooters.singles.empty())
+			regroupGoblins(heroId, wallShooters);
 		// (weekly report) what the step picked up - counted here as well: for the seat of /gosolo the game's
 		// notice of the removal did not count (3.12.2026: "taken: nothing" four weeks long)
 		if(sent && aimed && !perception.visibleObject(best.object) && cb->isVisible(best.tile))
@@ -14672,6 +14704,17 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 						logAi->debug("FairAI %s day %d: visible walls at %s, fort %d, defenders %.0f, factor %.2f instead of %.2f",
 							me.toString(), today, object.visitablePos.toString(), fort->second, defenders, factor, params.wallsFactor);
 				}
+				if(params.wallsByFort && town && defenders > 0 && siegedTown.hasValue())
+				{
+					// (wallsByFort) the walls we saw; out of sight today: it may have built the next ones since
+					const auto fort = townFortLevel.find(siegedTown);
+					if(fort != townFortLevel.end())
+					{
+						const int level = std::min<int>(CGTownInstance::CASTLE, fort->second + (known.at(siegedTown).visibleNow ? 0 : 1));
+						factor = level >= CGTownInstance::CASTLE ? params.wallsCastle : level >= CGTownInstance::CITADEL ? params.wallsCitadel
+							: level >= CGTownInstance::FORT ? params.wallsFort : 1.0;
+					}
+				}
 				danger += defenders * factor;
 			}
 			const bool desperate = object.type == Obj::TOWN && perception.ownTowns().empty();
@@ -18693,6 +18736,49 @@ int AdventureAI::planDeployment(const CGHeroInstance * hero, const ObservedStack
 	if(!placeScreenArmy(hero->id, wanted, false))
 		return 0;
 	return choice.best % 3;
+}
+
+AdventureAI::GoblinScreen AdventureAI::prepareSiegeSingles(const CGHeroInstance * hero)
+{
+	GoblinScreen screen;
+	if(params.siegeSingles <= 0 || !hero)
+		return screen;
+	const ObjectInstanceID id = hero->id;
+	// the biggest stack of a creature that shoots walls gives the singles; those that stand alone already count
+	int most = 0;
+	int singles = 0;
+	for(const auto & [slot, stack] : hero->Slots())
+	{
+		if(!stack || !stack->getCreature() || !stack->hasBonusOfType(BonusType::CATAPULT))
+			continue;
+		if(stack->getCount() == 1)
+			++singles;
+		else if(stack->getCount() > most)
+		{
+			most = stack->getCount();
+			screen.kind = stack->getCreatureID();
+			screen.source = slot;
+		}
+	}
+	if(!screen.source.validSlot())
+		return screen;
+	const int wanted = std::min({params.siegeSingles - singles, most - 1, GameConstants::ARMY_SIZE - static_cast<int>(hero->stacksCount())});
+	for(int i = 0; i < wanted && hero && hero->stacksCount() < GameConstants::ARMY_SIZE; ++i)
+	{
+		const SlotID empty = hero->getFreeSlot();
+		if(!empty.validSlot())
+			break;
+		cb->splitStack(hero, hero, screen.source, empty, 1);
+		gateway.waitTillFree();
+		hero = ownHero(id);
+		const auto * split = hero ? hero->getStackPtr(empty) : nullptr;
+		if(!split || split->getCount() != 1 || split->getCreatureID() != screen.kind)
+			break;
+		screen.singles.push_back(empty);
+		logAi->info("FairAI %s day %d: %s sets a single %s apart to shoot at the walls (slot %d)", me.toString(), today, hero->getNameTranslated(),
+			screen.kind.toCreature()->getJsonKey(), empty.getNum());
+	}
+	return screen;
 }
 
 AdventureAI::GoblinScreen AdventureAI::prepareGoblinScreen(const CGHeroInstance * hero, const ObservedObject * guard)

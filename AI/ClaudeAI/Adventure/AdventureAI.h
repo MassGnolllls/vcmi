@@ -1208,6 +1208,8 @@ private:
 	int chooseGoblinScreen(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available) const;
 	/// plain: the choice of the simulation alone, without the fitted model of screenPolicy (which knows goblins and wolf riders only)
 	int compareGoblinScreens(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available, bool plain = false) const;
+	/// (siegeSingles) single wall shooters split off before a siege; regroupGoblins puts them back
+	GoblinScreen prepareSiegeSingles(const CGHeroInstance * hero);
 	void regroupGoblins(ObjectInstanceID heroId, const GoblinScreen & screen);
 	void mergeSingles(const CGHeroInstance * hero);
 	/// (formation) shooters at the two ends of the army, singles beside them

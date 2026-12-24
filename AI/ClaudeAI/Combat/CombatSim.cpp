@@ -7,6 +7,7 @@
  */
 #include "../StdInc.h"
 #include "CombatSim.h"
+#include "../../../lib/entities/building/TownFortifications.h"
 #include "GuardModel.h"
 #include "SpellSim.h"
 
@@ -420,6 +421,10 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 		auto a = access[h];
 		occupant[h] = (a == EAccessibility::ACCESSIBLE || a == EAccessibility::ALIVE_STACK) ? -1 : -2;
 	}
+	// town walls (the engine's lineToWallHex): where they stand the besieger's shooters have the wall penalty
+	wallHex.fill(-1);
+	if(cb.battleGetDefendedTown() && cb.battleGetFortifications().wallsHealth > 0)
+		wallHex = {12, 29, 45, 62, 78, 96, 112, 130, 147, 165, 182};
 	// Tiles that end a walk - as far as our side sees them (the engine's own list for our seat: what the
 	// enemy has hidden is not in it). Without them the simulator sent units behind our own fresh
 	// Quicksand: a destination the engine has no way to (mirror test 24.11.2026).
@@ -521,6 +526,7 @@ void SimState::describe(SimUnit & s, const ACreature & creature, const CCreature
 	s.blocksRetaliation = u.hasBonusOfType(BonusType::BLOCKS_RETALIATION);
 	s.attacksAllAdjacent = u.hasBonusOfType(BonusType::ATTACKS_ALL_ADJACENT);
 	s.freeShooting = u.hasBonusOfType(BonusType::FREE_SHOOTING) || u.hasBonusOfType(BonusType::SIEGE_WEAPON);
+	s.noWallPenalty = u.hasBonusOfType(BonusType::NO_WALL_PENALTY);
 	s.minDamage = creature.getMinDamage(false);
 	s.maxDamage = creature.getMaxDamage(false);
 	s.minDamageRanged = creature.getMinDamage(true);
@@ -803,6 +809,7 @@ void SimState::initForecast(const std::vector<StackSpec> & stacks, const DamageT
 	units.reserve(stacks.size());
 	for(int h = 0; h < FIELD_SIZE; ++h)
 		occupant[h] = BattleHex(h).isAvailable() ? -1 : -2;
+	wallHex.fill(-1); // (a forecast from the armies alone knows no walls)
 
 	std::array<int, 2> stackCount = {0, 0};
 	for(const auto & spec : stacks)
@@ -1572,6 +1579,12 @@ bool SimState::shotIsFar(int attacker, int target) const
 {
 	// the engine's rule: no range penalty if any hex of the target is within range
 	const auto & t = units[target];
+	// a siege: the besieger's shot from outside the walls at a unit behind them counts half as well (one penalty
+	// where the engine would lay both on a far shot)
+	const auto & a = units[attacker];
+	if(wallHex[0] >= 0 && a.side == BattleSide::ATTACKER && !a.noWallPenalty && a.pos.isValid() && t.pos.isValid()
+		&& a.pos.toInt() < wallHex[a.pos.getY()] && t.pos.toInt() > wallHex[t.pos.getY()])
+		return true;
 	for(const auto & hex : battle::Unit::getHexes(t.pos, t.doubleWide, t.side))
 		if(BattleHex::getDistance(units[attacker].pos, hex) <= GameConstants::BATTLE_SHOOTING_PENALTY_DISTANCE)
 			return false;

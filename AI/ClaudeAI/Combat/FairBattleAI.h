@@ -176,6 +176,10 @@ private:
 	int rollDamage = 0;       ///< ... play-outs with rolled damage per judged line
 	int casterTargets = 1;    ///< a creature's blessing goes to a unit it helps
 	int fieldTowns = 1;       ///< a battle in a town without walls is played by our own search
+	int siegeShots = 0;       ///< a siege we lead: our cyclops shoot at the gate until it is down
+	double siegeWalkers = 0.2;
+	int siegeSearch = 0;      ///< a siege we lead: whose turns our own search plays (bits, see Params.h)
+	int siegeDefence = 0;     ///< behind our own walls our own search plays our troops
 	/// A battle behind walls. A town without a fort has none - neither moat nor towers.
 	bool walled(const CBattleInfoEssentials & battle) const;
 	Combat::SimSwitches simSwitches; ///< what this player's simulator knows beyond plain damage (simMultiHex, simAfterHit, wholeCreatures) - its own, not the process's
@@ -207,6 +211,8 @@ private:
 	/// (never from a moat hex) or wait outside instead of wading through the moat (VCMI's BattleAI
 	/// lost whole armies that way). nullopt: there is a way in, let BattleAI lead the assault.
 	std::optional<BattleAction> siegeWalkerAction(const BattleID & battleID, const CStack * stack) const;
+	/// (siegeShots) a cyclops' shot at the gate, where that is the thing to do
+	std::optional<BattleAction> siegeWallShot(const BattleID & battleID, const CStack * stack) const;
 	std::optional<BattleAction> considerRetreat(const BattleID & battleID);
 	/// The enemy shoots and we have nothing that reaches it from afar - no shot, no caster, no hero with
 	/// spell points: standing back only costs troops. (Not where the battle plan weighs holding against
