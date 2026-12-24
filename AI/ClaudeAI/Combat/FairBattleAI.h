@@ -1,15 +1,21 @@
 /*
- * FairBattleAI.h, part of VCMI engine - FairAI
+ * FairBattleAI.h, part of VCMI engine - Claude AI (branched from FairAI's lab state V170)
  *
- * FairAI's combat AI.
+ * Claude AI's combat AI. The file and class names are FairAI's on purpose: a diff against AI/FairAI
+ * shows exactly what differs.
  *
  * Decision per unit:
  *  1. special units (catapult, first aid tent, berserk, creature spell casters), the hero's
- *     spells and all of a siege are still handled by components of VCMI's BattleAI (compiled into FairAI)
+ *     spells and a siege against standing walls are still handled by components of VCMI's BattleAI
+ *     (compiled into the plugin). A battle in a town without walls is a field battle (fieldTowns).
  *  2. all regular unit actions are chosen by look-ahead search: every legal attack, shot, a few
- *     move targets, wait and defend are played forward in CombatSim (both sides with a greedy
- *     policy) for the rest of this round and two more; the action with the best material balance
- *     afterwards is taken
+ *     move targets, wait and defend are played forward in CombatSim.
+ *     Against guards: under each of our plans (hold, advance, lie in wait, close ranks, stalk,
+ *     drain, kite) for eight rounds, the guards by GuardModel; the best plan counts.
+ *     Against heroes: to the end of this round, with battleNextPct per cent weight for one more
+ *     (the header said "this round and two more" until 24.12.2026, which the code does not do).
+ *  3. (deepSearch, off by default) against guards the best candidates of step 2 are searched
+ *     further: our next decisions are tried too, the plans only finish the fight (DeepSearch.h).
  *
  * License: GNU General Public License v2.0 or later
  * Full text of license available in license.txt file, in main folder
@@ -21,6 +27,7 @@
 #include "../../../lib/battle/AutocombatPreferences.h"
 #include "../../../lib/battle/BattleSide.h"
 #include "../../../lib/battle/BattleAction.h"
+#include "CombatSim.h"
 
 VCMI_LIB_NAMESPACE_BEGIN
 class CBattleCallback;
@@ -165,11 +172,13 @@ private:
 	int deepBeam = 3;
 	int deepTop = 4;
 	int deepBudget = 1500;
+	int deepMargin = 0;
 	int rollDamage = 0;       ///< ... play-outs with rolled damage per judged line
 	int casterTargets = 1;    ///< a creature's blessing goes to a unit it helps
 	int fieldTowns = 1;       ///< a battle in a town without walls is played by our own search
 	/// A battle behind walls. A town without a fort has none - neither moat nor towers.
 	bool walled(const CBattleInfoEssentials & battle) const;
+	Combat::SimSwitches simSwitches; ///< what this player's simulator knows beyond plain damage (simMultiHex, simAfterHit, wholeCreatures) - its own, not the process's
 	int duelStrike = 0;
 	int duelConfirm = 0;
 	int counterOrder = 0;

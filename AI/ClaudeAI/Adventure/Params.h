@@ -11,8 +11,18 @@
  */
 #pragma once
 
+VCMI_LIB_NAMESPACE_BEGIN
+struct StartInfo;
+class PlayerColor;
+VCMI_LIB_NAMESPACE_END
+
 namespace CAI
 {
+
+/// The town a player started with, as the game names it ("core:stronghold"); empty where the game
+/// does not say (battle-only maps, random not yet resolved). Public start information, the same
+/// for every player.
+std::string startFaction(const StartInfo * info, PlayerColor player);
 
 struct Params
 {
@@ -94,12 +104,34 @@ struct Params
 	                                   ///< 16: test both orders today, 17: check a later collector, 18: both checks.
 	int strongholdOpening = 0;         ///< Week 1: 1 Raiders, 2 Behemoths, 3 Tavern first, 4/5 economy after Rocs (5 optional Raiders), 6 economy after Wolves.
 	int itinerary = 0;                 ///< Visible land routes through day three. 1 observe, 2 exhaustive, 3 beam, 4 insert, 5 sample.
+	                                   ///< (Claude AI, 24.12.2026: the number is a decimal packing, read in Itinerary.cpp - F VPE MM:
+	                                   ///<  MM  last two digits: the unit is the method above; from 10 guarded targets take part, from 20 plans
+	                                   ///<      may be extended, from 30 a shifted arrival at a frontier is priced, from 40 at half that price.
+	                                   ///<  E   hundreds: bit 1 meetings with other heroes; from 2 an approach that failed is re-planned.
+	                                   ///<  P   thousands: number of partner heroes considered.
+	                                   ///<  V   ten thousands: bit 1 values beyond the horizon, bit 2 values by day.
+	                                   ///<  F   the rest, a set of bits: 1 keep a planned visit, 2 keep a planned guard, 4 collectors compete,
+	                                   ///<      8 lessons, 16 to 256 how a new order has to prove itself against the old one (32 same suffix,
+	                                   ///<      64 reorder, 128 by the finish of the day, 256 by deadlines), 512 and 1024 hold a blocking first stop.
+	                                   ///<  The play profile's 64000132 therefore reads: method 2 (exhaustive) with guards, extensions and the
+	                                   ///<  frontier price (32), meetings (1), flags 128 + 512.)
 	int breathCare = 0;                ///< 1 avoid new pairs before a pending breath attack, 2 also separate neighbours before a fast guard's next turn.
 	                                   ///< 3 offer a supporting position in the search, 4 simulate straight breath in battle plans, 5 combine both.
 	                                   ///< 6 as 3, prefer support to a near-tied wait or defence if the second continuation improves.
 	                                   ///< 7 as 6, simulate breath for guards who opened in melee, 8 for guards currently in contact.
 	                                   ///< Add 16 to simulate straight friendly breath in continuations, including counterattacks.
+	                                   ///< (Claude AI, 24.12.2026: the code also reads levels 9 to 13, added in the lab without a description.
+	                                   ///< The added 16 existed because FairAI's simMultiHex was a switch of the whole process; in Claude AI
+	                                   ///< it belongs to the player - see SimSwitches -, so simMultiHex itself is the clean way. Lab switch.)
 	int shotCare = 0;                  ///< 1 fire at the predicted attacker instead of defending after waiting, 2 also test the first wait separately.
+	                                   ///< Bits (they stood under counterOrder by mistake until 24.12.2026; the code reads them from shotCare):
+	                                   ///< after a wait, if the shooter remains untouched either way, compare the ordinary best shot (4),
+	                                   ///< the gain before reactivation (8) or the average of all continuations with the best one (16).
+	                                   ///< 32 keep the tested target. 64 compare safe shots and defence with kiting. 128 take the best safe shot with kiting.
+	                                   ///< 256 reconsider only a defence left over after the ordinary kiting choice.
+	                                   ///< 512 audit passes against a lone guard. 1024 take a clean lethal strike from the current hex.
+	                                   ///< 2048 compare a shot with defending before the wait phase against the last guard.
+	                                   ///< Lab switch, not in the play profile.
 	int replySearch = 0;               ///< Replan before defending after waiting. 1 trace, 2 attack control, 3 best plan, 4 majority, 5 one noncaster control.
 	int tacticAdvance = 0;             ///< Percent weight on earlier contact with ranged guards against loss of distance penalty.
 	int campClear = 0;                 ///< Steps to clear a supply lane. 99 observe, 201-209 allow road steps. Add 100 to include scouts already under threat.
@@ -115,12 +147,9 @@ struct Params
 	int duelStrike = 0;                ///< Percent given to the longer view when a hero's unit would wait or defend despite a legal hit.
 	int duelConfirm = 0;               ///< Require the deeper advantage to survive a more cautious enemy response.
 	int counterOrder = 0;              ///< Lone guard. 1 hit from planned hex, 2/3 compare allied losses, 4/5 charge, 6/7 integrate retaliation risk.
-	                                   ///< After a wait, if the shooter remains untouched either way, compare the ordinary best shot (4),
-	                                   ///< the gain before reactivation (8) or the average of all continuations with the best one (16).
-	                                   ///< 32 keep the tested target. 64 compare safe shots and defence with kiting. 128 take the best safe shot with kiting.
-	                                   ///< 256 reconsider only a defence left over after the ordinary kiting choice.
-	                                   ///< 512 audit passes against a lone guard. 1024 take a clean lethal strike from the current hex.
-	                                   ///< 2048 compare a shot with defending before the wait phase against the last guard.
+	                                   ///< (Claude AI, 24.12.2026: the code reads levels up to 17; 8 to 17 were added in the lab of 21.-23.12.2026
+	                                   ///< without a description - read FairBattleAI.cpp before using them. Lab switch, not in the play profile;
+	                                   ///< to be removed once the deep search (deepSearch) carries the same cases.)
 	int wolfTactics = 0;               ///< Guards: 1 stage wolves, 2 sequential strikes, 4 split goblins, 8 branch next allied action, 16 compare formations, 32 paired guard scenarios, 64 two decoys with a small army, 128 spread against area melee, 256 one decoy against fast melee with five stacks, 512 compare two continuations before passing, 1024 favor an unanswered strike after waiting, 2048 limit that preference to shots, 4096 simulate taking and losing a defensive stance, 8192 also in guard target selection, 16384 check passing under variable melee damage, 32768 check competing strikes.
 	                                   ///< 65536 vary the first hit before passing, 131072 when choosing targets,
 	                                   ///< 262144 check two short horizons before defending, 524288 before waiting.
@@ -141,6 +170,7 @@ struct Params
 	                                   ///< 131072 defer that side trip for this activation, 262144 try to complete a safe pickup before moving on.
 	                                   ///< 524288 leave resource detours to a nearby collector who would take that item first today.
 	                                   ///< With 524288 recheck a delegated pickup beside the leader (1048576), or all adjacent stops (2097152).
+	                                   ///< (Claude AI, 24.12.2026: the code also reads 4194304, 8388608 and 16777216, added in the lab without a description. Lab switch, not in the play profile.)
 	int tacticalTempo = 0;             ///< 1: skip redundant waits, 2: extra round vs heroes, 3: strike then kite, 4: combine 2 and 3, 5: siege wait check, 6: field too, 7: answer health loss, 8/9: two unanswered shooting rounds (complete/ongoing), 10: only replace passes in round two, 11: retain the plan if already pinning a shooter, 12: also allow a wait if another attack is available this round.
 	int slowForecast = 0;              ///< 1: fight forecasts on the map let our hero cast Slow (on every enemy stack with expert Earth Magic, else on the biggest), as it does in the battle, when it knows the spell and has the spell points (owner's game of 3.12.2026: the main hero left Bellwether Armadillos alone for two weeks that it beat with Slow without a loss)
 	int castForecast = 0;              ///< 1: as slowForecast, and the hero may open with Haste, Prayer or Blind instead (owner's word of 3.12.2026: haste, prayer, chain lightning, implosion and blind belong in the forecast, above all with the expert magic school): Haste and Prayer on every stack of ours with the expert school, else on the strongest; Blind on the strongest enemy stack. Damage spells (Chain Lightning, Implosion...) come with spellForecast; the forecast itself with fightForecast 2
@@ -453,18 +483,24 @@ struct Params
 	int deepBeam = 3;                  ///< (deepSearch) actions followed deeper at each further decision
 	int deepTop = 4;                   ///< (deepSearch) actions of the unit whose turn it is that are searched deeper
 	int deepBudget = 1500;             ///< (deepSearch) play-outs one decision may spend at most; a search that runs out judges the rest by the plans
+	int deepMargin = 0;                ///< (deepSearch) the deep search overrules the usual choice only where its own action comes out better by more than this many thousandths of our army's value. 0: any difference. Reason (24.12.2026, 558 guard battles): with 0 the deep search changed the course of 342 battles, 179 for the better and 163 for the worse (loss 0.167 against 0.170, difference -0.003 +- 0.006) - small differences in the forecast are within its error, a change of plan should need a reason
 	int rollDamage = 0;                ///< (K2) number of play-outs with rolled damage per judged line in deepSearch (0: expected damage only). The game rolls the damage of up to ten creatures of a stack; whether a blow kills four or five decides who is struck back. The same dice for every action compared (common random numbers)
 	int casterTargets = 1;             ///< 1: a creature's blessing goes to a unit it helps - Bloodlust to a unit that fights hand to hand, Precision to one that shoots. Until now the most valuable unit got it whatever it was: Ogre Magi blessed Cyclops Kings, which gain nothing (evaluation of 23.12.2026, finding 3). A fix: on
 	int fieldTowns = 1;                ///< 1: a battle in a town without a fort is no siege - no walls, no moat, no towers - and is played by our own search like any battle in the field. Until now every battle in a town went to VCMI's BattleAI (evaluation of 23.12.2026, finding 5). A fix: on
 
 	int heroBuildings = 0;             ///< 1: a town building that gives every visiting hero something once (Hall of Valhalla +1 attack, Order of Fire, Wall of Knowledge, Cage of Warlords, Academy of Battle Scholars) is valued by what it gives our heroes - the leader's point as statPlaces counts it, a quarter for each other hero - instead of the flat 100 every building without a rule got, which built it last of all (evaluation of 23.12.2026, finding 10). Visiting such a building was valued already (townLearningValue). Off until a test with whole games carried it
 
+	int screens = 0;                   ///< (K5) 1: before a fight against guards that is forecast to cost troops the main hero puts one or two single creatures of its cheapest troops in front, where the forecast of this fight - played with none, one and two of them against the guards as they may be - says they save troops; they join their stack again after the fight. Any army, any faction; replaces screenPolicy, which knew goblins beside wolf riders only (owner's requirement K14 of 24.11.2026: split stacks before a fight when it saves losses). Off until a test carried it
+	double screenShare = 0.03;         ///< (screens) a single creature given as a screen is worth at most this share of the army
+
 	int heroSpecialty = 0;             ///< 1: a hero's specialty counts where heroes are chosen - in the tavern (the hero that will lead is hired by its worth as with heroChoice: troops, skills for its role, and now a specialty that fights) and in the choice of the leader (heroQuality). A specialty in a fighting skill (Offence, Armorer, Archery: Crag Hack, Gundula) is worth specialtyCombat, Logistics 0.6 of that, a creature specialty specialtyCreature times 0.6 to 1.2 by the level of the troops, if our towns give them (Shiva: Rocs, Tyraxor: Wolf Riders). Until now only specialties that bring resources counted (evaluation of 23.12.2026, finding 11). Off until a test with whole games carried it
 	double specialtyCombat = 6000;     ///< (heroSpecialty) see there, in gold
 	double specialtyCreature = 4000;   ///< (heroSpecialty) see there, in gold
 
 	/// Apply the play profile and the overrides of this player (see AdventureAI.cpp)
-	void loadOverrides(int playerIndex);
+	/// faction: the player's own town as the game names it ("core:stronghold"), for the profile's
+	/// section of that town - see config/ai/claudeai/profile.json, "factions". Empty: none.
+	void loadOverrides(int playerIndex, const std::string & faction = std::string());
 };
 
 }

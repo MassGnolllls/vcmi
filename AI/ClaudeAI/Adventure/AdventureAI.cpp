@@ -223,11 +223,28 @@ private:
 
 // ======================================================================= params
 
-void Params::loadOverrides(int playerIndex)
+std::string startFaction(const StartInfo * info, PlayerColor player)
+{
+	if(!info)
+		return {};
+	const auto found = info->playerInfos.find(player);
+	if(found == info->playerInfos.end())
+		return {};
+	const FactionID town = found->second.castle;
+	if(!town.hasValue() || town.getNum() < 0)
+		return {}; // random or none: nothing to go by
+	const auto * entity = town.toEntity(LIBRARY);
+	return entity ? entity->getJsonKey() : std::string();
+}
+
+void Params::loadOverrides(int playerIndex, const std::string & faction)
 {
 	// Layers, later ones win key by key:
 	// 1. the play profile: config/ai/claudeai/profile.json where the game finds it, else the copy built
 	//    into the library (ProfileDefault.h, generated from that file)
+	// 1b. the profile's section for this player's own town ("factions" : { "core:stronghold" : { ... } }):
+	//    what a town plays differently is data there, not a test of the town's name in the code
+	//    (evaluation of 23.12.2026, 6.3 point 9 and A13)
 	// 2. CAI_PARAMS: a JSON object in the environment, for all Claude AI players of the process
 	// 3. the arena's parameters of this player (--arena-fairai-params)
 	// "useProfile" : 0 in layer 2 or 3 leaves the profile out - the plain defaults of Params.h.
@@ -290,6 +307,16 @@ void Params::loadOverrides(int playerIndex)
 			}
 		}
 		logAi->info("ClaudeAI: play profile from %s", fromFile ? "config/ai/claudeai/profile.json" : "the library");
+		if(values.isStruct() && values.Struct().count("factions"))
+		{
+			const JsonNode towns = values["factions"];
+			values.Struct().erase("factions");
+			if(!faction.empty() && towns.isStruct() && towns.Struct().count(faction) && towns[faction].isStruct())
+			{
+				merge(towns[faction]);
+				logAi->info("ClaudeAI: profile section for %s: %s", faction, towns[faction].toCompactString());
+			}
+		}
 	}
 	merge(later);
 	if(!values.isStruct())
@@ -674,10 +701,13 @@ void Params::loadOverrides(int playerIndex)
 	read("deepBeam", deepBeam);
 	read("deepTop", deepTop);
 	read("deepBudget", deepBudget);
+	read("deepMargin", deepMargin);
 	read("rollDamage", rollDamage);
 	read("casterTargets", casterTargets);
 	read("fieldTowns", fieldTowns);
 	read("heroBuildings", heroBuildings);
+	read("screens", screens);
+	read("screenShare", screenShare);
 	read("heroSpecialty", heroSpecialty);
 	read("specialtyCombat", specialtyCombat);
 	read("specialtyCreature", specialtyCreature);
@@ -694,14 +724,12 @@ AdventureAI::AdventureAI(FairAIGateway & gateway, std::shared_ptr<CCallback> cb,
 	, perception(perception)
 	, me(me)
 {
-	params.loadOverrides(me.getNum());
+	// (this->cb: the argument of the same name has been moved from)
+	params.loadOverrides(me.getNum(), startFaction(this->cb ? this->cb->getStartInfo() : nullptr, me));
 	gateway.setBattleSettle(params.battleSettle);
 	statsFile = std::getenv("FAI_STATS"); // the test bench asks for statistics of this game
 	if(statsFile && !*statsFile)
 		statsFile = nullptr;
-	Combat::setMultiHex(params.simMultiHex != 0); // the forecasts of the adventure AI use the same simulator
-	Combat::setAfterHit(params.simAfterHit != 0);
-	Combat::setWholeCreatures(params.wholeCreatures != 0);
 }
 
 AdventureAI::~AdventureAI() = default;
@@ -3517,8 +3545,8 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		const bool visitingFromHere = aimed && !meetingOwnHero && destination && destination->action == EPathNodeAction::BLOCKING_VISIT
 			&& destination->theNodeBefore && destination->theNodeBefore->coord == posBefore;
 		GoblinScreen screen;
-		if((params.screenPolicy || (params.wolfTactics & (4 | 16 | 32 | 64 | 256))) && !params.fillSlots && isMain(hero)
-			&& (params.screenPolicy || best.loss > 0 || ((params.wolfTactics & (32 | 64 | 256)) && aimedType == Obj::MONSTER)))
+		if((params.screens || params.screenPolicy || (params.wolfTactics & (4 | 16 | 32 | 64 | 256))) && !params.fillSlots && isMain(hero)
+			&& ((params.screenPolicy && !params.screens) || best.loss > 0 || ((params.wolfTactics & (32 | 64 | 256)) && aimedType == Obj::MONSTER)))
 		{
 			// Only the next step can trigger a fight. Never keep singles on the march.
 			CGPath route;
@@ -5265,9 +5293,20 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 	return result;
 }
 
+Combat::SimSwitches AdventureAI::simSwitches() const
+{
+	// the forecasts of the adventure AI use the same simulator as the battle AI, with this player's switches
+	Combat::SimSwitches switches;
+	switches.multiHex = params.simMultiHex != 0;
+	switches.afterHit = params.simAfterHit != 0;
+	switches.wholeCreatures = params.wholeCreatures != 0;
+	return switches;
+}
+
 Combat::ForecastOptions AdventureAI::guardForecastOptions(bool detailed) const
 {
 	Combat::ForecastOptions options;
+	options.switches = simSwitches();
 	options.drain = params.drainPlan != 0;
 	options.casters = params.casterForecast != 0;
 	if(!params.forecastPlans && !detailed)
@@ -7844,6 +7883,7 @@ double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObj
 		{
 			const JsonNode & layout = cb->getSettings().getValue(EGameSettings::COMBAT_LAYOUTS)["default"];
 			Combat::ForecastOptions casting;
+			casting.switches = simSwitches();
 			casting.casters = params.casterForecast != 0; // (casterForecast) faerie dragons in an enemy hero's army cast too
 			const Combat::Forecast forecast = Combat::forecastBattle(stacks, BattleSide::ATTACKER, layout, 30, Combat::Stance::CHARGE, ownSpells(hero, ownSpec), enemySpells, casting);
 			// against a hero the spell points are well spent: the plan that keeps most of the army
@@ -18497,7 +18537,7 @@ AdventureAI::ScreenForecast AdventureAI::estimateScreens(const CGHeroInstance * 
 	return result;
 }
 
-int AdventureAI::compareGoblinScreens(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available) const
+int AdventureAI::compareGoblinScreens(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available, bool plain) const
 {
 	if(!guard.creature.hasValue() || available < 1 || available > 2 || guard.minCount < 1 || guard.maxCount < guard.minCount)
 		return 0;
@@ -18522,7 +18562,7 @@ int AdventureAI::compareGoblinScreens(const CGHeroInstance * hero, const Observe
 	}
 	logAi->debug("FairAI %s: paired screens %d-%d %s costs %.5f %.5f %.5f, downside %.5f %.5f, choice %d",
 		me.toString(), lo, hi, guard.creature.toCreature()->getJsonKey(), cost[0], cost[1], cost[2], downside[1], downside[2], choice);
-	if(params.screenPolicy && available == 2)
+	if(!plain && params.screenPolicy && available == 2)
 	{
 		GoblinPlan::Army army;
 		for(const auto & [slot, stack] : hero->Slots())
@@ -18646,6 +18686,60 @@ AdventureAI::GoblinScreen AdventureAI::prepareGoblinScreen(const CGHeroInstance 
 {
 	GoblinScreen screen;
 	const ObjectInstanceID id = hero->id;
+	if(params.screens)
+	{
+		// (screens, Claude AI) Any army: one or two single creatures of its cheapest troops stand in
+		// front as a screen where the forecast of this very fight says they save troops - the guards
+		// strike them first, and the retaliation they draw is spent. The forecast plays the fight with
+		// none, one and two of them against the guards as they may be (number, split, upgrade) and takes
+		// the formation that costs least; a formation that could lose a fight the plain one wins is
+		// never taken. Until now this existed for goblins beside wolf riders only (screenPolicy), by a
+		// model fitted to 18 of the 30 values it computed (evaluation of 23.12.2026, findings 6 and K5).
+		if(!guard || !guard->visibleNow || guard->type != Obj::MONSTER || !guard->army || guard->army->units.size() != 1)
+			return screen;
+		const double armyValue = static_cast<double>(hero->getArmyStrength());
+		double cheapest = std::numeric_limits<double>::max();
+		int singles = 0;
+		for(const auto & [slot, stack] : hero->Slots())
+		{
+			if(!stack || !stack->getCreature())
+				continue;
+			if(stack->getCount() == 1)
+			{
+				++singles;
+				continue;
+			}
+			// a creature worth giving: a small part of the army, taken from a stack that stays a stack
+			const double each = stack->getCreature()->getAIValue();
+			if(stack->getCount() >= 4 && each < cheapest && each <= params.screenShare * armyValue)
+			{
+				cheapest = each;
+				screen.kind = stack->getCreatureID();
+				screen.source = slot;
+			}
+		}
+		// one slot stays free in case the guards join; never more than two singles in all
+		int available = std::min(2 - singles, GameConstants::ARMY_SIZE - 1 - static_cast<int>(hero->stacksCount()));
+		if(!screen.source.validSlot() || available < 1)
+			return screen;
+		available = compareGoblinScreens(hero, guard->army->units.front(), screen.source, available, true);
+		for(int i = 0; i < available && hero && hero->stacksCount() < GameConstants::ARMY_SIZE - 1; ++i)
+		{
+			const SlotID empty = hero->getFreeSlot();
+			if(!empty.validSlot())
+				break;
+			cb->splitStack(hero, hero, screen.source, empty, 1);
+			gateway.waitTillFree();
+			hero = ownHero(id);
+			const auto * split = hero ? hero->getStackPtr(empty) : nullptr;
+			if(!split || split->getCount() != 1 || split->getCreatureID() != screen.kind)
+				break;
+			screen.singles.push_back(empty);
+			logAi->debug("FairAI %s: %s puts a single %s in front as a screen (slot %d)", me.toString(), hero->getNameTranslated(),
+				screen.kind.toCreature()->getJsonKey(), empty.getNum());
+		}
+		return screen;
+	}
 	bool wolves = false;
 	int singles = 0;
 	for(const auto & [slot, stack] : hero->Slots())

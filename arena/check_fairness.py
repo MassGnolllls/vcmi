@@ -25,7 +25,11 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent / "AI" / "FairAI"
+AI_DIR = Path(__file__).resolve().parent.parent / "AI"
+ROOT = AI_DIR / "FairAI"
+# Every AI of the FairAI family is checked, and so are the files of VCMI's BattleAI that are compiled
+# into them (the fork changes a few of them): a forbidden call there would be one of ours as well.
+ROOTS = [d for d in (AI_DIR / "FairAI", AI_DIR / "ClaudeAI", AI_DIR / "BattleAI") if d.exists()]
 
 FORBIDDEN_EVERYWHERE = {
     r"\bsendMessage\s*\(": "chat/cheat commands are not allowed",
@@ -65,10 +69,10 @@ def main() -> int:
         return 1
 
     violations = []
-    files = sorted(p for p in ROOT.rglob("*") if p.suffix in (".cpp", ".h"))
+    files = sorted(p for root in ROOTS for p in root.rglob("*") if p.suffix in (".cpp", ".h"))
     for path in files:
-        rel = path.relative_to(ROOT)
-        in_perception = rel.parts[0] == "Perception"
+        rel = path.relative_to(AI_DIR)
+        in_perception = len(rel.parts) > 1 and rel.parts[1] == "Perception"
         code = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
         for lineno, line in enumerate(code.splitlines(), 1):
             for pattern, why in FORBIDDEN_EVERYWHERE.items():
@@ -79,7 +83,7 @@ def main() -> int:
                     if re.search(pattern, line):
                         violations.append(f"{rel}:{lineno}: {why}: {line.strip()}")
 
-    print(f"checked {len(files)} FairAI source files")
+    print(f"checked {len(files)} source files in {', '.join(r.name for r in ROOTS)}")
     if violations:
         print(f"{len(violations)} fairness violation(s):")
         for v in violations:

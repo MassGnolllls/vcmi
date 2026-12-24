@@ -112,13 +112,13 @@ def cmd_play(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     os.environ["FAI_SIMCHECK"] = "1"
     play_args = SimpleNamespace(client=args.client, base_port=args.base_port, timeout=300, stall_seconds=60, keep_logs=True,
-                                mods=args.mods, max_days=3, difficulty=4)
+                                mods=args.mods, max_days=3, difficulty=4, ai_params=args.ai_params, opponent_params=args.ai_params)
     done = 0
     lines_file = open(out / "simcheck.txt", "a")
 
     def one(index, path):
         name = f"MAPS/{LAB_SUBDIR.upper()}/{path.stem.upper()}"
-        record = rt.play_match(play_args, index, name, "FairAI", "FairAI", 1000 + index, out, True)
+        record = rt.play_match(play_args, index, name, args.ai, args.ai, 1000 + index, out, True)
         log = out / f"logs_{index:04d}" / "VCMI_Client_log.txt"
         lines = []
         if log.exists():
@@ -334,6 +334,8 @@ def main() -> int:
     p.add_argument("--staged", action="store_true", help="include the staged duels (gen --refs / --value / --parts)")
     p.add_argument("--base-port", type=int, default=8000)
     p.add_argument("--rounds", type=int, default=2, help="how often every duel is played (different random seeds)")
+    p.add_argument("--ai", default="FairAI", help="the AI whose simulator is checked, on both sides (FairAI or ClaudeAI)")
+    p.add_argument("--ai-params", default="", help='parameters for both sides as JSON, e.g. {"simAfterHit":1,"simMultiHex":1}')
     r = sub.add_parser("report")
     r.add_argument("--out", required=True)
     r.add_argument("--tolerance", type=float, default=0.15)

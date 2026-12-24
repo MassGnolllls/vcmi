@@ -94,7 +94,7 @@ struct SimUnit
 	uint8_t extraCount = 0;
 	std::array<int16_t, 6> extraPath{};
 	uint8_t extraFriendly = 0;       ///< bit i: path i burns our own units too (breath)
-	// The same paths whatever the simulator's switch for such attacks says (setMultiHex): the model of
+	// The same paths whatever the simulator's switch for such attacks says (SimSwitches::multiHex): the model of
 	// the guards has to count them the way VCMI's BattleAI does - which sees friend and foe alike on them
 	uint8_t reachCount = 0;
 	std::array<int16_t, 8> reachPath{};
@@ -204,9 +204,29 @@ struct StackSpec
 };
 
 /// Expected damage per attacking creature, per unit pair
+/// What the simulator knows beyond plain damage. One set per AI player and battle: it travels with
+/// the damage table and every state built on it. FairAI keeps these three as switches of the whole
+/// process, set anew by every player at its start and at every battle - two players with different
+/// settings in one process (the arena's A/B games) then both play by whichever was set last
+/// (evaluation of 23.12.2026, finding 4).
+struct SimSwitches
+{
+	/// (simMultiHex) attacks that reach several hexes: breath, further heads, bursting shots
+	bool multiHex = false;
+	/// (simAfterHit) what attacks do beyond their damage: death stare, petrifying and the like, ageing,
+	/// poison, curse, weakness, acid, thunderbolt
+	bool afterHit = false;
+	/// (wholeCreatures) a won battle is counted by the creatures that are left - a wounded creature is
+	/// whole again after the battle -, not by the health left. Wounds then cost only a tenth of their
+	/// share: a blow that kills nobody is almost free, as it is in the game. Battles that are not over
+	/// at the horizon are counted by health as before
+	bool wholeCreatures = false;
+};
+
 class DamageTable
 {
 public:
+	SimSwitches switches; ///< set by the owner before build(); the states built on the table take it over
 	/// Without a battle (forecasts on the adventure map): FairAI's own copy of the game's damage formula
 	void build(const std::vector<StackSpec> & stacks);
 	/// Expected damage of one attacking creature, without luck and other dice
@@ -318,6 +338,7 @@ public:
 	/// generator: every blow is rolled the way the game rolls it - up to ten creatures of the stack
 	/// between their lowest and highest damage. Copied with the state, so a play-out is repeatable.
 	uint64_t noiseState = 0;
+	SimSwitches switches; ///< taken over from the damage table by init() and initForecast()
 	BattleSide lastMoved = BattleSide::NONE;
 	const DamageTable * damage = nullptr;
 	bool guardDefence = false; ///< Include temporary defence changes in the guard's target selection
@@ -332,7 +353,7 @@ public:
 	/// `stacks` order must match the damage table; `layout` is the game setting for battle layouts.
 	void initForecast(const std::vector<StackSpec> & stacks, const DamageTable & table, const JsonNode & layout);
 	/// everything about a unit that follows from its bonuses (shared by battles and forecasts)
-	static void describe(SimUnit & unit, const ACreature & bearer, const CCreature * type);
+	static void describe(SimUnit & unit, const ACreature & bearer, const CCreature * type, const SimSwitches & switches);
 
 	int indexOf(uint32_t unitId) const;
 	bool battleOver() const;
@@ -509,28 +530,17 @@ struct ForecastOptions
 	int kiteTurns = 0;    ///< > 0 (with guardTurns): one more plan, "shoot and stay out of reach" (playKite), turning to fight tried after each of this many rounds; the guards by the model to the end
 	bool drain = false;   ///< (drainPlan) one more plan where we have troops that drain life: they alone go for the enemy, the others hold back
 	bool casters = false; ///< (casterForecast) creatures that cast damage spells by themselves (faerie dragons) cast them
+	SimSwitches switches; ///< what the simulator knows beyond plain damage, as the player has set it
 };
 
 Forecast forecastBattle(const std::vector<StackSpec> & stacks, BattleSide ownSide, const JsonNode & layout, int maxRounds = 30, Stance enemyStance = Stance::CHARGE,
 	const HeroSpec * ownHero = nullptr, const HeroSpec * enemyHero = nullptr, const ForecastOptions & options = {});
 
-/// Attacks that reach several hexes (breath, further heads, bursting shots) in the simulator: on or off.
-/// One switch for the whole process (parameter simMultiHex; off until the unit lab and a benchmark confirm it).
-void setMultiHex(bool enabled);
 /// What a spell point is worth to a hero right now, as a factor on the plain price: told by the
 /// adventure AI (a town with a mage guild within a day: cheap; on the way to the enemy: dear),
 /// read by the battle AI when it weighs a spell. 1 when nothing is known about the hero.
 void setManaUrgency(int hero, double urgency);
 double manaUrgency(int hero);
 
-/// What attacks do beyond their damage (death stare, petrifying and the like, ageing, poison, curse,
-/// weakness, acid, thunderbolt) - off until the unit lab has confirmed it against the game
-void setAfterHit(bool enabled);
-/// How a won battle is counted: by the creatures that are left - a wounded creature is whole again
-/// after the battle -, not by the health left. Wounds then cost only a tenth of their share: a blow
-/// that kills nobody is almost free, as it is in the game (damage spread over tough stacks instead of
-/// taken by one). Battles that are not over at the horizon are counted by health as before.
-void setWholeCreatures(bool enabled);
-bool multiHex();
 
 }

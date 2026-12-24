@@ -819,6 +819,7 @@ void FairBattleAI::policyCheck(const BattleID & battleID, const BattleAction & a
 		for(const auto * u : battle->battleGetUnitsIf([](const battle::Unit * u) { return u->alive() && !u->isGhost() && u->getPosition().isValid(); }))
 			units.push_back(u);
 		DamageTable table;
+		table.switches = simSwitches;
 		table.build(*battle, units, simAbilities);
 		SimState state;
 		state.init(*battle, units, table, simAbilities);
@@ -995,6 +996,7 @@ void FairBattleAI::actionStarted(const BattleID & battleID, const BattleAction &
 		for(const auto * u : battle->battleGetUnitsIf([](const battle::Unit * u) { return u->alive() && !u->isGhost() && u->getPosition().isValid(); }))
 			units.push_back(u);
 		DamageTable table;
+		table.switches = simSwitches;
 		table.build(*battle, units, simAbilities);
 		SimState state;
 		state.init(*battle, units, table, simAbilities);
@@ -1134,15 +1136,15 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	fallback->initBattleInterface(ENV, CB, preferences);
 
 	Params params;
-	params.loadOverrides(playerID.getNum());
+	params.loadOverrides(playerID.getNum(), startFaction(env && env->game() ? env->game()->getStartInfo() : nullptr, playerID));
 	spellSearch = params.spellSearch != 0;
 	spellMode = params.spellSearch;
 	manaShare = params.manaShare;
 	spellForecast = params.spellForecast != 0;
 	simAbilities = params.simAbilities != 0;
-	setMultiHex(params.simMultiHex != 0);
-	setAfterHit(params.simAfterHit != 0);
-	setWholeCreatures(params.wholeCreatures != 0);
+	simSwitches.multiHex = params.simMultiHex != 0;
+	simSwitches.afterHit = params.simAfterHit != 0;
+	simSwitches.wholeCreatures = params.wholeCreatures != 0;
 	battlePlan = params.battlePlan != 0;
 	areaAim = params.areaAim != 0;
 	useTactics = params.useTactics != 0;
@@ -1180,6 +1182,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	deepBeam = params.deepBeam;
 	deepTop = params.deepTop;
 	deepBudget = params.deepBudget;
+	deepMargin = params.deepMargin;
 	rollDamage = params.rollDamage;
 	casterTargets = params.casterTargets;
 	fieldTowns = params.fieldTowns;
@@ -1710,6 +1713,7 @@ double FairBattleAI::outcomeScore(const std::shared_ptr<HypotheticBattle> & batt
 	for(const auto * u : battle->battleGetUnitsIf([](const battle::Unit * u) { return u->alive() && !u->isGhost() && u->getPosition().isValid(); }))
 		units.push_back(u);
 	DamageTable table;
+	table.switches = simSwitches;
 	table.build(*battle, units, simAbilities);
 	SimState base;
 	base.init(*battle, units, table, simAbilities);
@@ -2724,6 +2728,7 @@ std::optional<BattleAction> FairBattleAI::considerRetreat(const BattleID & battl
 			for(const auto * u : battle->battleGetUnitsIf([](const battle::Unit * u) { return u->alive() && !u->isGhost() && u->getPosition().isValid(); }))
 				units.push_back(u);
 			DamageTable table;
+			table.switches = simSwitches;
 			table.build(*battle, units, simAbilities);
 			SimState base;
 			base.init(*battle, units, table, simAbilities);
@@ -2775,6 +2780,7 @@ void FairBattleAI::logForecast(const BattleID & battleID)
 	for(const auto * u : battle->battleGetUnitsIf([](const battle::Unit * u) { return u->alive() && !u->isGhost() && u->getPosition().isValid(); }))
 		units.push_back(u);
 	DamageTable table;
+	table.switches = simSwitches;
 	table.build(*battle, units, simAbilities);
 	SimState base;
 	base.init(*battle, units, table, simAbilities);
@@ -2815,8 +2821,10 @@ void FairBattleAI::logForecast(const BattleID & battleID)
 		// (spellForecast) with our hero's damage spells: two more plans, and the spell points each uses
 		HeroSpec spec;
 		spec.hero = spellForecast ? battle->battleGetMyHero() : nullptr;
+		ForecastOptions plain;
+		plain.switches = simSwitches;
 		const Forecast map = forecastBattle(stacks, side, layout, 30, searchSettings().enemyModel == 1 ? Stance::STALK : Stance::CHARGE,
-			spec.hero && spec.hero->hasSpellbook() ? &spec : nullptr);
+			spec.hero && spec.hero->hasSpellbook() ? &spec : nullptr, nullptr, plain);
 		text += boost::str(boost::format("|%.0f|%.0f|%.0f|%.0f|%.0f|%.0f") % map.ownBefore % map.enemyBefore % map.ownAfter[0] % map.enemyAfter[0] % map.ownAfter[1] % map.enemyAfter[1]);
 		if(map.plans > 2)
 			text += boost::str(boost::format("|%.0f|%.0f|%d|%.0f|%.0f|%d") % map.ownAfter[2] % map.enemyAfter[2] % map.manaSpent[2] % map.ownAfter[3] % map.enemyAfter[3] % map.manaSpent[3]);
@@ -2825,6 +2833,7 @@ void FairBattleAI::logForecast(const BattleID & battleID)
 			// ... and played the way the combat AI plays guards: four plans for our side, the guards by
 			// the model of VCMI's BattleAI. Logged on a line of its own, with the time it took.
 			ForecastOptions options;
+			options.switches = simSwitches;
 			options.ownStances = 4;
 			options.guardTurns = env->game()->getStartInfo()->difficulty < 4 ? 2 : 10;
 			options.kiteTurns = kitePlan > 0 ? KITE_TURNS : 0;
@@ -2893,6 +2902,7 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		units.push_back(u);
 
 	DamageTable table;
+	table.switches = simSwitches;
 	table.build(*battle, units, simAbilities);
 	if((wolfTactics & (4096 | 8192)) && roundsAhead < 0 && battle->sideToPlayer(battle->otherSide(side)) == PlayerColor::NEUTRAL)
 		table.buildDefence(units);
@@ -3780,6 +3790,14 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 				c.score = sum / runs;
 				if(!deepBest || c.score > deepBest->score + 1e-6)
 					deepBest = &c;
+			}
+			// (deepMargin) a change of plan needs a reason: small differences are within the forecast's error
+			const double margin = deepMargin * 0.001 * base.sideValue(side);
+			if(deepBest && deepBest != before && deepBest->score <= before->score + margin)
+			{
+				logAi->debug("FairBattleAI: %s deep search would take %s (%.0f) over %s (%.0f), within the margin %.0f", stack->getDescription(), deepBest->description,
+					deepBest->score, before->description, before->score, margin);
+				deepBest = before;
 			}
 			if(deepBest)
 			{

@@ -87,7 +87,16 @@
 	"itinerary" : 64000132,
 	"screenPolicy" : 3,
 	"campRecruit" : 100,
-	"battleNextPct" : 15
+	"battleNextPct" : 15,
 
-	// --- 4. Claude AI's own additions come below once a test has carried them (see AI/ClaudeAI/STATUS.md)
+	// --- 4. Claude AI's own additions come above this line once a test has carried them and the owner has
+	//        agreed (see AI/ClaudeAI/STATUS.md). Candidate with a measured gain: "screens" : 1.
+
+	// --- 5. What a town plays differently, by the name the game gives the player's own town. Read after
+	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town
+	//        belongs here as data, not into the code as a test of the town's name.
+	"factions" :
+	{
+		"core:stronghold" : {}
+	}
 }

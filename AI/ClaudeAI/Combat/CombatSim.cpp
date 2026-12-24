@@ -82,10 +82,6 @@ constexpr double SKILL_POINT = 0.035;
 
 namespace
 {
-std::atomic<bool> multiHexEnabled{false};
-std::atomic<bool> wholeCreaturesEnabled{false};
-std::atomic<bool> abilitiesBeyondDamage{false};
-
 /// a kind of bonus that the game's files define (not one of the built-in ones), by its name
 BonusType bonusNamed(const std::string & name)
 {
@@ -113,9 +109,9 @@ std::string effectKind(BonusType type)
 }
 
 /// attacks that reach beyond the target do not spare the attacker's own side
-bool canHitOwn(const IBonusBearer & unit)
+bool canHitOwn(const IBonusBearer & unit, bool multiHex)
 {
-	if(!multiHexEnabled)
+	if(!multiHex)
 		return false;
 	return unit.hasBonusOfType(BonusType::TWO_HEX_ATTACK_BREATH) || unit.hasBonusOfType(BonusType::WIDE_BREATH)
 		|| unit.hasBonusOfType(BonusType::PRISM_HEX_ATTACK_BREATH) || unit.hasBonusOfType(BonusType::MULTIHEX_UNIT_ATTACK)
@@ -153,7 +149,7 @@ void DamageTable::build(const CBattleInfoCallback & cb, const std::vector<const 
 	{
 		const battle::Unit * attacker = units[a];
 		const double count = std::max(1, attacker->getCount());
-		const bool hitsOwn = canHitOwn(*attacker);
+		const bool hitsOwn = canHitOwn(*attacker, switches.multiHex);
 		// The same unit a hundred thousand strong: the game rounds the damage of a whole stack down, so
 		// only a big stack tells the lowest and highest damage of one creature precisely
 		auto many = attacker->acquireState();
@@ -386,7 +382,7 @@ void DamageTable::build(const std::vector<StackSpec> & stacks)
 		const StackSpec & attacker = stacks[a];
 		const IBonusBearer & bearer = *attacker.bearer->getBonusBearer();
 		const bool shooter = bearer.valOfBonuses(BonusType::SHOTS) > 0;
-		const bool hitsOwn = canHitOwn(bearer);
+		const bool hitsOwn = canHitOwn(bearer, switches.multiHex);
 		for(size_t d = 0; d < n; ++d)
 		{
 			const StackSpec & defender = stacks[d];
@@ -414,6 +410,7 @@ void DamageTable::build(const std::vector<StackSpec> & stacks)
 void SimState::init(const CBattleInfoCallback & cb, const std::vector<const battle::Unit *> & battleUnits, const DamageTable & table, bool abilities)
 {
 	damage = &table;
+	switches = table.switches;
 	units.clear();
 	units.reserve(battleUnits.size());
 
@@ -449,7 +446,7 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 	{
 		auto state = u->acquireState();
 		SimUnit s;
-		describe(s, *u, u->creatureId().toCreature());
+		describe(s, *u, u->creatureId().toCreature(), switches);
 		// what only a running battle knows
 		s.id = u->unitId();
 		s.side = u->unitSide();
@@ -498,7 +495,7 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 	round = 0;
 }
 
-void SimState::describe(SimUnit & s, const ACreature & creature, const CCreature * type)
+void SimState::describe(SimUnit & s, const ACreature & creature, const CCreature * type, const SimSwitches & switches)
 {
 	const IBonusBearer & u = *creature.getBonusBearer();
 	static const auto noLimit = Selector::effectRange()(BonusLimitEffect::NO_LIMIT);
@@ -595,7 +592,7 @@ void SimState::describe(SimUnit & s, const ACreature & creature, const CCreature
 		for(int path : {11, 12, 16})
 			addReach(path);
 
-	if(multiHexEnabled)
+	if(switches.multiHex)
 	{
 	for(const auto & bonus : *u.getBonusesOfType(BonusType::MULTIHEX_UNIT_ATTACK))
 		if(bonus->parameters)
@@ -651,7 +648,7 @@ void SimState::describe(SimUnit & s, const ACreature & creature, const CCreature
 	s.sapDefence = {};
 	s.curse = {};
 	s.acid = 0;
-	if(abilitiesBeyondDamage)
+	if(switches.afterHit)
 	{
 		s.stare[0] = std::clamp(u.valOfBonuses(BonusType::DEATH_STARE, BonusCustomSubtype::deathStareGorgon) / 100.0, 0.0, 1.0);
 		s.stare[1] = std::clamp(u.valOfBonuses(BonusType::DEATH_STARE, BonusCustomSubtype::deathStareNoRangePenalty) / 100.0, 0.0, 1.0);
@@ -782,7 +779,7 @@ void SimState::applyFear()
 	// Fear: every unit facing azure dragons may lose its turn, unless it is fearless. As an expected
 	// value on the turns it gets. (In a battle the game holds this as a bonus on the frightened; the
 	// simulator reads it from the dragons, so forecasts without a battle know it too.)
-	if(!abilitiesBeyondDamage)
+	if(!switches.afterHit)
 		return;
 	std::array<double, 2> fear{};
 	for(const auto & u : units)
@@ -801,6 +798,7 @@ void SimState::applyFear()
 void SimState::initForecast(const std::vector<StackSpec> & stacks, const DamageTable & table, const JsonNode & layout)
 {
 	damage = &table;
+	switches = table.switches;
 	units.clear();
 	units.reserve(stacks.size());
 	for(int h = 0; h < FIELD_SIZE; ++h)
@@ -815,7 +813,7 @@ void SimState::initForecast(const std::vector<StackSpec> & stacks, const DamageT
 	{
 		const int sideIndex = spec.side == BattleSide::ATTACKER ? 0 : 1;
 		SimUnit s;
-		describe(s, *spec.bearer, spec.type);
+		describe(s, *spec.bearer, spec.type, switches);
 		if(spec.speedFactor < 1.0)
 		{
 			// (slowForecast) slowed: it moves and acts later (the game's Slow takes a share of the speed)
@@ -909,7 +907,7 @@ bool SimState::battleOver() const
 double SimState::sideValue(BattleSide side) const
 {
 	double total = 0;
-	if(wholeCreaturesEnabled && battleOver())
+	if(switches.wholeCreatures && battleOver())
 	{
 		// the battle is over: what counts is who is still standing (a wound heals, but tells how near a loss was)
 		const double WOUND_WEIGHT = 0.1;
@@ -2927,6 +2925,7 @@ Forecast forecastBattle(const std::vector<StackSpec> & stacks, BattleSide ownSid
 	const HeroSpec * ownHero, const HeroSpec * enemyHero, const ForecastOptions & options)
 {
 	DamageTable table;
+	table.switches = options.switches;
 	table.build(stacks);
 	SimState base;
 	base.initForecast(stacks, table, layout);
@@ -3041,26 +3040,6 @@ double manaUrgency(int hero)
 	std::lock_guard lock(urgencyMutex);
 	auto known = urgencyByHero.find(hero);
 	return known != urgencyByHero.end() ? known->second : 1.0;
-}
-
-void setAfterHit(bool enabled)
-{
-	abilitiesBeyondDamage = enabled;
-}
-
-void setWholeCreatures(bool enabled)
-{
-	wholeCreaturesEnabled = enabled;
-}
-
-void setMultiHex(bool enabled)
-{
-	multiHexEnabled = enabled;
-}
-
-bool multiHex()
-{
-	return multiHexEnabled;
 }
 
 }

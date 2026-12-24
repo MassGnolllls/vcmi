@@ -93,6 +93,17 @@ def cmd_gen(args) -> int:
                         donor = min(donors, key=lambda entry: value_of[entry[0]])
                         donor[1] -= 1
                         army.append([donor[0], 1])
+                    # --split CREATURE[:N]: N single creatures of this kind in stacks of their own (default 1) - a
+                    # caster whose spell does not depend on its number casts once more per round this way
+                    # (an ogre mage and its Bloodlust). Only where three or more are there and a slot is free.
+                    if args.split:
+                        kind, _, times = args.split.partition(":")
+                        for _ in range(int(times or 1)):
+                            donor = next((entry for entry in army if entry[0] == kind and entry[1] >= 3), None)
+                            if len(army) >= 7 or not donor:
+                                break
+                            donor[1] -= 1
+                            army.append([kind, 1])
                     name = f"{safe(guard['id'])}__r{int(ratio * 100):03d}__{copy}{args.tag}"
                     # --spells: the hero carries a spell book with these spells (and --primary: its skills),
                     # to see what the hero's magic does to a guard fight and how well that is forecast
@@ -342,6 +353,7 @@ def main() -> int:
     g.add_argument("--primary", default="", help="the hero's attack,defence,power,knowledge, or by stage: early=1,1,3,2;mid=3,3,6,5;late=6,6,10,8 (default: the stage's might hero)")
     g.add_argument("--tag", default="", help="suffix of the map names, to keep several sets side by side (play --filter)")
     g.add_argument("--baits", type=int, default=0, help="single creatures split off the cheapest stack into free slots of the hero's army")
+    g.add_argument("--split", default="", help="CREATURE[:N]: N single creatures of this kind in stacks of their own, e.g. core:ogreMage (one more Bloodlust per round)")
     g.add_argument("--faction", default="", help="every army from this town, e.g. core:stronghold (default: a random town per battle)")
     g.add_argument("--force", action="store_true")
     p = sub.add_parser("play")

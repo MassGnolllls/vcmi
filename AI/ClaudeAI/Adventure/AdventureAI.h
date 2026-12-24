@@ -64,6 +64,7 @@ namespace Combat
 {
 struct HeroSpec;
 struct ForecastOptions;
+struct SimSwitches;
 }
 
 class Perception;
@@ -1025,6 +1026,7 @@ private:
 	/// expected loss (gold) of attacking this stack of wandering monsters; -1: leave it alone
 	double monsterLoss(const CGHeroInstance * hero, const ObservedObject & monster, bool simulate = false) const;
 	/// How a fight against guards is forecast (parameter forecastPlans): as the combat AI will play it
+	Combat::SimSwitches simSwitches() const;
 	Combat::ForecastOptions guardForecastOptions(bool detailed = false) const;
 	/// same for whatever guards a tile
 	double guardLoss(const CGHeroInstance * hero, const int3 & tile) const;
@@ -1202,7 +1204,8 @@ private:
 	int planDeployment(const CGHeroInstance * hero, const ObservedStack & guard, GoblinScreen & screen);
 	GoblinScreen prepareGoblinScreen(const CGHeroInstance * hero, const ObservedObject * guard);
 	int chooseGoblinScreen(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available) const;
-	int compareGoblinScreens(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available) const;
+	/// plain: the choice of the simulation alone, without the fitted model of screenPolicy (which knows goblins and wolf riders only)
+	int compareGoblinScreens(const CGHeroInstance * hero, const ObservedStack & guard, SlotID source, int available, bool plain = false) const;
 	void regroupGoblins(ObjectInstanceID heroId, const GoblinScreen & screen);
 	void mergeSingles(const CGHeroInstance * hero);
 	/// (formation) shooters at the two ends of the army, singles beside them
