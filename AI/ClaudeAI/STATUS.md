@@ -156,6 +156,23 @@ des Test-Stands; Themen: Nachschub, Kanten für den Angriff, Städte):
 Keine große Wirkung, in keiner Richtung. `townWorth` liegt in Sichtung 2 und 3 vorn: zusammen 0,538 ± 0,034 – der einzige
 Schalter der Abenteuer-KI mit einem Hinweis auf Gewinn. `campaignEdge 2.0` zusammen 0,516.
 
+Sichtung 4 – Ablation des Spielprofils (T15; 102 Partien, 70 offen; Stand wie Sichtung 3). Jedes Thema nimmt bei genau
+einer Seite eine Regel des Profils heraus; über 0,5 heißt: ohne die Regel besser.
+
+| Thema | Wertung | Siege : Niederlagen | Folge |
+|---|---|---|---|
+| ohne `smallMap` (S-Karten: alle Behausungen zuerst, Capitol danach; Truhen immer Gold) | **0,641 ± 0,061** | **28 : 4** | die Regel kostet in der Arena Stärke – größte Wirkung aller vier Sichtungen; Test 4 |
+| ohne `capitalRule` | 0,562 ± 0,071 | 21 : 11 | Hinweis, nicht gesichert |
+| ohne `firstShooter` / `courierCare` / `guildRule` | 0,541 / 0,538 / 0,528 (je ± 0,072) | 17 : 15 / 20 : 12 / 20 : 12 | nichts Sicheres |
+| ohne `breakout` / `supplyRuns`+`supplyWeek` / `mustPick` / `tradeRule` / `islandRule`+`islandTowns` | 0,513 / 0,507 / 0,504 / 0,501 / 0,492 | – | kein Unterschied |
+| ohne `heroesByWork` / `sideHeroes` | 0,471 / 0,470 | 15 : 17 / 14 : 18 | – |
+| ohne `homeFirst` | 0,460 ± 0,072 | 11 : 21 | die Regel trägt eher |
+| ohne `scouts` | 0,454 ± 0,072 | 13 : 19 | die Regel trägt eher |
+| ohne `mineWeek` | 0,431 ± 0,070 | 11 : 21 | die Regel trägt |
+
+Warum `smallMap` kostet, an einer Partie gezeigt (gleiche Karte, gleicher Startwert): ohne die Regel steht das Capitol an
+Tag 18 statt 27 und das Behemoth Lair an Tag 21 statt 31; an Tag 21 ist das Einkommen 6.000 statt 2.500 am Tag.
+
 Kämpfe gegen Wachen, vorhandene Plan-Schalter (Stronghold-Satz, 1.116 Kämpfe, gepaart gegen den Standard 0,1526):
 
 | Was | Ergebnis | Folge |
@@ -260,6 +277,6 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | T10 Der Nutzer als Maßstab | offen | Braucht Par-Werte des Nutzers. |
 | T11 Rechenort | – | Alles in der Cloud-Umgebung; Zweitrechner bleibt pausiert. |
 | T12 Fairness-Prüfung | fertig | `check_fairness.py` prüft `AI/FairAI`, `AI/ClaudeAI`, `AI/BattleAI`. Die Liste der Zeigerzugriffe fehlt. |
-| T13 Sichten mit Versuchsplan | gelaufen | Drei Sichtungen mit je 15 Themen (54, 144 und 156 Partien), siehe oben. |
+| T13 Sichten mit Versuchsplan | gelaufen | Vier Sichtungen mit je 15 Themen (54, 144, 156 und 102 Partien), siehe oben. |
 | T14 Vermeidbarer Verlust | teilweise | `tools/cmp.py`, `tools/baits.py`: gleiche Kämpfe, mehrere Spielweisen, Kampf für Kampf. |
-| T15 Ablation des Profils | offen | |
+| T15 Ablation des Profils | teilweise | Sichtung 4: 15 der 72 Regeln des Profils, 102 Partien. `smallMap` kostet, `mineWeek`, `homeFirst`, `scouts` tragen. Die übrigen 57 Regeln sind nicht geprüft. |
