@@ -129,7 +129,8 @@ Sichtung 2 (138 Partien, 106 offen; Themen zum Beenden von Partien und Wiederhol
 
 Aus den Partiedaten (217 Partien bis dahin): 135 liefen ins Tageslimit. In ihnen ist die Gesamtarmee der stärkeren Seite
 im Median 1,46-mal so groß, ihr Hauptheld aber nur 1,10-mal so stark wie Hauptheld plus Garnisonen der schwächeren –
-die Truppen stehen verteilt. Städte werden fast nur mit mehr als 2,5-facher Überlegenheit angegriffen.
+die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr Verteidigerwert liefen 759 mit mehr als
+2,5-facher Überlegenheit.
 
 ## Stufe 0 – Sichern und aufräumen
 
