@@ -15727,9 +15727,17 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			if(params.finish && leads(hero) && object.type == Obj::TOWN && isEnemy(object.owner) && siegedTown == id && !huntWanted && loss >= 0)
 			{
 				int held = 0;
+				double inside = 0; // the strongest hero we see in that town today, in the measure of the hero model
 				for(const auto & [otherId, other] : known)
+				{
 					held += other.type == Obj::TOWN && other.owner == object.owner ? 1 : 0;
-				if(held == 1)
+					if(other.type == Obj::HERO && other.owner == object.owner && other.visibleNow && other.visitablePos == object.visitablePos)
+						inside = std::max(inside, observedDanger(other) * heroFactor(other));
+				}
+				// (Only where the siege ends that enemy: its strongest hero stands in the town. With that hero
+				// out in our land, its "last town" was taken for 44,000 against 139,000 - and it took three
+				// of ours behind the main hero's back; replayed game of test 6, run 1405.)
+				if(held == 1 && (oppositionHeroes <= 0 || inside >= 0.8 * oppositionHeroes))
 				{
 					if(raceLogged.insert({today, -300000 - id.getNum()}).second)
 						logAi->info("FairAI %s day %d: %s's last town at %s, %.1f days away: defended by %.0f (walls counted) against our %.0f - worth the game (the siege costs %.0f)",
