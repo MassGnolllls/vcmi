@@ -10212,8 +10212,27 @@ void AdventureAI::planRally()
 	}
 	if(!leader || today < 21 || supply || today - rallyDoneDay < 7)
 		return;
-	if(params.rally < 2 && std::max(mainSlackDays, idleDays) < params.rallySlack)
+	if(params.rally < 3 && std::max(mainSlackDays, idleDays) < params.rallySlack)
 		return;
+	if(params.rally < 2)
+	{
+		// (1) Only while every enemy we know of is down to one town and none is still to be found: its
+		// armies are where that town is, and a town of ours left with a token guard is not taken by a
+		// passing hero. (With three towns each, the rally took the strongest army we had off the board
+		// for two weeks - it waited for a road that was not safe - while the hero that led walked into
+		// the enemy's main army; replayed game of test 4, run 923.)
+		if(huntWanted)
+			return;
+		std::map<PlayerColor, int> held;
+		for(const auto & [id, object] : perception.knownObjects())
+			if(object.type == Obj::TOWN && object.owner.isValidPlayer() && isEnemy(object.owner))
+				++held[object.owner];
+		if(held.empty())
+			return;
+		for(const auto & [color, towns] : held)
+			if(towns > 1)
+				return;
+	}
 	const double army = std::max(1.0, static_cast<double>(leader->getArmyStrength()));
 	auto usable = [&](const CGHeroInstance * h)
 	{
