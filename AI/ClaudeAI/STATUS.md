@@ -62,6 +62,19 @@ Sitze, 112 Tage, Startwerte 400–435; 50 % gegen 65 % der entschiedenen Partien
 
 (Test 2 mit einem anderen Bündel habe ich nach zwei Startwerten ungesehen abgebrochen, um erst Sichtung 3 zu fahren.)
 
+Sequenzieller Test 4 (24.12.2026 abends, vor der ersten Partie festgelegt): wie Test 3 und zusätzlich `smallMap 0` – die
+Regel des Profils für S-Karten (alle Behausungen zuerst, der Weg zum Capitol danach) herausgenommen, nach Sichtung 4. Gegner
+FairAI V170 mit dem GPT-Profil (dort `smallMap 1`). Startwerte 900–923, sonst wie Test 3.
+
+| Was | Partien | Ergebnis | Folge |
+|---|---|---|---|
+| entschiedene Partien | 144 (84 offen) | **40 Siege, 20 Niederlagen: 66,7 %** (95 %: 54–77 %); Kennzahl +3,36 bei ±2,94 | **entschieden: der Unterschied ist gezeigt** – erster entschiedener Gewinn gegen FairAI V170 |
+| mit der festen Regel für offene Partien (`--adjudicate 3,2`, Nebenauswertung) | 144 | 76 : 32: 70,4 % (95 %: 61–78 %) | – |
+| Angriffe auf Städte mit 5.000+ Verteidigerwert, Armee 1,5- bis 2,5-fach | 70 (Claude AI) / 44 (FairAI) | gewonnen 100 % / 98 %; Verlust 0,281 / 0,361 | wie in Test 3 |
+
+Test 3 und Test 4 unterscheiden sich nur in `smallMap`: 43 : 40 mit der Regel, 40 : 20 ohne. `smallMap` ist eine Regel des
+Nutzers (8.12.2026); im Profil bleibt sie, bis er entscheidet.
+
 Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 
 
