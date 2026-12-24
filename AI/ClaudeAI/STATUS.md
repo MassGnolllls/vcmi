@@ -47,7 +47,20 @@ je Sitz; Gegner FairAI V170 mit dem GPT-Profil):
 | mit `screens` + `heroBuildings` + `heroSpecialty`, Sichtung | 36 | 10 Siege, 4 Niederlagen, 22 offen; gepaart +0,11 ± 0,14 | Kandidat |
 | dieselben drei Schalter, sequenzieller Test (50 % gegen 65 %, Startwerte ab 207) | 120 | 27 Siege, 21 Niederlagen, 72 offen (56 %, 95 %: 42–69 %); Kennzahl −0,41 bei ±2,94 | **nicht entschieden**; nach 20 Startwerten angehalten, fortsetzbar ab Startwert 227 |
 
-Die ganzen Partien liefen mit dem Stand davor: `screens` verglich dort noch nach der einfachen Prognose.
+Die ganzen Partien dieser Tabelle liefen mit dem Stand davor: `screens` verglich dort noch nach der einfachen Prognose.
+
+Sequenzieller Test 3 (24.12.2026 nachmittags, vor der ersten Partie festgelegt): Claude AI mit `siegeShots 1`,
+`siegeSingles 2`, `siegeSearch 3`, `screens 1`, `townWorth 1` gegen FairAI V170 mit dem GPT-Profil; `SH_S_1..3`, beide
+Sitze, 112 Tage, Startwerte 400–435; 50 % gegen 65 % der entschiedenen Partien, α = β = 0,05.
+
+| Was | Partien | Ergebnis | Folge |
+|---|---|---|---|
+| entschiedene Partien | 216 (133 offen) | 43 Siege, 40 Niederlagen: 51,8 % (95 %: 41–62 %); Kennzahl −2,99 bei ±2,94 | **entschieden: kein Unterschied von 65 %** – das Bündel ist in ganzen Partien kein großer Schritt |
+| mit der festen Regel für offene Partien (`--adjudicate 3,2`, Nebenauswertung) | 216 | 80 : 63: 55,9 % (95 %: 48–64 %) | nicht entschieden |
+| Angriffe auf Städte mit 5.000+ Verteidigerwert, Armee 1,5- bis 2,5-fach | 84 (Claude AI) / 67 (FairAI) | gewonnen 96 % / 91 %; Verlust (verlorener Angriff = 1,0) 0,293 / 0,385 | das Belagerungsmodul wirkt auch in den Partien (nicht gepaart, kleine Zahl) |
+| … Armee 2,5- bis 5-fach | 230 / 186 | gewonnen 100 % / 98 %; Verlust 0,122 / 0,138 | – |
+
+(Test 2 mit einem anderen Bündel habe ich nach zwei Startwerten ungesehen abgebrochen, um erst Sichtung 3 zu fahren.)
 
 Kein Absturz und kein Stillstand in allen 192 ganzen Partien.
 
