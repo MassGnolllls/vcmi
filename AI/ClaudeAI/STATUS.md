@@ -112,6 +112,33 @@ anders. Das liegt im Spiel (Server), nicht in der KI; es bringt Rauschen in die 
 Vermutung „feste Wartezeit nach Kämpfen" (`battleSettle`) hat sich nicht bestätigt: mit `moveWait 1` und `battleSettle 0`
 bleiben beide Verläufe.
 
+## Warum Partien offen bleiben (24.12.2026 abends)
+
+Von 306 Partien, die an Tag 112 offen waren (Tests 3 und 4, Sichtung 5), standen **196 bei vier oder mehr Städten gegen
+eine**. Die stärkere Seite hatte im Mittel 741.000 bei ihren Helden (Hauptheld 610.000) und 381.000 in Garnisonen, die
+schwächere 429.000 – fast alles beim Haupthelden in der letzten Stadt. In Test 4 waren das 38 der 84 offenen Partien, mit
+Claude AI als stärkerer Seite.
+
+Drei Ursachen, jede an wiederholten Partien mit Log gelesen (`arena/run_tournament.py --only-matches` spielt einzelne
+Partien eines Laufs mit ihren Startwerten nach; ohne die Schalter ist die Wiederholung über 113 Tage identisch):
+
+| Ursache | Beleg | Schalter (alle aus) |
+|---|---|---|
+| **Fehler:** Ein Held in der Garnison wird doppelt gezählt – als Held am Tor und noch einmal als Armee im Stadtfenster. Die Hürde für die Belagerung liegt gegen einen Helden mit Faktor 1,7 beim 3,1-Fachen seiner Stärke statt beim 1,95-Fachen. | Lauf 923, Partie 2, Tag 87–112: „defenders 476.678, danger 715.017 (walls counted), ours 714.565 – too strong"; gezählt: Stadt 176.586 + Held 176.586 × 1,70 | `garrisonOnce 1` |
+| Die letzte Stadt eines Gegners zählt wie jede andere: ~280.000 Gold an Tag 100. Die Belagerung „kostet" in Truppen ebenso viel, weil Truppen bei vollem Goldspeicher teuer gerechnet werden – kein Ziel. Dazu hält die Regel „Stadt nicht allein lassen" (`townGuard`) den Haupthelden in der eroberten Stadt. | Lauf 903, Partie 2 mit `rally`: 1.300.000 gegen 484.000 hinter Mauern, 1,4 Tage entfernt, „has no target" | `finish 1` (`finishWorth` 2 Mio.) |
+| Die Truppen kommen nicht an. Der Hauptheld steht Tage entfernt in einer eroberten Stadt; für einen Nachschub ist er zu weit (`supplyDays 4`), heim kann er nicht, weil der gegnerische Hauptheld knapp stärker ist. | Lauf 903, Partie 2: Hauptheld Tag 62–112 mit 86.000–340.000, zu Hause 210.000–1.190.000; `muster 1` ruft, aber der Held bleibt stehen | `rally 1` |
+
+Gepaarte Wiederholung von Test 4 mit den drei Schaltern (erste Fassung des Sammelns, Stand `p8`; dieselben Partien, dieselben
+Startwerte 900–909; von mir nach 60 Partien angehalten, weil das Sammeln inzwischen überarbeitet war):
+
+| | Siege | Niederlagen | offen |
+|---|---|---|---|
+| Test 4 (dieselben 60 Partien) | 19 | 7 | 34 |
+| mit `garrisonOnce 1`, `finish 1`, `rally 1` | 32 | 7 | 21 |
+
+13 offene Partien wurden Siege, eine eine Niederlage, eine Niederlage ein Sieg, ein Sieg blieb offen. Gepaart (Sieg 1,
+offen 0,5, Niederlage 0): **+0,108 ± 0,066**. 17 Partien blieben bis zum Ende identisch.
+
 ## Belagerungen (24.12.2026, Prüfstand `arena/siege_bench.py`)
 
 Echte Belagerungen in der Arena: `--arena-genbattle` baut jetzt auch eine Stadt (Fort, Citadel oder Castle; Garnison
