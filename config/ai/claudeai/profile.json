@@ -90,7 +90,8 @@
 	"battleNextPct" : 15,
 
 	// --- 4. Claude AI's own additions come above this line once a test has carried them and the owner has
-	//        agreed (see AI/ClaudeAI/STATUS.md). Candidate with a measured gain: "screens" : 1.
+	//        agreed (see AI/ClaudeAI/STATUS.md). Candidates with a measured gain (24.12.2026): "screens" : 1,
+	//        "siegeShots" : 1, "siegeSingles" : 2, "siegeSearch" : 3.
 
 	// --- 5. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town
