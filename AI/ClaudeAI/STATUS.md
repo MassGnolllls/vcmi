@@ -77,6 +77,7 @@ abgeteilt), `nw` (192, Städte ohne Mauern, Garnison 40 / 80 %).
 | dieselbe Regel, Armeen wie sie kommen (`b`) | 384 | −0,009 ± 0,011 | wirkt nur, wo Cyclops da sind |
 | Flieger warten, bis die Läufer hineinkönnen | 192 (`ck`) / 192 (`a`) | +0,005 ± 0,009 / +0,012 ± 0,014 | nein, wieder ausgebaut |
 | **zwei einzelne Cyclops Kings abgeteilt** (`siegeSingles 2`), beide Seiten mit der Tor-Regel | 384 Paare | **−0,029 ± 0,014** (0,357 → 0,327); Castle −0,070 ± 0,030 (gewonnen 82 → 91 %) | **trägt** |
+| dieselben zwei einzelnen Kings, beide Seiten mit Tor-Regel und eigener Suche (`siegeShots 1` + `siegeSearch 3`) | 384 Paare | **−0,061 ± 0,012** (0,332 → 0,271; gewonnen 95 → 98 %); Castle −0,098 ± 0,032 (gewonnen 84 → 95 %) | die Schalter verstärken einander |
 | eigene Suche führt unsere Schützen (`siegeSearch 1`) | 192 (`a`) | −0,025 ± 0,011 | – |
 | eigene Suche führt unsere Flieger (`siegeSearch 2`) | 192 | −0,014 ± 0,015 | – |
 | eigene Suche führt unsere Läufer, sobald ein Weg frei ist (`siegeSearch 4`) | 192 | +0,023 ± 0,012 | nein |
@@ -126,6 +127,34 @@ Sichtung 2 (144 Partien, 111 offen; Themen zum Beenden von Partien und Wiederhol
 | `gather 2` | 0,476 ± 0,047 | 13 : 20 | eher schlechter |
 | `wallsByFort 1` | 0,464 ± 0,046 | 9 : 24 | schlechter, bleibt aus |
 | `race 1` | 0,386 ± 0,038 | 7 : 26 | **schadet** |
+
+Sichtung 3 (156 Partien, 83 offen; beide Seiten mit `siegeShots 1`, `siegeSingles 2`, `siegeSearch 3`, `screens 1` im Profil
+des Test-Stands; Themen: Nachschub, Kanten für den Angriff, Städte):
+
+| Thema | Wertung (je ± 0,052) | Siege : Niederlagen |
+|---|---|---|
+| `townWorth 1` | 0,526 | 35 : 38 |
+| `latePlan 1` | 0,526 | 40 : 33 |
+| `townLearning 1` / `wallsFactor 1.3` / `townHop 1` / `gather 1` / `kitePlan 1` | 0,513 / 0,513 / 0,511 / 0,509 / 0,509 | – |
+| `campaignEdge 2.0` / `heroEdge 1.15` / `courierFund 1` / `boldBehind 1` / `dwellingEarly`+`dwellingTownGrowth` | 0,500 / 0,497 / 0,494 / 0,493 / 0,491 | – |
+| `secondArmy 1` / `maxLossShare 0.5` | 0,477 / 0,477 | – |
+| `siegeCost 1` | 0,450 ± 0,051 | 33 : 40 |
+
+Keine große Wirkung, in keiner Richtung. `townWorth` liegt in Sichtung 2 und 3 vorn: zusammen 0,538 ± 0,034 – der einzige
+Schalter der Abenteuer-KI mit einem Hinweis auf Gewinn. `campaignEdge 2.0` zusammen 0,516.
+
+Kämpfe gegen Wachen, vorhandene Plan-Schalter (Stronghold-Satz, 1.116 Kämpfe, gepaart gegen den Standard 0,1526):
+
+| Was | Ergebnis | Folge |
+|---|---|---|
+| `latePlan 1` (warten, dann vorrücken – gegen Schützen) | +0,0016 ± 0,0024 | kein Gewinn |
+| `latePlan 2` (immer) | +0,0021 ± 0,0029 | kein Gewinn |
+| `kitePlan 1` (schießen und außer Reichweite bleiben) | −0,0016 ± 0,0012; 1.109 statt 1.106 Siege | klein |
+| `kitePlan 1`, Armeen aller Städte (558 Kämpfe) | +0,0006 ± 0,0012 (9 Kämpfe anders) | nicht bestätigt, bleibt aus |
+
+Wann sich Partien entscheiden (131 entschiedene Partien): Wer an Tag 28 die größere Armee hat, gewinnt in 54 % – das
+sagt nichts. Wer an Tag 42 zwei oder mehr Städte mehr hat, gewinnt in 93 % (28 Partien); an Tag 84 gewinnt der mit der
+1,5-fachen Armee in 96 % (24 Partien). Städte entscheiden, nicht die frühe Armee.
 
 Aus den Partiedaten (217 Partien bis dahin): 135 liefen ins Tageslimit. In ihnen ist die Gesamtarmee der stärkeren Seite
 im Median 1,46-mal so groß, ihr Hauptheld aber nur 1,10-mal so stark wie Hauptheld plus Garnisonen der schwächeren –
@@ -194,7 +223,7 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | A6 Truppen-Logistik | offen |
 | A7 Bedrohungsmodell | offen |
 | A8 Gegner finden | offen |
-| A9 Partien beenden | offen – die vorhandenen Schalter dafür (`gather`, `muster`, `secondArmy`, `refillShare`, `townKeep`, `race`, `siegePrize`, `threatSpend`, `surrender`) zeigen in Sichtung 2 keinen Gewinn, `race` und `wallsByFort` schaden; `townWorth` und `campaignEdge 2.0` sind Kandidaten |
+| A9 Partien beenden | offen – die vorhandenen Schalter dafür (`gather`, `muster`, `secondArmy`, `refillShare`, `townKeep`, `race`, `siegePrize`, `threatSpend`, `surrender`, `courierFund`, `boldBehind`, `heroEdge 1.15`, `wallsFactor 1.3`, `campaignEdge 1.5 / 2.0`) zeigen in den Sichtungen keinen gesicherten Gewinn, `race` schadet, `wallsByFort` und `siegeCost` sind eher schlechter; einziger Kandidat ist `townWorth` (0,538 ± 0,034) |
 | A10 Aufräumen und automatisch einstellen | offen |
 | A11 Regeln als lesbarer Plan | offen |
 | A12 Siegprognose, Schattenmodus | offen |
@@ -218,6 +247,6 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | T10 Der Nutzer als Maßstab | offen | Braucht Par-Werte des Nutzers. |
 | T11 Rechenort | – | Alles in der Cloud-Umgebung; Zweitrechner bleibt pausiert. |
 | T12 Fairness-Prüfung | fertig | `check_fairness.py` prüft `AI/FairAI`, `AI/ClaudeAI`, `AI/BattleAI`. Die Liste der Zeigerzugriffe fehlt. |
-| T13 Sichten mit Versuchsplan | gelaufen | Zwei Sichtungen mit je 15 Themen (54 und 138 Partien), siehe oben. |
+| T13 Sichten mit Versuchsplan | gelaufen | Drei Sichtungen mit je 15 Themen (54, 144 und 156 Partien), siehe oben. |
 | T14 Vermeidbarer Verlust | teilweise | `tools/cmp.py`, `tools/baits.py`: gleiche Kämpfe, mehrere Spielweisen, Kampf für Kampf. |
 | T15 Ablation des Profils | offen | |
