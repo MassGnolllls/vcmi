@@ -113,19 +113,19 @@ Sichtung 1 (54 Partien, 30 offen; von mir nach 9 Startwerten beendet, um Platz f
 | `campaignEdge 1.5` / `forecastPlans 1` / ohne `routePickup` / ohne `heroDuel` | 0,484 / 0,479 / 0,477 / 0,466 | – |
 | ohne `campRecruit`+`battleNextPct` / ohne `screenPolicy` / `primaryByArmy`+`artifactCare` / Nebenstädte-Paket | 0,461 / 0,458 / 0,449 / 0,443 | – |
 
-Sichtung 2 (138 Partien, 106 offen; Themen zum Beenden von Partien und Wiederholung der zwei auffälligen):
+Sichtung 2 (144 Partien, 111 offen; Themen zum Beenden von Partien und Wiederholung der zwei auffälligen):
 
 | Thema | Wertung | Siege : Niederlagen | Folge |
 |---|---|---|---|
-| `townWorth 1` | 0,548 ± 0,047 | 17 : 15 | Kandidat, nicht gesichert |
-| `campaignEdge 2.0` | 0,528 ± 0,048 | 19 : 13 | Kandidat, nicht gesichert |
-| ohne `fieldTowns` | 0,516 ± 0,048 | 18 : 14 | Verdacht aus Sichtung 1 nicht bestätigt; im Kampf ist die Korrektur klar besser (oben) |
-| `siegeShots` (Tor, danach Türme) | 0,514 ± 0,048 | 20 : 12 | – |
-| `surrender 2` / `secondArmy 1` / `refillShare 0.4` / `muster 1` / `townKeep 1` / `siegePrize 3` / `threatSpend 1` | 0,513 / 0,508 / 0,501 / 0,491 / 0,488 / 0,488 / 0,482 | – | nichts zu sehen |
-| Heldenwahl | 0,482 ± 0,048 | 15 : 17 | Sichtung 1 nicht bestätigt; beide zusammen 0,515 |
-| `gather 2` | 0,477 ± 0,048 | 13 : 19 | eher schlechter |
-| `wallsByFort 1` | 0,465 ± 0,048 | 9 : 23 | schlechter, bleibt aus |
-| `race 1` | 0,386 ± 0,040 | 7 : 25 | **schadet** |
+| `townWorth 1` | 0,548 ± 0,046 | 18 : 15 | Kandidat, nicht gesichert |
+| `campaignEdge 2.0` | 0,529 ± 0,046 | 20 : 13 | Kandidat, nicht gesichert |
+| ohne `fieldTowns` | 0,518 ± 0,047 | 19 : 14 | Verdacht aus Sichtung 1 nicht bestätigt; im Kampf ist die Korrektur klar besser (oben) |
+| `surrender 2` / `secondArmy 1` / `siegeShots` (Tor, danach Türme) | 0,517 / 0,513 / 0,509 (je ± 0,047) | 18 : 15 / 20 : 13 / 20 : 13 | nichts Sicheres |
+| `refillShare 0.4` / `townKeep 1` / `muster 1` / `siegePrize 3` / `threatSpend 1` | 0,499 / 0,493 / 0,486 / 0,486 / 0,486 | – | nichts zu sehen |
+| Heldenwahl | 0,478 ± 0,047 | 15 : 18 | Sichtung 1 nicht bestätigt; beide zusammen 0,51 |
+| `gather 2` | 0,476 ± 0,047 | 13 : 20 | eher schlechter |
+| `wallsByFort 1` | 0,464 ± 0,046 | 9 : 24 | schlechter, bleibt aus |
+| `race 1` | 0,386 ± 0,038 | 7 : 26 | **schadet** |
 
 Aus den Partiedaten (217 Partien bis dahin): 135 liefen ins Tageslimit. In ihnen ist die Gesamtarmee der stärkeren Seite
 im Median 1,46-mal so groß, ihr Hauptheld aber nur 1,10-mal so stark wie Hauptheld plus Garnisonen der schwächeren –
