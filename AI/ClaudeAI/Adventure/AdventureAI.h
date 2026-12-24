@@ -514,6 +514,25 @@ private:
 		std::optional<int3> deliveryStage; ///< A safe overnight stop off the direct route, never a permission to enter the gate.
 	};
 	std::optional<SupplyRun> supply;
+	/// (rally) one hero collects what waits in our towns and brings all of it to the main hero
+	struct Rally
+	{
+		ObjectInstanceID hero;
+		int startDay = 0;
+		bool called = false;  ///< a light hero still on its way to the first town
+		double peak = 0;      ///< the largest army it has led so far
+		int waitLog = -1;
+		std::map<ObjectInstanceID, int> tried; ///< heroes a meeting brought nothing from, and the day of that meeting
+		std::set<ObjectInstanceID> visited;    ///< towns loaded on this round (every town once; a new round after a week of waiting)
+		int roundDay = 0;
+	};
+	std::optional<Rally> rally;
+	int rallyLog = -1;
+	int rallyDoneDay = -100; ///< the day the last rally reached the main hero (no new one for a week)
+	void planRally();
+	void playRally(ObjectInstanceID heroId);
+	double rallyLoad(ObjectInstanceID heroId, const CGTownInstance * town);
+	bool rallyRoadSafe(const CGHeroInstance * hero, const CGPathNode * node, double together = 0) const;
 	int supplyLog = -1;
 	int armyFirstLog = -1;
 	bool supplyPossible = false; ///< some town of ours has a hero that could carry (the main hero need not walk home)

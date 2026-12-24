@@ -509,6 +509,11 @@ def cmd_play(args) -> int:
             args.plan_matches[match_id] = {"row": row, "first": first, "other": other, "on": on, "off": off}
         (out_dir / "duel_plan.json").write_text(json.dumps({"themes": themes, "offset": args.plan_offset}, ensure_ascii=False, indent=1), encoding="utf-8")
 
+    if getattr(args, "only_matches", ""):
+        # replay single games of a run: ids, seats and seeds stay those of the whole run
+        wanted = {int(x) for x in args.only_matches.split(",") if x.strip()}
+        jobs = [job for job in jobs if job[0] in wanted]
+
     if getattr(args, "variants", ""):
         return play_variants(args, jobs, len(maps), out_dir)
 
@@ -762,6 +767,7 @@ def main() -> int:
     p.add_argument("--base-port", type=int, default=3100)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--keep-logs", action="store_true")
+    p.add_argument("--only-matches", default="", help="play only these match numbers of the run (comma-separated), with the seats and seeds they have in the whole run - to replay single games, e.g. with --keep-logs")
     p.add_argument("--duel-plan", default="", help="JSON file of themes (name, on, off): in every game each theme is on for exactly one side, by a balanced plan of 16 rows; see duel_effects.py")
     p.add_argument("--plan-offset", type=int, default=0, help="duel plan: the first map plays this row (map k plays row offset + k)")
     p.add_argument("--ai-log", default=None, help="log level of the AIs in the match logs, e.g. debug: every decision with its reasons (also ARENA_AI_LOG)")
