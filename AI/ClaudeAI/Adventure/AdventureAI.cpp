@@ -638,6 +638,10 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("leadClass", leadClass);
 	read("leadClassDays", leadClassDays);
 	read("leadClassMargin", leadClassMargin);
+	read("leadClassHeirDays", leadClassHeirDays);
+	read("leadClassHeirLevel", leadClassHeirLevel);
+	read("leadClassHeirMargin", leadClassHeirMargin);
+	read("leadClassHeirWait", leadClassHeirWait);
 	read("cityHallFirst", cityHallFirst);
 	read("calibLeaders", calibLeaders);
 	read("fleeAll", fleeAll);
@@ -1608,6 +1612,12 @@ void AdventureAI::playTurn()
 		if(rally && rally->hero == id)
 		{
 			playRally(id);
+			continue;
+		}
+		// (leadClass 3) the hero hired to lead goes to the hero that leads, and does nothing else
+		if(classHeir.hasValue() && classHeir == id)
+		{
+			playClassHeir(id);
 			continue;
 		}
 		if(supply && supply->courier == id)
@@ -13127,7 +13137,7 @@ bool AdventureAI::leaveGate(const CGTownInstance * town, const int3 & keepFree, 
 	return !town->getVisitingHero();
 }
 
-double AdventureAI::fightClass(const CGHeroInstance * hero) const
+double AdventureAI::fightClass(const CGHeroInstance * hero, bool permanent) const
 {
 	// (leadClass) What a hero adds to its army in a fight once it has ten levels: its attack and defence
 	// as they stand, and what its class gives on the levels still to come - the chances of the game's
@@ -13137,6 +13147,10 @@ double AdventureAI::fightClass(const CGHeroInstance * hero) const
 		return 0;
 	const CHeroClass * heroClass = hero->getHeroClass();
 	double points = hero->getPrimSkillLevel(PrimarySkill::ATTACK) + hero->getPrimSkillLevel(PrimarySkill::DEFENSE);
+	// (leadClass 3: what a leader would take with it when it hands over the lead - its own skills, not
+	// those of the artifacts it wears: they change hands with the army)
+	if(permanent)
+		points = hero->getBasePrimarySkillValue(PrimarySkill::ATTACK) + hero->getBasePrimarySkillValue(PrimarySkill::DEFENSE);
 	double perLevel = 0;
 	if(heroClass->primarySkillLowLevel.size() > static_cast<size_t>(PrimarySkill::DEFENSE.getNum()))
 		perLevel = (heroClass->primarySkillLowLevel[PrimarySkill::ATTACK.getNum()] + heroClass->primarySkillLowLevel[PrimarySkill::DEFENSE.getNum()]) / 100.0;
@@ -13208,6 +13222,112 @@ void AdventureAI::takeCommand(const CGHeroInstance * veteran, const CGTownInstan
 	logAi->info("FairAI %s day %d: %s (level %d) %s in %s: army %.0f -> %.0f; the lead was with %s", me.toString(), today, now->getNameTranslated(),
 		static_cast<int>(now->level), leadClassDay == today && !returning ? "takes command" : (leadClassDay == today ? "takes command (the better fighter by its class)" : "is back and takes command"),
 		town->getNameTranslated(), before, static_cast<double>(now->getArmyStrength()), oldName);
+}
+
+void AdventureAI::classTakesLead(const CGHeroInstance * heir, const CGHeroInstance * old)
+{
+	// (leadClass 3) the lead changes hands; whoever calls this hands over the army and the artifacts
+	// (the meeting of two heroes does it for the hero that leads: onHeroExchange)
+	if(!heir || !old || heir == old)
+		return;
+	logAi->info("FairAI %s day %d: %s (level %d) takes command from %s (level %d, army %llu) - the better fighter by its class (attack and defence at level ten %.1f against %.1f), hired on day %d", me.toString(), today,
+		heir->getNameTranslated(), static_cast<int>(heir->level), old->getNameTranslated(), static_cast<int>(old->level), static_cast<unsigned long long>(old->getArmyStrength()),
+		fightClass(heir), fightClass(old), classHeirDay);
+	mainHero = heir->id;
+	veteranMain = heir->id;
+	veteranUntil = today + 7;
+	classHeir = ObjectInstanceID();
+	if(statsFile)
+		stats[phaseOf(today)]["classHeir"] += 1;
+}
+
+void AdventureAI::playClassHeir(ObjectInstanceID heroId)
+{
+	// (leadClass 3) The hero hired to lead while the leader was away: it goes to the leader - a hero
+	// of level 1 with the troops it came with, on roads no enemy hero we know of threatens - and
+	// where they meet it takes the army, the artifacts and the lead (in the field: onHeroExchange;
+	// in a town, gate and garrison: here). The hero that led collects and scouts from then on.
+	const CGHeroInstance * heir = ownHero(heroId);
+	const CGHeroInstance * leader = ownHero(mainHero);
+	if(!heir || !leader || heir == leader || today > classHeirDay + params.leadClassHeirWait)
+	{
+		if(heir && leader && heir != leader)
+			logAi->info("FairAI %s day %d: %s has not met %s in %d days - it plays as any other hero", me.toString(), today,
+				heir->getNameTranslated(), leader->getNameTranslated(), today - classHeirDay);
+		classHeir = ObjectInstanceID();
+		if(heir)
+			playHero(heroId);
+		return;
+	}
+	const ObjectInstanceID leaderId = leader->id;
+	auto inOneTown = [&]() -> const CGTownInstance *
+	{
+		const CGHeroInstance * h = ownHero(heroId);
+		const CGHeroInstance * l = ownHero(leaderId);
+		if(!h || !l)
+			return nullptr;
+		for(const auto * town : perception.ownTowns())
+			if((town->getVisitingHero() == h && town->getGarrisonHero() == l) || (town->getVisitingHero() == l && town->getGarrisonHero() == h))
+				return town;
+		return nullptr;
+	};
+	for(int round = 0; round < 2 && classHeir.hasValue(); ++round)
+	{
+		gateway.checkInterruption();
+		heir = ownHero(heroId);
+		leader = ownHero(leaderId);
+		if(!heir || !leader)
+			return;
+		if(const CGTownInstance * town = inOneTown())
+		{
+			classTakesLead(heir, leader);
+			pickBestCreatures(heir, leader);
+			exchangeArtifacts(ownHero(heroId), ownHero(leaderId));
+			// the leader stands in the gate
+			if(const auto * now = ownHero(heroId); now && now->isGarrisoned())
+			{
+				swapGarrison(town);
+				gateway.waitTillFree();
+			}
+			break;
+		}
+		if(round > 0 || heir->movementPointsRemaining() <= 0)
+			break;
+		if(heir->isGarrisoned())
+		{
+			const CGTownInstance * town = heir->getVisitedTown();
+			if(!town || town->getVisitingHero())
+				break; // the gate is taken: tomorrow
+			swapGarrison(town);
+			gateway.waitTillFree();
+			heir = ownHero(heroId);
+			if(!heir || heir->isGarrisoned())
+				break;
+		}
+		// the leader behind the walls of a town of ours: to the gate (they are in one town then)
+		int3 goal = leader->visitablePos();
+		auto paths = computePaths(heir, false, 30, fieldStrength(heir));
+		const CGPathNode * node = paths->getPathInfo(goal);
+		if(!node || !node->reachable())
+		{
+			logAi->info("FairAI %s day %d: %s (hired to lead) waits - no safe way to %s at %s", me.toString(), today, heir->getNameTranslated(), leader->getNameTranslated(), goal.toString());
+			break;
+		}
+		const int nights = node->turns;
+		while(node && node->turns > 0 && node->theNodeBefore)
+			node = node->theNodeBefore;
+		if(nights > 0 && node)
+			goal = node->coord;
+		logAi->debug("FairAI %s day %d: %s (hired to lead) -> %s at %s (%d night(s) away)", me.toString(), today, heir->getNameTranslated(), leader->getNameTranslated(), goal.toString(), nights);
+		const int met = exchanges.load();
+		walkTo(heroId, goal);
+		if(exchanges.load() != met)
+			break; // met in the field (onHeroExchange)
+	}
+	// it leads now: the rest of its day is the main hero's
+	if(!classHeir.hasValue() && mainHero == heroId)
+		if(const auto * now = ownHero(heroId); now && now->movementPointsRemaining() > 0)
+			playHero(heroId);
 }
 
 double AdventureAI::commanderFactor(const CGHeroInstance * hero) const
@@ -18249,6 +18369,10 @@ void AdventureAI::onHeroExchange(ObjectInstanceID first, ObjectInstanceID second
 	const CGHeroInstance * b = ownHero(second);
 	if(!a || !b)
 		return;
+	// (leadClass 3) the hero hired to lead meets the hero that leads: the lead, the army and the
+	// artifacts are its own from here on
+	if(classHeir.hasValue() && ((a->id == classHeir && isMain(b)) || (b->id == classHeir && isMain(a))))
+		classTakesLead(a->id == classHeir ? a : b, a->id == classHeir ? b : a);
 	if(isMain(b) || (!isMain(a) && b->getTotalStrength() > a->getTotalStrength()))
 		std::swap(a, b);
 	// (rally) the hero that collects for the main hero takes the troops of any other hero it meets
@@ -23311,6 +23435,29 @@ void AdventureAI::hireHeroes()
 			});
 		}
 	}
+	// (leadClass 3) a hero hired to take the lead from a leader that is away is hired in the town nearest to it
+	if(params.leadClass >= 3 && today <= params.leadClassHeirDays && leadClassDay < 0 && !classHeir.hasValue() && taverns.size() > 1)
+	{
+		if(const CGHeroInstance * leaderNow = ownHero(mainHero))
+		{
+			bool offered = false;
+			for(const auto * candidate : cb->getAvailableHeroes(taverns.front()))
+				offered = offered || (candidate->getHeroClass() && candidate->getHeroClass()->faction == ownFaction(leaderNow)
+					&& fightClass(candidate) >= fightClass(leaderNow, true) + params.leadClassHeirMargin + params.leadClassHeirLevel * std::max(0, static_cast<int>(leaderNow->level) - static_cast<int>(candidate->level)));
+			if(offered)
+			{
+				const int3 at = leaderNow->visitablePos();
+				std::stable_sort(taverns.begin(), taverns.end(), [&at](const CGTownInstance * a, const CGTownInstance * b)
+				{
+					const int3 pa = a->visitablePos();
+					const int3 pb = b->visitablePos();
+					if((pa.z == at.z) != (pb.z == at.z))
+						return pa.z == at.z;
+					return pa.dist2d(at) < pb.dist2d(at);
+				});
+			}
+		}
+	}
 	for(const auto * town : taverns)
 	{
 		int heroes = static_cast<int>(perception.ownHeroes().size());
@@ -23333,7 +23480,11 @@ void AdventureAI::hireHeroes()
 		const CGHeroInstance * leaderNow = ownHero(mainHero);
 		const bool classLeadHere = params.leadClass && today <= params.leadClassDays && leaderNow && leadClassDay < 0
 			&& (town->getVisitingHero() == leaderNow || town->getGarrisonHero() == leaderNow);
-		const double classBar = classLeadHere ? fightClass(leaderNow) + params.leadClassMargin : 0;
+		// (leadClass 3) ... and later, or with the leader away: it is hired all the same, goes to the
+		// leader and takes the lead where they meet (playClassHeir)
+		const bool classHeirHere = params.leadClass >= 3 && !classLeadHere && today <= params.leadClassHeirDays && leaderNow && leadClassDay < 0 && !classHeir.hasValue();
+		const double classBar = classLeadHere ? fightClass(leaderNow) + params.leadClassMargin : (classHeirHere ? fightClass(leaderNow, true) + params.leadClassHeirMargin : 0);
+		const double classLevel = classHeirHere ? params.leadClassHeirLevel : 0.5;
 		const CGHeroInstance * classLead = nullptr;
 		for(const auto * candidate : cb->getAvailableHeroes(town))
 		{
@@ -23356,7 +23507,7 @@ void AdventureAI::hireHeroes()
 					best = candidate;
 				special = true;
 			}
-			else if(!special && classLeadHere && fightClass(candidate) >= classBar + 0.5 * std::max(0, static_cast<int>(leaderNow->level) - static_cast<int>(candidate->level))
+			else if(!special && (classLeadHere || classHeirHere) && fightClass(candidate) >= classBar + classLevel * std::max(0, static_cast<int>(leaderNow->level) - static_cast<int>(candidate->level))
 				&& (!classLead || fightClass(candidate) > fightClass(classLead))
 				// (leadClass 2) only a hero of our towns' own faction: its specialty and the troops it brings fit our army
 				&& (params.leadClass < 2 || (candidate->getHeroClass() && candidate->getHeroClass()->faction == ownFaction(leaderNow))))
@@ -23424,13 +23575,14 @@ void AdventureAI::hireHeroes()
 				continue;
 		}
 
+		const bool byHeir = byClass && classHeirHere;
 		if(byClass)
-			logAi->info("FairAI %s day %d: %s will lead instead of %s - the better fighter by its class (attack and defence at level ten %.1f against %.1f)", me.toString(), today,
-				best->getNameTranslated(), leaderNow->getNameTranslated(), fightClass(best), fightClass(leaderNow));
+			logAi->info("FairAI %s day %d: %s will lead instead of %s - the better fighter by its class (attack and defence at level ten %.1f against %.1f)%s", me.toString(), today,
+				best->getNameTranslated(), leaderNow->getNameTranslated(), fightClass(best), fightClass(leaderNow, byHeir), byHeir ? "; it goes to meet the leader (level " + std::to_string(leaderNow->level) + ")" : std::string());
 		logAi->info("FairAI %s day %d: hiring %s (level %d) in %s%s", me.toString(), today, best->getNameTranslated(), static_cast<int>(best->level), town->getNameTranslated(),
 			leaderBack ? " (our main hero, back from its retreat)" : rehire && best->getHeroTypeID().getNum() == waiting ? " (back from its surrender, with its army)" : (byClass ? " (to lead)" : special ? " (a veteran)" : ""));
 		const bool back = rehire && best->getHeroTypeID().getNum() == waiting;
-		const bool veteran = (params.veterans >= 2 && special && !back && best->level >= 6 && !byClass) || leaderBack || byClass;
+		const bool veteran = (params.veterans >= 2 && special && !back && best->level >= 6 && !byClass) || leaderBack || (byClass && !byHeir);
 		if(byClass)
 			leadClassDay = today;
 		if(leaderBack)
@@ -23440,6 +23592,16 @@ void AdventureAI::hireHeroes()
 			rehireHero = -1;
 		cb->recruitHero(town, best);
 		gateway.waitTillFree();
+		if(byHeir)
+		{
+			// (leadClass 3) it leads from the day it meets the hero that leads now
+			const CGHeroInstance * hired = town->getVisitingHero();
+			if(hired && hired->tempOwner == me && hired->getHeroTypeID() == hiredType)
+			{
+				classHeir = hired->id;
+				classHeirDay = today;
+			}
+		}
 		if(veteran)
 		{
 			const CGHeroInstance * hired = town->getVisitingHero();
