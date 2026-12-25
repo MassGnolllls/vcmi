@@ -10334,7 +10334,7 @@ void AdventureAI::planRally()
 	const double army = std::max(1.0, static_cast<double>(leader->getArmyStrength()));
 	auto usable = [&](const CGHeroInstance * h)
 	{
-		return h && h->tempOwner == me && h->id != mainHero && !leads(h) && !(chainActive && chainLinkOf(h->id));
+		return h && h->tempOwner == me && h->id != mainHero && !leads(h) && !(chainActive && chainLinkOf(h->id)) && h->id != classHeir; // (leadClass 3: the hero hired to lead goes to the leader, nothing else)
 	};
 	double stock = 0;
 	double bestValue = 0;
@@ -10791,10 +10791,14 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 		const CGHeroInstance * carrier = town->getVisitingHero();
 		if(carrier && (carrier->tempOwner != me || carrier->id == mainHero))
 			continue; // the leader itself is here (or a guest): it takes what it needs
+		if(carrier && classHeir.hasValue() && carrier->id == classHeir)
+			continue; // (leadClass 3) the hero hired to lead stands in the gate: it leaves today, and it carries nothing
 		if(!carrier)
 			carrier = town->getGarrisonHero();
 		if(carrier && (carrier->tempOwner != me || carrier->id == mainHero))
 			continue;
+		if(carrier && classHeir.hasValue() && carrier->id == classHeir)
+			carrier = nullptr; // (leadClass 3) waiting behind the walls for a safe way: as if nobody stood there
 		// (supplyRuns 2) nobody stands there: a hero of ours is called to the town, or one is hired
 		if(!carrier && params.supplyRuns < 2)
 			continue;
@@ -10908,7 +10912,7 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 			for(const auto * candidate : perception.ownHeroes())
 			{
 				if(candidate->id == mainHero || leads(candidate) || candidate->isGarrisoned() || candidate->getVisitedTown() == bestTown
-					|| static_cast<double>(candidate->getArmyStrength()) >= params.heavyPartValue)
+					|| static_cast<double>(candidate->getArmyStrength()) >= params.heavyPartValue || candidate->id == classHeir)
 					continue;
 				auto way = computePaths(candidate, false);
 				const CGPathNode * node = way->getPathInfo(bestTown->visitablePos());
@@ -13311,6 +13315,13 @@ void AdventureAI::playClassHeir(ObjectInstanceID heroId)
 		if(!node || !node->reachable())
 		{
 			logAi->info("FairAI %s day %d: %s (hired to lead) waits - no safe way to %s at %s", me.toString(), today, heir->getNameTranslated(), leader->getNameTranslated(), goal.toString());
+			// in a town of ours it waits behind the walls: the gate stays free for the others (and for the leader)
+			const CGTownInstance * home = heir->getVisitedTown();
+			if(home && home->tempOwner == me && !heir->isGarrisoned() && !home->getGarrisonHero() && heir->canBeMergedWith(*home))
+			{
+				swapGarrison(home);
+				gateway.waitTillFree();
+			}
 			break;
 		}
 		const int nights = node->turns;
