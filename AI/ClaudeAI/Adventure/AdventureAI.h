@@ -526,6 +526,7 @@ private:
 		std::set<ObjectInstanceID> visited;    ///< towns loaded on this round (every town once; a new round after a week of waiting)
 		int roundDay = 0;
 		ObjectInstanceID waitTown;               ///< the town of ours it waits in because the road to the main hero is not safe for it: the main hero comes for the troops if its own road is
+		bool waiting = false;                    ///< (rallyMeet) it could not go on towards the main hero today: the main hero comes for it
 	};
 	std::optional<Rally> rally;
 	int rallyLog = -1;
@@ -534,6 +535,7 @@ private:
 	void playRally(ObjectInstanceID heroId);
 	double rallyLoad(ObjectInstanceID heroId, const CGTownInstance * town);
 	bool rallyRoadSafe(const CGHeroInstance * hero, const CGPathNode * node, double together = 0) const;
+	double rallyMeetGain(const CGHeroInstance * leader) const; ///< (rallyMeet) what a meeting with the rally's hero would bring the main hero now (0: none worth the way)
 	int supplyLog = -1;
 	int armyFirstLog = -1;
 	bool supplyPossible = false; ///< some town of ours has a hero that could carry (the main hero need not walk home)

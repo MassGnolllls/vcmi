@@ -632,6 +632,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("finishWorth", finishWorth);
 	read("rallySlack", rallySlack);
 	read("rallyShare", rallyShare);
+	read("rallyMeet", rallyMeet);
 	read("cityHallFirst", cityHallFirst);
 	read("calibLeaders", calibLeaders);
 	read("fleeAll", fleeAll);
@@ -2450,6 +2451,23 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 					const std::string & d = t.description;
 					const bool safety = d == "retreat" || d == "flee" || d == "home" || d == "aside" || d == "way out" || d == "fortress" || d == "evacuate" || d == "relocate";
 					return t.object != musterTown && t.travel > 0.5 && !safety;
+				});
+			}
+		}
+		// (rallyMeet) The rally's hero waits with its load - no way to the main hero, or no safe road: while
+		// it is among the main hero's targets, nothing else is worth more than half a day. (The same when
+		// the two are within two days of each other: both walking, they meet tomorrow.)
+		if(heroId == mainHero && rally && rallyMeetGain(ownHero(mainHero)) > 0)
+		{
+			const ObjectInstanceID carrier = rally->hero;
+			const auto meeting = std::find_if(targets.begin(), targets.end(), [&](const Target & t) { return t.object == carrier; });
+			if(meeting != targets.end() && (rally->waiting || meeting->travel <= 2.0))
+			{
+				vstd::erase_if(targets, [&](const Target & t)
+				{
+					const std::string & d = t.description;
+					const bool safety = d == "retreat" || d == "flee" || d == "home" || d == "aside" || d == "way out" || d == "fortress" || d == "evacuate" || d == "relocate";
+					return t.object != carrier && t.travel > 0.5 && !safety;
 				});
 			}
 		}
@@ -10133,6 +10151,19 @@ void AdventureAI::planSupplyRun()
 	}
 }
 
+double AdventureAI::rallyMeetGain(const CGHeroInstance * leader) const
+{
+	// (rallyMeet) what the rally's hero holds for the main hero while it is out with its load (not on its
+	// way to the first town, not behind the walls of a garrison - there the muster brings the main hero)
+	if(!params.rallyMeet || !rally || rally->called || !leader || leader->id != mainHero)
+		return 0;
+	const CGHeroInstance * carrier = ownHero(rally->hero);
+	if(!carrier || carrier->isGarrisoned() || carrier->inBoat())
+		return 0;
+	const double gain = transferGain(leader, carrier);
+	return gain >= std::max(20000.0, 0.25 * static_cast<double>(leader->getArmyStrength())) ? gain : 0.0;
+}
+
 bool AdventureAI::rallyRoadSafe(const CGHeroInstance * hero, const CGPathNode * node, double together) const
 {
 	// Every place where the hero ends a day on this road, and the goal: no enemy hero we know of that
@@ -10269,14 +10300,18 @@ void AdventureAI::planRally()
 	if(!bestHero)
 	{
 		// a light hero of ours that is there by tomorrow night ...
+		// (rallyMeet) ... or within three days, when there is no room or no gold to hire one
+		const bool canHire = static_cast<int>(perception.ownHeroes().size()) < params.maxHeroes
+			&& spendable()[GameResID::GOLD] >= GameConstants::HERO_GOLD_COST + params.heroGoldReserve && bestTown->hasBuilt(BuildingID::TAVERN);
+		const int callDays = params.rallyMeet && !canHire ? 3 : 1;
 		double runnerCost = 1e9;
 		for(const auto * candidate : perception.ownHeroes())
 		{
 			if(!usable(candidate) || candidate->isGarrisoned() || static_cast<double>(candidate->getArmyStrength()) >= params.heavyPartValue)
 				continue;
-			auto way = computePaths(candidate, false);
+			auto way = callDays > 1 ? computePaths(candidate, false, std::max(params.maxTravelTurns, callDays + 1)) : computePaths(candidate, false);
 			const CGPathNode * node = way->getPathInfo(bestTown->visitablePos());
-			if(!node || !node->reachable() || node->turns > 1 || node->cost >= runnerCost || !rallyRoadSafe(candidate, node))
+			if(!node || !node->reachable() || node->turns > callDays || node->cost >= runnerCost || !rallyRoadSafe(candidate, node))
 				continue;
 			bestHero = candidate;
 			runnerCost = node->cost;
@@ -10565,6 +10600,17 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 		if(!goal.isValid())
 		{
 			// waiting, and not behind walls: to the nearest town of ours on a safe road
+			// (rallyMeet) ... unless the place it stands on is safe for the night: the main hero comes
+			// for it, and every day's march back is a day's march more for both
+			if(!town && params.rallyMeet)
+			{
+				const double limit = (params.heroModel ? params.heroTolerance : tolerance(hero)) * defenceAt(hero, hero->visitablePos());
+				if(threatAt(hero->visitablePos(), ObjectInstanceID(), true) <= limit && guardDanger(hero->visitablePos()) <= 0)
+				{
+					waiting = true;
+					break;
+				}
+			}
 			if(!town)
 			{
 				double nearest = 1e9;
@@ -10651,6 +10697,7 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 	hero = ownHero(heroId);
 	// (waiting behind our walls: the main hero comes for the troops if its own road is safe - see the muster)
 	rally->waitTown = ObjectInstanceID();
+	rally->waiting = hero && waiting;
 	if(hero && waiting)
 		if(const auto * town = hero->getVisitedTown(); town && town->tempOwner == me)
 			rally->waitTown = town->id;
@@ -14077,6 +14124,10 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 			// the main hero walks back for troops only as far as it needs them; the others bring them anyway
 			// - but a courier on its supply run is met halfway: both walking, the gap closes twice as fast
 			const bool courier = (supply && supply->courier == other->id && !supply->returning) || chained; // (relayChain: a link that waits with its load is met like a courier)
+			// (rallyMeet) the rally's hero with its load: met like a courier, and the load counts like the stock
+			// that calls the main hero home (muster) - it is a good part of the army that is to win the war
+			if(main && !second && rallyMeetGain(hero) > 0 && rally->hero == other->id)
+				return arts + gain * params.goldPerArmyValue * params.ferryFactor * armyFactor * std::max(reinforcementBoost(gain), params.musterBoost);
 			return arts + gain * params.goldPerArmyValue * params.ferryFactor * armyFactor * reinforcementBoost(gain) * (main && !second && !courier ? fetchFactor(hero) : 1.0);
 		}
 		if(!enemy || !object.visibleNow || !object.army)
@@ -14162,10 +14213,21 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		if(auto it = known.find(musterTown); it != known.end())
 			musterTile = it->second.visitablePos;
 	}
+	// (rallyMeet) the rally's hero with its load counts however far it is, too
+	ObjectInstanceID meetHero;
+	int3 meetTile(-1, -1, -1);
+	if(isMain(hero) && rallyMeetGain(hero) > 0)
+	{
+		if(const CGHeroInstance * carrier = ownHero(rally->hero))
+		{
+			meetHero = carrier->id;
+			meetTile = carrier->visitablePos();
+		}
+	}
 	auto reachable = [&](const CPathsInfo & p, const int3 & tile) -> const CGPathNode *
 	{
 		const CGPathNode * node = p.getPathInfo(tile);
-		if(!node || !node->reachable() || (node->turns > horizon && tile != musterTile))
+		if(!node || !node->reachable() || (node->turns > horizon && tile != musterTile && tile != meetTile))
 			return nullptr;
 		return node;
 	};
@@ -15185,7 +15247,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			const bool foreignTown = object.type == Obj::TOWN && object.owner != me;
 			// (townWorth) off campaign the main hero's long view is for foreign towns: a mine, a hero
 			// or a town of ours counts as far away as it did before
-			if(params.townWorth && isMain(hero) && !campaign(hero) && !foreignTown && id != musterTown
+			if(params.townWorth && isMain(hero) && !campaign(hero) && !foreignTown && id != musterTown && id != meetHero
 				&& node->turns > std::max(params.maxTravelTurns, params.mainHorizon))
 			{
 				++rejected["far"];
@@ -15206,7 +15268,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			}
 			// On campaign the main hero has one job - the enemy's towns. Errands are done only on the
 			// way; our own towns call it back only when they cannot hold.
-			if(campaign(hero) && !foreignTown && !foreignHero && id != musterTown)
+			if(campaign(hero) && !foreignTown && !foreignHero && id != musterTown && id != meetHero)
 			{
 				bool needed = false;
 				if(object.type == Obj::TOWN)

@@ -389,6 +389,22 @@ Sichtung 6 – Bauordnung, Markt, Heldenwerte, Reichweiten auf dem Profil vom 25
 | `saveFor 2` | **0,399 ± 0,072** | 43 : 70 | schadet |
 | `tradeWoodOre 10` | **0,387 ± 0,071** | 41 : 72 | schadet – die Rücklage von 25 Holz und Erz je Stadt trägt |
 
+Sichtung 8 – Einträge der Startdatei, die noch nie einzeln gemessen wurden (25.12.2026; 144 Partien, 51 offen; Stand
+`p15`). Jedes Thema setzt bei genau einer Seite die genannten Einträge auf den Standard; über 0,5 heißt: ohne die Regel
+besser. Anlass: das Wort des Nutzers vom 25.12. 10:47 – keine seiner Regeln ist fest.
+
+| Thema | Wertung (je ± 0,069) | Siege : Niederlagen |
+|---|---|---|
+| ohne `pathPickup` / ohne `payEval` / ohne `spellForecast`+`castForecast`+`slowForecast`+`casterForecast` | 0,531 / 0,528 / 0,525 | 51 : 42 / 49 : 44 / 48 : 45 |
+| ohne `garrisonBehind` / `obeliskValue` und `seerAsk` wie Standard / ohne `manaCare`+`spellCharge` | 0,522 / 0,518 / 0,511 | 50 : 43 / 50 : 43 / 49 : 44 |
+| ohne `artCarry`+`artSwap`+`scrollValue` / `fightForecast 0` / ohne `sites` | 0,505 / 0,501 / 0,493 | 46 : 47 / 46 : 47 / 46 : 47 |
+| ohne `teleportCare`+`portalRule` / ohne `enemyMobility` / ohne `townReach` | 0,490 / 0,485 / 0,481 | 45 : 48 / 42 : 51 / 44 : 49 |
+| ohne `approachGuards` / ohne `calibLeaders` / ohne `upgradeRun` | 0,468 / 0,460 / 0,456 | 43 : 50 / 43 : 50 / 43 : 50 |
+
+Nichts sticht heraus, in keiner Richtung: Keiner dieser Einträge kostet oder trägt auf den S-Karten so viel, dass 144
+Partien es zeigen. Nach 108 Partien standen `garrisonBehind` bei 0,571 und `upgradeRun` bei 0,408 – beides fiel zurück.
+Alle bleiben im Profil.
+
 Kämpfe gegen Wachen, vorhandene Plan-Schalter (Stronghold-Satz, 1.116 Kämpfe, gepaart gegen den Standard 0,1526):
 
 | Was | Ergebnis | Folge |
@@ -493,6 +509,6 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | T10 Der Nutzer als Maßstab | offen | Braucht Par-Werte des Nutzers. |
 | T11 Rechenort | – | Alles in der Cloud-Umgebung; Zweitrechner bleibt pausiert. |
 | T12 Fairness-Prüfung | fertig | `check_fairness.py` prüft `AI/FairAI`, `AI/ClaudeAI`, `AI/BattleAI`. Die Liste der Zeigerzugriffe fehlt. |
-| T13 Sichten mit Versuchsplan | gelaufen | Sechs Sichtungen mit je 15 Themen (54, 144, 156, 102, 144 und 144 Partien), siehe oben. |
+| T13 Sichten mit Versuchsplan | gelaufen | Sieben Sichtungen auf S-Karten mit je 15 Themen (54, 144, 156, 102, 144, 144 und 144 Partien), siehe oben; eine auf M-Karten läuft. `arena/duel_process.py` zeigt je Thema, was es an Hauptarmee, Garnisonsanteil und Gold ändert. |
 | T14 Vermeidbarer Verlust | teilweise | `tools/cmp.py`, `tools/baits.py`: gleiche Kämpfe, mehrere Spielweisen, Kampf für Kampf. |
-| T15 Ablation des Profils | teilweise | Sichtung 1, 4 und 5 nahmen zusammen 41 der 72 Einträge des alten Profils einzeln oder paarweise heraus. `smallMap` kostet (heraus seit 24.12.), `firstShooter`, `riskCheck`, `courierCare` kosten eher (Test 5); `collectorRing`, `mineWeek`, `homeFirst`, `scouts` tragen. 31 Einträge sind nicht geprüft. |
+| T15 Ablation des Profils | teilweise | Sichtung 1, 4 und 5 nahmen zusammen 41 der 72 Einträge des alten Profils einzeln oder paarweise heraus. `smallMap` kostet (heraus seit 24.12.), `firstShooter`, `riskCheck`, `courierCare` kosten eher (Test 5); `collectorRing`, `mineWeek`, `homeFirst`, `scouts` tragen. Sichtung 8 nahm 23 weitere in 15 Gruppen heraus: kein Unterschied. Die letzten laufen in Sichtung 9. |

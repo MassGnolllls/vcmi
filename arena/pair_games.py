@@ -61,3 +61,37 @@ for k in keys:
 same = sum(1 for x in first if x is None)
 diff = sorted(x for x in first if x is not None)
 print(f"identical to the end: {same}; the others differ first on day: median {diff[len(diff) // 2] if diff else '-'}, quartiles {diff[len(diff) // 4] if diff else '-'}..{diff[3 * len(diff) // 4] if diff else '-'}")
+# how the armies stand: the main hero's share of (main hero + garrisons without a hero), averaged over the days from
+# 29 on that both games have; and its army and all troops on fixed days (pairs in which both games reached the day)
+def side(rec):
+    mine = [c for c, p in rec["players"].items() if p["ai"] == ai][0]
+    return {t["day"]: t["players"][mine] for t in rec.get("timeline", []) if mine in t["players"]}
+def paired(values):
+    n = len(values)
+    if n < 2:
+        return None
+    mean = sum(values) / n
+    sd = math.sqrt(sum((x - mean) ** 2 for x in values) / (n - 1))
+    return mean, 1.96 * sd / math.sqrt(n), n
+shares, base_level = [], []
+for k in keys:
+    a, b = side(A[k][2]), side(B[k][2])
+    days = [d for d in a if d in b and d >= 29]
+    if len(days) < 7:
+        continue
+    sa = sum(a[d][11] / max(1, a[d][11] + a[d][12]) for d in days) / len(days)
+    sb = sum(b[d][11] / max(1, b[d][11] + b[d][12]) for d in days) / len(days)
+    shares.append(sb - sa)
+    base_level.append(sa)
+if (p := paired(shares)):
+    print(f"main hero's share of main hero + garrisons, days 29 on: base {sum(base_level) / len(base_level):.3f}, new minus base {p[0]:+.3f} +- {p[1]:.3f} ({p[2]} pairs)")
+for day in (56, 84, 112):
+    main, total = [], []
+    for k in keys:
+        a, b = side(A[k][2]), side(B[k][2])
+        if day in a and day in b:
+            main.append((b[day][11] - a[day][11]) / 1000.0)
+            total.append((b[day][0] + b[day][12] - a[day][0] - a[day][12]) / 1000.0)
+    pm, pt = paired(main), paired(total)
+    if pm and pt:
+        print(f"day {day}: main hero's army new minus base {pm[0]:+.0f} +- {pm[1]:.0f} thousand; all troops {pt[0]:+.0f} +- {pt[1]:.0f} thousand ({pm[2]} pairs)")
