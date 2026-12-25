@@ -15893,7 +15893,14 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				// (Only where the siege ends that enemy: its strongest hero stands in the town. With that hero
 				// out in our land, its "last town" was taken for 44,000 against 139,000 - and it took three
 				// of ours behind the main hero's back; replayed game of test 6, run 1405.)
-				if(held == 1 && (oppositionHeroes <= 0 || inside >= 0.8 * oppositionHeroes))
+				// (finish 2) ... or wherever that hero is, when the main hero beats it in the field (heroEdge):
+				// then the town is the game whoever stands in it. (Logged game SH_S_1, run 1800, game 1: the
+				// enemy's army was gone, its best hero led 4,000 and stepped in and out of a last town held by
+				// 7,000 - with it inside the town was the game, with it outside a town like any other, four
+				// days off, and the main hero with 500,000 turned round for a monster every other day: day 85
+				// to day 98.)
+				const bool beaten = params.finish >= 2 && fieldStrength(hero) >= heroEdgeNow() * oppositionHeroes;
+				if(held == 1 && (oppositionHeroes <= 0 || inside >= 0.8 * oppositionHeroes || beaten))
 				{
 					if(raceLogged.insert({today, -300000 - id.getNum()}).second)
 						logAi->info("FairAI %s day %d: %s's last town at %s, %.1f days away: defended by %.0f (walls counted) against our %.0f - worth the game (the siege costs %.0f)",
