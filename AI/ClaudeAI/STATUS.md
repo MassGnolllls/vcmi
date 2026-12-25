@@ -171,7 +171,19 @@ Messungen dazu, in der Reihenfolge, in der sie liefen:
 | Niederlage (20) | 1 | 1 | 18 |
 
 Gepaart (Sieg 1, offen 0,5, Niederlage 0): **+0,094 ± 0,036**. 63 Partien blieben bis zum Ende identisch. Anteil an den
-entschiedenen Partien: 78 % statt 67 %. Was die Messung nicht sagt: Sie gilt gegen FairAI V170, Stronghold gegen Stronghold,
+entschiedenen Partien: 78 % statt 67 %.
+
+Nachträglich für die Spiegeltests ausgewertet (`arena/pair_mirror.py`; die Messgröße habe ich nach den Läufen gewählt, nicht
+davor): Die beiden Partien eines Startwerts mit getauschten Sitzen bilden ein Paar, gezählt wird das Mittel der beiden
+Ergebnisse der Seite mit der Änderung (0,5 = kein Unterschied).
+
+| Lauf | Paare | Paarwertung | Paare „Sieg + offen" / „offen + Niederlage" |
+|---|---|---|---|
+| Test 5 (Stronghold ohne `firstShooter`, `riskCheck`, `courierCare`) | 42 | 0,595 ± 0,060 | 12 / 4 (dazu 4 × Sieg + Sieg) |
+| Test 6 (drei Schalter, erste Fassungen) | 27 | 0,593 ± 0,075 | 11 / 1 |
+| Test 7 (drei Schalter, Endfassung) | 18 | 0,569 ± 0,053 | 5 / 0 |
+
+Für künftige Spiegeltests ist das die Messgröße: feste Zahl von Startwerten, Paarwertung mit 95-%-Intervall. Was die Messung nicht sagt: Sie gilt gegen FairAI V170, Stronghold gegen Stronghold,
 auf `SH_S`. Gegen einen Menschen ist eine Folge des Sammelns nicht gemessen: Die Städte im Hinterland behalten nur ihren
 schwächsten Stack, bis der Sammler zurück ist.
 
