@@ -275,6 +275,23 @@ schätzt Belagerungen aber nicht damit, sondern mit dem Quadratgesetz und einem 
 (0,340 gegen 0,353 wirklich). Nach Mauern getrennt passen 1,24 (Fort), 1,57 (Citadel), 2,11 (Castle); als Schalter
 `wallsByFort` gebaut, in ganzen Partien aber eher schlechter (siehe Sichtung 2) → bleibt aus.
 
+Castle bei kleinem Vorsprung (25.12.2026, Satz `fz`: 288 Belagerungen, späte Armeen mit abgeteilten Cyclops Kings, nur Castle,
+Profil `p15`; je Zeile 24 Belagerungen) – die Frage dahinter: Darf die Hürde für die letzte Stadt sinken?
+
+| Angreifer hat an Armeewert | Garnison allein: gewonnen / Verlust | Held in der Garnison: gewonnen / Verlust |
+|---|---|---|
+| 2,00-fach | 100 % / 0,325 | 88 % / 0,523 |
+| 1,67-fach | 88 % / 0,421 | 54 % / 0,650 |
+| 1,43-fach | 83 % / 0,540 | 54 % / 0,768 |
+| 1,25-fach | 79 % / 0,600 | 50 % / 0,801 |
+| 1,11-fach | 71 % / 0,670 | 33 % / 0,876 |
+| 1,00-fach | 67 % / 0,692 | 25 % / 0,946 |
+
+Nein: Gegen einen Helden im Castle ist unter dem Zweifachen jede Belagerung ein Münzwurf, und auch beim Zweifachen kostet sie
+die halbe Armee. Die Hürde der Abenteuer-KI (Mauern 1,5 × Vorsprung 1,3) bleibt. Für die Patt-Partien auf M-Karten – fünf
+Städte gegen eine, aber vereint nur das 1,3- bis 1,5-Fache – heißt das: Der Hebel ist das Belagerungsspiel selbst (K7), nicht
+die Entscheidung, wann angegriffen wird.
+
 ## Sichtungen in ganzen Partien (24.12.2026)
 
 Claude AI gegen Claude AI, Karten `SH_S_1..3`, 112 Tage, Versuchsplan mit 15 Themen (`--duel-plan`): in jeder Partie ist
