@@ -146,8 +146,13 @@ Stronghold gegen die einzelnen Städte, je sechs Partien (Siege / Niederlagen / 
 | Bulwark | 1 / 3 / 2 | 3 / 1 / 2 |
 | Factory | 4 / 1 / 1 | 4 / 0 / 2 |
 
-Was das nicht sagt: Die Änderungen des Profils sind auf S-Karten gemessen; auf M ist nur das ganze Profil gegen FairAI V170
-gelaufen (14 : 8). Partien gegen Nullkiller2 lassen sich nicht mit ihrem Startwert nachspielen (zwei Wiederholungen nahmen
+Auf M-Karten gepaart (25.12.2026 06:45–08:45): die 36 M-Partien noch einmal ohne `garrisonOnce`, `finish`, `rally`.
+Ohne die drei 12 : 9 bei 15 offenen, mit ihnen 14 : 8 bei 14 offenen; eine offene Partie und eine Niederlage wurden Siege,
+keine Partie wurde schlechter, 21 blieben identisch. Gepaart **+0,042 ± 0,060** – die Richtung stimmt, gesichert ist es auf M
+nicht: Dort ist der eingeschlossene Gegner meist zu stark für eine Belagerung, auch wenn alle Truppen beisammen sind.
+
+Was das nicht sagt: Die übrigen Änderungen des Profils (ohne `smallMap`, Stronghold ohne `firstShooter`, `riskCheck`,
+`courierCare`) sind nur auf S-Karten gemessen; auf M ist sonst nur das ganze Profil gegen FairAI V170 gelaufen (14 : 8). Partien gegen Nullkiller2 lassen sich nicht mit ihrem Startwert nachspielen (zwei Wiederholungen nahmen
 andere Verläufe). Karten für eine Stadt gegen eine andere: `arena/make_versus_maps.py`.
 
 ## Warum Partien offen bleiben (24.12.2026 abends)
