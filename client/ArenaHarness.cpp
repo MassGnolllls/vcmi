@@ -33,6 +33,7 @@
 #include "../lib/rmg/CRmgTemplateStorage.h"
 #include "../lib/CCreatureHandler.h"
 #include "../lib/bonuses/BonusEnum.h"
+#include "../lib/bonuses/BonusCustomTypes.h"
 #include "../lib/bonuses/BonusSelector.h"
 #include "../lib/bonuses/BonusList.h"
 #include "../lib/bonuses/Bonus.h"
@@ -383,7 +384,8 @@ void onNewTurn(CClient & client)
 	{
 		// key figures per day, compact: [army, towns, heroes, income, mines, explored %, best hero level, gold, dwellings, guard fights, guard losses,
 		// army of the strongest hero, army standing in town garrisons (without a hero),
-		// that hero's attack, defence, spell power, knowledge, artifacts worn, fighting strength factor in per cent]
+		// that hero's attack, defence, spell power, knowledge, artifacts worn, fighting strength factor in per cent,
+		// its melee damage bonus in per cent (Offence), its damage reduction in per cent (Armorer), spells in its book, spell points it can hold]
 		JsonNode day;
 		day["day"].Integer() = gs.getDate(Date::DAY);
 		for(const auto & player : gs.players)
@@ -410,6 +412,10 @@ void onNewTurn(CClient & client)
 			int64_t mainSkills[4] = {0, 0, 0, 0};
 			int64_t mainWorn = 0;
 			int64_t mainFactor = 0;
+			int64_t mainMelee = 0;
+			int64_t mainArmour = 0;
+			int64_t mainSpells = 0;
+			int64_t mainMana = 0;
 			if(mainHero)
 			{
 				for(int i = 0; i < 4; ++i)
@@ -417,6 +423,10 @@ void onNewTurn(CClient & client)
 				for(const auto & worn : mainHero->artifactsWorn)
 					mainWorn += worn.first < ArtifactPosition::MACH1 || worn.first > ArtifactPosition::MACH4 ? (worn.first == ArtifactPosition::SPELLBOOK ? 0 : 1) : 0;
 				mainFactor = std::lround(mainHero->getFightingStrength() * 100);
+				mainMelee = mainHero->valOfBonuses(Selector::typeSubtype(BonusType::PERCENTAGE_DAMAGE_BOOST, BonusSubtypeID(BonusCustomSubtype::damageTypeMelee)));
+				mainArmour = mainHero->valOfBonuses(BonusType::GENERAL_DAMAGE_REDUCTION);
+				mainSpells = static_cast<int64_t>(mainHero->getSpellsInSpellbook().size());
+				mainMana = mainHero->manaLimit();
 			}
 			for(const auto * town : player.second.getTowns())
 				if(!town->getGarrisonHero())
@@ -426,7 +436,7 @@ void onNewTurn(CClient & client)
 				static_cast<int64_t>(mines), static_cast<int64_t>(std::lround(e.mapExploredRatio * 100)), static_cast<int64_t>(e.maxHeroLevel),
 				static_cast<int64_t>(player.second.resources[EGameResID::GOLD]), static_cast<int64_t>(e.numberDwellings),
 				static_cast<int64_t>(tally.guardFights), tally.guardLosses, mainArmy, garrisons,
-				mainSkills[0], mainSkills[1], mainSkills[2], mainSkills[3], mainWorn, mainFactor})
+				mainSkills[0], mainSkills[1], mainSkills[2], mainSkills[3], mainWorn, mainFactor, mainMelee, mainArmour, mainSpells, mainMana})
 			{
 				row.Vector().emplace_back(value);
 			}

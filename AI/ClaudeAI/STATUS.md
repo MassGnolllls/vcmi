@@ -156,6 +156,111 @@ Was das nicht sagt: Die übrigen Änderungen des Profils (ohne `smallMap`, Stron
 `courierCare`) sind nur auf S-Karten gemessen; auf M ist sonst nur das ganze Profil gegen FairAI V170 gelaufen (14 : 8). Partien gegen Nullkiller2 lassen sich nicht mit ihrem Startwert nachspielen (zwei Wiederholungen nahmen
 andere Verläufe). Karten für eine Stadt gegen eine andere: `arena/make_versus_maps.py`.
 
+## Tag 25.12.2026 – woran Partien verloren gehen, Held, Fertigkeiten
+
+Stand der Programme: `p15` (Profil vom 25.12. 01:28) bis `p21`; alle neuen Schalter stehen auf aus, das Profil ist
+unverändert. Jede Zahl gegen FairAI V170 stammt aus den Basis-Sätzen `n2_fair` (48 S-Partien, Startwerte 1800–1807) und
+`n2_m` (36 M-Partien, Startwerte 1200–1205).
+
+### Gestellte Armeen
+
+Kämpfe zwischen den Spielern, beide Armeen ab 50.000:
+
+| | Claude AI greift an | Claude AI wird im Feld angegriffen |
+|---|---|---|
+| S gegen FairAI V170 | 53 von 53 gewonnen | 0 von 16 |
+| S gegen Nullkiller2 | 89 von 89 | 1 von 19 |
+| M gegen FairAI V170 | 56 von 57 | 1 von 23 |
+
+Partien mit gestellter Armee: S 1 Sieg / 6 Niederlagen / 3 offen, M (gestellt oder in einer Stadt geschlagen) 0 / 8 / 7;
+ohne: S 32 / 0 / 6, M 14 / 0 / 7. Wo die Truppen gegen FairAI sterben, je Partie in Tausend Armeewert
+(`arena/lossmap.py`):
+
+| | beim Angreifen | Verteidiger im Feld | in einer Stadt mit Held | in einer Stadt ohne Held |
+|---|---|---|---|---|
+| S, wir | 104 | 52 | 31 | 34 |
+| S, FairAI | 48 | 54 | 125 | 44 |
+| M, wir | 102 | **194** | 22 | 52 |
+| M, FairAI | 136 | 121 | 80 | 38 |
+
+### Klasse des Starthelden
+
+Klasse nach Angriff und Verteidigung an Tag 1 (Barbarian 4 + 0, Battle Mage 2 + 1); acht Partien mit anderen Werten
+(Artefakt an Tag 1) fehlen.
+
+| Claude AI | FairAI V170 | S: Siege : Niederlagen : offen | M |
+|---|---|---|---|
+| Barbarian | egal | 16 : 2 : 3 | 12 : 1 : 3 |
+| Battle Mage | Barbarian | 2 : 3 : 4 | 2 : 5 : 5 |
+| Battle Mage | Battle Mage | 11 : 0 : 1 | 0 : 1 : 3 |
+
+Spiegelpartien Barbarian gegen Battle Mage (160 aus den Sichtungen 6, 8, 11): 75 : 48 bei 37 offenen für die Seite mit dem
+Barbarian; Kampffaktor aus Angriff und Verteidigung an Tag 42 123 % gegen 115 %, Armeen gleich groß. Zusammenhang des
+Ergebnisses gegen FairAI mit dem Verhältnis an Tag 28 und 42 (S und M getrennt): alle Truppen 0,12 bis 0,43, Kampffaktor
+des Helden 0,21 bis 0,31, Hauptarmeen −0,09 bis 0,12.
+
+`leadClass 1` (aus): In der ersten Woche übernimmt ein Held aus der Taverne die Führung, dessen Klasse bis Stufe 10 um
+`leadClassMargin` (2,5) mehr Angriff + Verteidigung erwarten lässt. **Test 16, S-Teil** (gepaart, die 27 S-Partien mit
+möglichem Battle-Mage-Start): 17 : 4 : 6 → 19 : 3 : 5, **+0,056 ± 0,096**. Nachträglich aufgeteilt: Wechsel zu einem
+Barbarian (8 Partien) 5 : 1 : 2 → 8 : 0 : 0; Wechsel zu einer anderen Klasse (9; Angriff 0–3, Verteidigung 1–4)
+7 : 0 : 2 → 6 : 0 : 3; kein Wechsel in der ersten Woche (10) unverändert 5 : 3 : 2. Im Spiegel (Sichtung 11) 0,479 ± 0,069.
+
+### Sichtung 11 (144 Spiegelpartien auf S, `p19`, 56 offen)
+
+| Thema | Wertung der Seite mit dem Thema | Siege : Niederlagen |
+|---|---|---|
+| `rally 3`, `rallyMeet 2`, `rallyEnd 0.15`, `shutIn 1` | **0,669 ± 0,056** | 67 : 21 |
+| `heroTolerance 0.85` / `nightStops 2` / `nightReach 2` / `surrender 2` | 0,522 / 0,512 / 0,511 / 0,511 (je ± 0,069) | – |
+| `fleeAll 1` / `battleMemory 2` / `townAmbush 1` / `heroDuel 3` | 0,492 / 0,486 / 0,485 / 0,480 | – |
+| `leadClass 1` / `fortress 1` / `homeSafety 2` mit `shelterRisk 100` | 0,479 / 0,476 / 0,473 | – |
+| `threatRadius 20` / `threatReach 1` | 0,442 / 0,441 (je ± 0,068) | 38 : 50 / 36 : 52 |
+| `safeParts 1` | **0,423 ± 0,066** | 33 : 55 |
+
+Sammelzug: Hauptheld Tag 56 +24.000 ± 11.000 (Mittel 163.000), Tag 84 +94.000 ± 37.000 (377.000); als Verteidiger in
+Städten verloren −150.000 ± 50.000 je Partie (Mittel aller Seiten 165.000, im Feld 28.000). `townAmbush`: 0,17 ± 0,12
+gestellte Armeen weniger je Partie, kein Unterschied im Ergebnis. `fortress`: im Feld −12.000, in Städten +64.000.
+
+Gegen FairAI V170 gepaart (dieselben 48 S-Partien): `rally 3` + `rallyMeet 1` (Test 11) 33 : 6 : 9 → 28 : 2 : 18,
+−0,010 ± 0,099; dazu `rallyEnd 0.15` (Diagnose) 31 : 2 : 15, +0,021 ± 0,101; `surrender 2` (Test 13, S-Teil)
+32 : 1 : 15, +0,042 ± 0,049. Tests 12 (M) und 14 (frische S-Startwerte) mit der Fassung der Sichtung laufen.
+
+### Was eine Fertigkeit im Kampf wert ist (`arena/skill_bench.py`)
+
+Zwei gleiche Stronghold-Armeen (Hauptarmee von Tag 82 mit 486.000; Armee der fünften Woche), derselbe Held auf beiden
+Seiten (Dessa, Stufe 12; als Krieger Angriff 10, Verteidigung 6, Zauberkraft 2, Wissen 3; als Magier 6 / 5 / 6 / 6),
+dasselbe Zauberbuch (Slow, Haste, Bless, Stone Skin, Bloodlust, Shield, Cure, Magic Arrow, Lightning Bolt, Weakness),
+die Kampf-KI von Claude AI auf beiden Seiten. Eine Seite hat eine Fertigkeit auf Experte. Jede Paarung mit der Fertigkeit
+beim Angreifer und beim Verteidiger, zwölf Durchgänge: 96 Kämpfe je Fertigkeit, 2.160 insgesamt. Wertung = Rest-Anteil
+der Seite mit der Fertigkeit minus der der anderen; „Wert“ über die Skala der Kämpfe ohne Fertigkeit mit größerer Armee.
+
+| | gewonnen von 96 | Wertung | Wert |
+|---|---|---|---|
+| Armee × 1,1 / 1,2 / 1,3 / 1,5 (Skala) | 81 / 94 / 95 / 96 | +0,24 / +0,41 / +0,49 / +0,62 | – |
+| Water Magic | 85 | +0,33 | × 1,15 |
+| Zauberbuch gegen keines | 86 | +0,29 | × 1,14 |
+| Armorer | 81 | +0,27 | × 1,12 |
+| Earth Magic | 75 | +0,20 | × 1,09 |
+| First Aid (Zelt auf beiden Seiten) | 72 | +0,19 | × 1,09 |
+| Archery | 77 | +0,18 | × 1,08 |
+| Leadership | 67 | +0,15 | × 1,07 |
+| Intelligence | 61 | +0,10 | × 1,05 |
+| Artillery (Ballista auf beiden Seiten) / Offence / Luck | 66 / 60 / 60 | +0,09 / +0,07 / +0,07 | × 1,04 |
+| Mysticism / Tactics / Wisdom / Sorcery / Resistance | 53 / 51 / 49 / 52 / 49 | +0,03 bis +0,01 | × 1,00 bis 1,02 |
+| Air Magic / Fire Magic | 47 / 43 | −0,03 / −0,04 | × 0,98 / 0,99 |
+
+Kein Sitzvorteil (gleiche Armeen: Angreifer +0,07 bei 48 Kämpfen). Air Magic: späte Armee +0,25 und +0,17, mittlere −0,23
+und −0,29. Mit Earth Magic wirkt die Kampf-KI kein Slow mehr (ohne: 1,8 je Kampf), sondern Shield und Stone Skin auf alle.
+
+### Weitere Befunde und Bauten des Tages
+
+- **Rückkehr:** Ein Gegner ohne Stadt nimmt in 8 von 28 Fällen (S) und 7 von 15 (M) binnen sieben Tagen wieder eine
+  (`arena/revive.py`); danach verliert er meist doch (20 von 23), 4 bis 66 Tage später. Noch keine Regel.
+- `finish 2` (aus): die letzte Stadt eines Gegners ist die Partie, auch wenn sein stärkster Held nicht darin steht, sofern
+  unser Hauptheld ihn im Feld schlägt (`heroEdge`).
+- `rallyMeet`, `rallyEnd`, `shutIn`, `leadClass` (alle aus): siehe `Params.h`.
+- Sichtung 8 (144 Spiegelpartien, 23 nie einzeln gemessene Profil-Einträge in 15 Gruppen auf Standard): alle zwischen
+  0,456 und 0,531 (± 0,069).
+
 ## Warum Partien offen bleiben (24.12.2026 abends)
 
 Von 306 Partien, die an Tag 112 offen waren (Tests 3 und 4, Sichtung 5), standen **196 bei vier oder mehr Städten gegen

@@ -11,6 +11,8 @@ Werkzeuge, um VCMI-KIs objektiv gegeneinander zu messen. Grundlage für die Entw
 | Fairness-Prüfung | `arena/check_fairness.py` | Prüft den FairAI-Code auf verbotene Zugriffe (Cheats, voller Spielzustand) |
 | Kampf-Arena | `--arena-genbattle`, `arena/battle_scenarios.py`, `run_tournament.py battles` | Einzelne Kämpfe (VCMIs „Battle Only“-Modus) zwischen zwei Kampf-KIs |
 | Variantenvergleich | `arena/compare_runs.py` | Gepaarter Vergleich zweier Läufe auf denselben Szenarien |
+| Fertigkeiten-Prüfstand | `arena/skill_bench.py` | Was eine Fertigkeit, ein Punkt einer Primärfertigkeit oder ein Zauber im Kampf wert ist: zwei gleiche Armeen unter demselben Helden, eine Seite mit dem Unterschied; Skala über größere Armeen |
+| Auswertungen ganzer Partien | `arena/lossmap.py`, `byclass.py`, `classpath.py`, `shares.py`, `revive.py`, `siegeratio.py`, `modelratio.py` | Wo die Truppen sterben; Ergebnisse und Verlauf nach Klasse der Starthelden; Anteil des Haupthelden; Rückkehr eines Gegners ohne Stadt; Kämpfe nach Stärkeverhältnis (aus Ergebnissen und aus Logs) |
 
 ## Neue Kommandozeilen-Optionen (vcmiclient)
 
