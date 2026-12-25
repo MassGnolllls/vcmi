@@ -25,6 +25,14 @@ FIGURES = [
     ("gold", "Gold (Tsd.)", lambda r: r[7] / 1000.0),
     ("income", "Einkommen/Tag", lambda r: float(r[3])),
     ("towns", "Städte", lambda r: float(r[1])),
+    # the main hero itself (timeline columns 13 to 22; the last four only in games played from 25.12.2026 16:45 on)
+    ("level", "Stufe des besten Helden", lambda r: float(r[6])),
+    ("attack", "Angriff + Verteidigung des Haupthelden", lambda r: float(r[13] + r[14])),
+    ("power", "Zauberkraft + Wissen des Haupthelden", lambda r: float(r[15] + r[16])),
+    ("melee", "Nahkampf-Bonus des Haupthelden (%)", lambda r: float(r[19]) if len(r) > 22 else float("nan")),
+    ("armour", "Schadensminderung des Haupthelden (%)", lambda r: float(r[20]) if len(r) > 22 else float("nan")),
+    ("spells", "Zauber im Buch des Haupthelden", lambda r: float(r[21]) if len(r) > 22 else float("nan")),
+    ("mana", "Zauberpunkte des Haupthelden (Grenze)", lambda r: float(r[22]) if len(r) > 22 else float("nan")),
 ]
 
 

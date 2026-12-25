@@ -9,6 +9,7 @@ skills, with one army bigger by 10, 20, 30 and 50 %, turns the result into "wort
   skill_bench.py gen    --client CLIENT [--mods hota] [--work DIR] [--set A|B]
   skill_bench.py play   --client CLIENT --out DIR [--mods hota] [--jobs 1] [--filter text] [--seeds 2]
   skill_bench.py report --out DIR
+  skill_bench.py duel   --client CLIENT --out DIR --variant JSON [--base JSON] [--seeds 12]   two settings of the combat AI on equal armies
 
 Score of a battle: the skilled (or bigger) side's surviving share of its army value minus the other side's.
 The maps are made by --arena-genbattle (client/ArenaHarness.cpp); a hero has exactly the skills named.
@@ -196,6 +197,67 @@ def cmd_play(args) -> int:
     return cmd_report(args)
 
 
+def cmd_duel(args) -> int:
+    """The same battles between two parameter sets of the combat AI: on the maps of equal armies (sk_equal_*) one side
+    plays with --variant, the other with --base; every map with the variant attacking and defending."""
+    maps_dir = rt.vcmi_data_dir() / "Maps" / SUBDIR
+    maps = sorted(p for p in maps_dir.glob("*.vmap") if args.filter in p.name)
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    play_args = SimpleNamespace(client=args.client, base_port=args.base_port, timeout=600, stall_seconds=120, keep_logs=False,
+                                mods=args.mods, max_days=3, difficulty=4, ai_params=args.variant, opponent_params=args.base,
+                                battle_params=args.variant)
+    done_file = out / "results.jsonl"
+    have = set()
+    if done_file.exists():
+        for line in done_file.read_text().splitlines():
+            rec = json.loads(line)
+            have.add((rec["name"], rec["seedNo"], rec["variantSide"]))
+    jobs = []
+    for i, path in enumerate(maps):
+        for seed_no in range(args.seeds):
+            for k, colour in enumerate(("red", "blue")):
+                if (path.stem, seed_no, colour) not in have:
+                    jobs.append(((i * args.seeds + seed_no) * 2 + k, path, seed_no, colour))
+
+    def one(match, path, seed_no, colour):
+        rec = rt.play_match(play_args, match, f"MAPS/{SUBDIR.upper()}/{path.stem.upper()}", {"red": args.ai, "blue": args.ai}, [colour],
+                            args.seed + 7919 * seed_no + match // 2, out, True)
+        rec["name"] = path.stem
+        rec["seedNo"] = seed_no
+        rec["variantSide"] = colour
+        shutil.rmtree(out / f"logs_{match:04d}", ignore_errors=True)
+        return rec
+
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool, open(done_file, "a") as sink:
+        futures = [pool.submit(one, *job) for job in jobs]
+        for future in as_completed(futures):
+            sink.write(json.dumps(future.result()) + "\n")
+            sink.flush()
+    scores, wins, by_seat = [], 0, {"red": [], "blue": []}
+    for line in done_file.read_text().splitlines():
+        rec = json.loads(line)
+        battle = rec.get("result", {}).get("battle")
+        if not battle:
+            continue
+        by = {s["player"]: s for s in battle["sides"]}
+        mine = rec["variantSide"]
+        other = "blue" if mine == "red" else "red"
+        score = by[mine]["remainingFraction"] - by[other]["remainingFraction"]
+        scores.append(score)
+        by_seat[mine].append(score)
+        wins += rec["result"].get("winner") == mine
+    if not scores:
+        print("no battles")
+        return 1
+    mean = statistics.mean(scores)
+    half = 1.96 * statistics.pstdev(scores) / len(scores) ** 0.5
+    seat = lambda c: f"{statistics.mean(by_seat[c]):+.3f}" if by_seat[c] else "-"
+    print(f"variant {args.variant} against {args.base or '{}'}: {len(scores)} battles, won {wins}, score {mean:+.3f} +- {half:.3f} "
+          f"(attacking {seat('red')}, defending {seat('blue')})")
+    return 0
+
+
 def cmd_report(args) -> int:
     maps_dir = rt.vcmi_data_dir() / "Maps" / SUBDIR
     index = {e["name"]: e for e in json.loads((maps_dir / "index.json").read_text())}
@@ -278,8 +340,20 @@ def main() -> int:
     p.add_argument("--ai-params", default="")
     r = sub.add_parser("report")
     r.add_argument("--out", required=True)
+    d = sub.add_parser("duel")
+    d.add_argument("--client", required=True)
+    d.add_argument("--ai", default="ClaudeAI")
+    d.add_argument("--mods", default="hota")
+    d.add_argument("--out", required=True)
+    d.add_argument("--variant", required=True, help="JSON: parameters of the side under test")
+    d.add_argument("--base", default="", help="JSON: parameters of the other side (default: the profile)")
+    d.add_argument("--jobs", type=int, default=1)
+    d.add_argument("--filter", default="sk_equal")
+    d.add_argument("--seeds", type=int, default=12)
+    d.add_argument("--seed", type=int, default=9000)
+    d.add_argument("--base-port", type=int, default=9700)
     args = parser.parse_args()
-    return {"gen": cmd_gen, "play": cmd_play, "report": cmd_report}[args.cmd](args)
+    return {"gen": cmd_gen, "play": cmd_play, "report": cmd_report, "duel": cmd_duel}[args.cmd](args)
 
 
 if __name__ == "__main__":

@@ -252,13 +252,36 @@ Kein Sitzvorteil (gleiche Armeen: Angreifer +0,07 bei 48 Kämpfen). Air Magic: A
 späte Armee −0,23 und −0,29. Mit Earth Magic wirkt die Kampf-KI fast kein Slow mehr (0,1 je Kampf statt 1,8), sondern Shield
 und Stone Skin auf alle.
 
+Zweiter Satz (1.296 Kämpfe, 48 je Zeile, ± 0,08): zwei Punkte Verteidigung +0,12, zwei Punkte Angriff +0,10, zwei Punkte
+Zauberkraft +0,10 (Krieger +0,19, Magier +0,02), zwei Punkte Wissen +0,02. Stufen Basis / Fortgeschritten / Experte:
+Offence +0,10 / +0,19 / +0,07, Armorer +0,05 / +0,09 / +0,27, Earth Magic +0,04 / +0,10 / +0,20, Water Magic
+0,00 / −0,01 / +0,33. Schule mit einem einzigen Zauber im Buch: Earth Magic mit Shield +0,26, mit Slow +0,21, mit Stone
+Skin +0,11; Water Magic mit Weakness +0,22, mit Bless +0,20, mit Cure +0,04; Fire Magic mit Bloodlust +0,11; Air Magic mit
+Haste +0,03. Ein Zauber allein ohne Schule gegen ein leeres Buch: Bless +0,17, Haste +0,12, Slow +0,07, Weakness,
+Bloodlust, Stone Skin, Cure 0.
+
+**`skillOrder 2`** (aus) setzt das um: eigene Plätze für den Haupthelden – 1 Armorer, dazu für eine Zauberklasse
+(Zauberkraft und Wissen bis Stufe 10 erwartbar je mindestens 2) Water Magic mit Bless oder Weakness und Earth Magic mit
+Shield, Slow oder Stone Skin im Buch oder in einer eigenen Gilde; 2 Logistics, Archery, Leadership, Offence, First Aid
+mit Zelt; 3 Luck, Pathfinding, Artillery mit Ballista, Fire Magic mit Bloodlust, die beiden Schulen ohne ihren Zauber;
+4 Wisdom, Tactics, Resistance, Intelligence, Air Magic; der Rest zuletzt.
+
+**Duelle zweier Einstellungen der Kampf-KI** (`skill_bench.py duel`, gleiche Armeen, 96 Kämpfe, ± 0,05): Gegen eine
+Heldenarmee rechnet die Kampf-KI nur die laufende Runde voraus. `latePlan 1/2`, `guardModel 2`, `tacticalTempo 0`
+ändern dort keinen Zug (exakt 0). Der Mehr-Runden-Plan ist schlechter: `planVsPlayers 1` −0,069 ± 0,056, mit
+`guardModel 2` −0,233 ± 0,053, mit `latePlan 2` −0,096; `tacticalTempo 2` −0,015.
+
 ### Weitere Befunde und Bauten des Tages
 
+- **Städte wechseln oft, fast immer an die Hauptarmee:** Claude AI verliert je Partie 2,29 Städte (S gegen FairAI),
+  2,28 (M), 3,12 (S gegen Nullkiller2); der Gegner 3,40 / 2,61 / 4,79. Davon an die Hauptarmee des Gegners 2,04 /
+  1,89 / 2,75, an kleinere Armeen 0,17 / 0,17 / 0,08.
 - **Rückkehr:** Ein Gegner ohne Stadt nimmt in 8 von 28 Fällen (S) und 7 von 15 (M) binnen sieben Tagen wieder eine
   (`arena/revive.py`); danach verliert er meist doch (20 von 23), 4 bis 66 Tage später. Noch keine Regel.
 - `finish 2` (aus): die letzte Stadt eines Gegners ist die Partie, auch wenn sein stärkster Held nicht darin steht, sofern
   unser Hauptheld ihn im Feld schlägt (`heroEdge`).
-- `rallyMeet`, `rallyEnd`, `shutIn`, `leadClass` (alle aus): siehe `Params.h`.
+- `rallyMeet`, `rallyEnd`, `shutIn`, `leadClass` (alle aus): siehe `Params.h`. `leadClass 2`: nur ein Held der eigenen
+  Fraktion übernimmt (Test 17 läuft).
 - Sichtung 8 (144 Spiegelpartien, 23 nie einzeln gemessene Profil-Einträge in 15 Gruppen auf Standard): alle zwischen
   0,456 und 0,531 (± 0,069).
 
