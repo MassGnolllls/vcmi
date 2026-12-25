@@ -95,3 +95,70 @@ for day in (56, 84, 112):
     pm, pt = paired(main), paired(total)
     if pm and pt:
         print(f"day {day}: main hero's army new minus base {pm[0]:+.0f} +- {pm[1]:.0f} thousand; all troops {pt[0]:+.0f} +- {pt[1]:.0f} thousand ({pm[2]} pairs)")
+# battles between the players: how often our army was caught in the field (attacked and beaten, led by a hero, both
+# armies 30,000 or more) and what we lost as defender and as attacker - per game, new minus base
+def battle_tally(rec):
+    mine = [c for c, p in rec["players"].items() if p["ai"] == ai][0]
+    colour = {0: "red", 1: "blue"}
+    t = {"caught": 0.0, "lostField": 0.0, "lostTown": 0.0, "lostAttack": 0.0, "killed": 0.0, "surrendered": 0.0}
+    for b in rec.get("playerBattles") or []:
+        if len(b) < 13 or b[1] not in colour or b[2] not in colour:
+            continue
+        if colour[b[1]] == mine:
+            t["lostAttack"] += b[5] / 1000.0
+            t["killed"] += b[6] / 1000.0
+        elif colour[b[2]] == mine:
+            t["killed"] += b[5] / 1000.0
+            t["lostTown" if b[8] else "lostField"] += b[6] / 1000.0
+            if not b[8] and b[9] and b[7] == 0 and min(b[3], b[4]) >= 30000:
+                t["caught"] += 1
+                if b[12] == 2:
+                    t["surrendered"] += 1
+    return t
+try:
+    ta = [battle_tally(A[k][2]) for k in keys]
+    tb = [battle_tally(B[k][2]) for k in keys]
+    if keys:
+        parts = []
+        for key, label in (("caught", "caught in the field"), ("lostField", "lost in the field as defender (thousand)"), ("lostTown", "lost in towns as defender (thousand)"),
+                           ("lostAttack", "lost as attacker (thousand)"), ("killed", "enemy troops destroyed (thousand)")):
+            p = paired([y[key] - x[key] for x, y in zip(ta, tb)])
+            base_mean = sum(x[key] for x in ta) / len(ta)
+            if p:
+                print(f"{label}: base {base_mean:.2f} per game, new minus base {p[0]:+.2f} +- {p[1]:.2f}")
+        print(f"surrenders (armies of 30,000 or more): base {sum(x['surrendered'] for x in ta):.0f}, new {sum(y['surrendered'] for y in tb):.0f}")
+except BrokenPipeError:
+    pass
+# what the open games look like when the day limit comes: ahead = two towns or more ahead and 1.3 times the troops
+# (heroes and garrisons), behind = the reverse, else even
+def standing(rec):
+    mine = [c for c, p in rec["players"].items() if p["ai"] == ai][0]
+    last = (rec.get("timeline") or [{}])[-1].get("players") or {}
+    me = last.get(mine)
+    them = [v for c, v in last.items() if c != mine]
+    if not me:
+        return "behind"
+    if not them:
+        return "ahead"
+    them = them[0]
+    mt, tt = me[0] + me[12], them[0] + them[12]
+    if me[1] >= them[1] + 2 and mt >= 1.3 * tt:
+        return "ahead"
+    if them[1] >= me[1] + 2 and tt >= 1.3 * mt:
+        return "behind"
+    return "even"
+try:
+    for name, S in (("base", A), ("new", B)):
+        c = collections.Counter(standing(S[k][2]) for k in keys if S[k][0] == "open")
+        w = sum(1 for k in keys if S[k][0] == "won")
+        l = sum(1 for k in keys if S[k][0] == "lost")
+        print(f"{name}: open games ahead {c['ahead']}, even {c['even']}, behind {c['behind']} -> won or ahead {w + c['ahead']}, lost or behind {l + c['behind']}")
+    val2 = {"won": 1.0, "lost": 0.0, "failed": 0.5}
+    pos = {"ahead": 0.75, "even": 0.5, "behind": 0.25}
+    def score(S, k):
+        return val2[S[k][0]] if S[k][0] in val2 else pos[standing(S[k][2])]
+    p = paired([score(B, k) - score(A, k) for k in keys])
+    if p:
+        print(f"paired difference with open games by standing (ahead 0.75, even 0.5, behind 0.25): {p[0]:+.3f} +- {p[1]:.3f}")
+except BrokenPipeError:
+    pass

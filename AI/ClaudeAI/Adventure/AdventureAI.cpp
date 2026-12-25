@@ -633,6 +633,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("rallySlack", rallySlack);
 	read("rallyShare", rallyShare);
 	read("rallyMeet", rallyMeet);
+	read("rallyEnd", rallyEnd);
 	read("cityHallFirst", cityHallFirst);
 	read("calibLeaders", calibLeaders);
 	read("fleeAll", fleeAll);
@@ -10241,29 +10242,30 @@ void AdventureAI::planRally()
 		rally.reset();
 		rallyDoneDay = today;
 	}
-	if(!leader || today < 21 || supply || today - rallyDoneDay < 7)
-		return;
-	if(params.rally < 3 && std::max(mainSlackDays, idleDays) < params.rallySlack)
-		return;
-	if(params.rally < 2)
+	// The end of the game: every enemy we know of is down to one town and none is still to be found.
+	bool lastTown = !huntWanted;
 	{
-		// (1) Only while every enemy we know of is down to one town and none is still to be found: its
-		// armies are where that town is, and a town of ours left with a token guard is not taken by a
-		// passing hero. (With three towns each, the rally took the strongest army we had off the board
-		// for two weeks - it waited for a road that was not safe - while the hero that led walked into
-		// the enemy's main army; replayed game of test 4, run 923.)
-		if(huntWanted)
-			return;
 		std::map<PlayerColor, int> held;
 		for(const auto & [id, object] : perception.knownObjects())
 			if(object.type == Obj::TOWN && object.owner.isValidPlayer() && isEnemy(object.owner))
 				++held[object.owner];
-		if(held.empty())
-			return;
+		lastTown = lastTown && !held.empty();
 		for(const auto & [color, towns] : held)
-			if(towns > 1)
-				return;
+			lastTown = lastTown && towns <= 1;
 	}
+	// (rallyEnd) Before the enemy's last town whatever waits at home is what the siege waits for: a
+	// smaller stock calls the rally, and the next one may follow three days after the last.
+	const bool closing = lastTown && params.rallyEnd > 0;
+	if(!leader || today < 21 || supply || today - rallyDoneDay < (closing ? 3 : 7))
+		return;
+	if(params.rally < 3 && std::max(mainSlackDays, idleDays) < params.rallySlack)
+		return;
+	// (1) Only at the end of the game: the enemy's armies are where its last town is, and a town of
+	// ours left with a token guard is not taken by a passing hero. (With three towns each, the rally
+	// took the strongest army we had off the board for two weeks - it waited for a road that was not
+	// safe - while the hero that led walked into the enemy's main army; replayed game of test 4, run 923.)
+	if(params.rally < 2 && !lastTown)
+		return;
 	const double army = std::max(1.0, static_cast<double>(leader->getArmyStrength()));
 	auto usable = [&](const CGHeroInstance * h)
 	{
@@ -10295,7 +10297,7 @@ void AdventureAI::planRally()
 			bestHero = carrier;
 		}
 	}
-	if(!bestTown || stock < std::max(20000.0, params.rallyShare * army))
+	if(!bestTown || stock < std::max(20000.0, (closing ? std::min(params.rallyShare, params.rallyEnd) : params.rallyShare) * army))
 		return;
 	if(!bestHero)
 	{

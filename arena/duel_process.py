@@ -52,6 +52,8 @@ def main():
     # diffs[theme][(figure, day)] = list of (with - without); levels[(figure, day)] = all sides
     diffs = defaultdict(lambda: defaultdict(list))
     levels = defaultdict(list)
+    battle_diffs = defaultdict(lambda: defaultdict(list))
+    battle_levels = defaultdict(list)
     games = 0
     themes = []
     for folder in folders:
@@ -79,6 +81,26 @@ def main():
                     themes.append(name)
             by_day = {t["day"]: t["players"] for t in timeline}
             games += 1
+            # battles between the players: what each side lost and how often its army was caught in the field
+            tally = {c: {"caught": 0.0, "lostField": 0.0, "lostTown": 0.0, "lostAttack": 0.0, "killed": 0.0} for c in ("red", "blue")}
+            colour = {0: "red", 1: "blue"}
+            for b in result.get("playerBattles") or []:
+                if len(b) < 10 or b[1] not in colour or b[2] not in colour:
+                    continue
+                attacker, defender = colour[b[1]], colour[b[2]]
+                tally[attacker]["lostAttack"] += b[5] / 1000.0
+                tally[attacker]["killed"] += b[6] / 1000.0
+                tally[defender]["killed"] += b[5] / 1000.0
+                tally[defender]["lostTown" if b[8] else "lostField"] += b[6] / 1000.0
+                if not b[8] and b[9] and b[7] == 0 and min(b[3], b[4]) >= 30000:
+                    tally[defender]["caught"] += 1
+            for key in tally[mine]:
+                a, b = tally[mine][key], tally[other][key]
+                battle_levels[key] += [a, b]
+                for theme in on_mine:
+                    battle_diffs[theme][key].append(a - b)
+                for theme in on_other:
+                    battle_diffs[theme][key].append(b - a)
             for day in days:
                 rows = by_day.get(day)
                 if not rows or mine not in rows or other not in rows:
@@ -91,6 +113,29 @@ def main():
                     for theme in on_other:
                         diffs[theme][(key, day)].append(b - a)
     print(f"{games} Partien aus {len(folders)} Ordner(n)\n")
+    if battle_levels:
+        print("### Kämpfe zwischen den Spielern, je Partie: Seite mit dem Thema minus Seite ohne (± = 95 %)\n")
+        print("Gestellt = im Feld angegriffen und geschlagen (Held, beide Armeen ab 30.000); Verluste in Tausend Armeewert.\n")
+        names = [("caught", "gestellt (Anzahl)"), ("lostField", "im Feld als Verteidiger verloren"), ("lostTown", "in Städten als Verteidiger verloren"), ("lostAttack", "als Angreifer verloren"), ("killed", "beim Gegner vernichtet")]
+        print("| Thema | " + " | ".join(n for _, n in names) + " |")
+        print("|---|" + "---|" * len(names))
+        base = []
+        for key, _ in names:
+            m, _, n = mean_ci(battle_levels[key])
+            base.append(f"{m:.2f}" if key == "caught" else f"{m:.0f}")
+        print("| *Mittel aller Seiten* | " + " | ".join(base) + " |")
+        order = sorted(themes, key=lambda t: (mean_ci(battle_diffs[t]["lostField"])[0] if battle_diffs[t]["lostField"] else 0))
+        for theme in order:
+            cells = []
+            for key, _ in names:
+                m, ci, n = mean_ci(battle_diffs[theme][key])
+                if n == 0:
+                    cells.append("-")
+                    continue
+                mark = "**" if n > 1 and abs(m) > ci else ""
+                cells.append(f"{mark}{m:+.2f} ± {ci:.2f}{mark}" if key == "caught" else f"{mark}{m:+.0f} ± {ci:.0f}{mark}")
+            print(f"| {theme} | " + " | ".join(cells) + " |")
+        print()
     for key, label, _ in wanted:
         print(f"### {label}: Seite mit dem Thema minus Seite ohne (± = 95 %)\n")
         head = "| Thema | " + " | ".join(f"Tag {d}" for d in days) + " |"
