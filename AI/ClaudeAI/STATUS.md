@@ -120,31 +120,32 @@ bleiben beide Verläufe.
 ## Breite (25.12.2026 nachts, Stand `p15` = Profil vom 25.12.)
 
 Claude AI spielt immer Stronghold; 112 Tage (M-Karten 140), beide Sitze. Kein Stillstand, kein Fehler, keine Schummel-Marke
-in allen 264 Partien.
+in allen 330 Partien.
 
 | Gegner | Karten | Partien | Siege : Niederlagen | offen | Anteil an den entschiedenen |
 |---|---|---|---|---|---|
 | Nullkiller2 mit BattleAI, Stronghold | `SH_S_1..3` | 48 | **34 : 4** | 10 | 89 % (95 %: 76–96 %) |
 | FairAI V170 (GPT-Profil), Stronghold, frische Startwerte | `SH_S_1..3` | 48 | **33 : 6** | 9 | 85 % (95 %: 70–93 %) |
 | FairAI V170, Stronghold | `SH_M_1..3`, 140 Tage | 36 | 14 : 8 | 14 | 64 % (95 %: 43–80 %) – für sich nicht gesichert |
-| Nullkiller2 mit einer der elf anderen Städte | `SX_<Stadt>_S_1..3` | 66 | **45 : 8** | 13 | 85 % |
+| Nullkiller2 mit einer der elf anderen Städte (zwei Startwerte) | `SX_<Stadt>_S_1..3` | 132 | **92 : 11** | 29 | 89 % |
 | FairAI V170 mit einer der elf anderen Städte | `SX_<Stadt>_S_1..3` | 66 | **42 : 3** | 21 | 93 % |
 
-Stronghold gegen die einzelnen Städte, je sechs Partien (Siege / Niederlagen / offen) – je Stadt nur ein Hinweis:
+Stronghold gegen die einzelnen Städte (Siege / Niederlagen / offen): gegen Nullkiller2 je zwölf Partien, gegen FairAI V170 je
+sechs – je Stadt nur ein Hinweis:
 
 | Stadt des Gegners | Nullkiller2 | FairAI V170 |
 |---|---|---|
-| Castle | 5 / 0 / 1 | 4 / 0 / 2 |
-| Rampart | 4 / 0 / 2 | 4 / 0 / 2 |
-| Tower | 6 / 0 / 0 | 6 / 0 / 0 |
-| Inferno | 6 / 0 / 0 | 4 / 0 / 2 |
-| Necropolis | 3 / 0 / 3 | 4 / 1 / 1 |
-| Dungeon | 3 / 2 / 1 | 2 / 0 / 4 |
-| Fortress | 5 / 0 / 1 | 5 / 1 / 0 |
-| Conflux | 4 / 2 / 0 | 4 / 0 / 2 |
-| Cove | 4 / 0 / 2 | 2 / 0 / 4 |
-| Bulwark | 1 / 3 / 2 | 3 / 1 / 2 |
-| Factory | 4 / 1 / 1 | 4 / 0 / 2 |
+| Castle | 11 / 0 / 1 | 4 / 0 / 2 |
+| Rampart | 8 / 0 / 4 | 4 / 0 / 2 |
+| Tower | 10 / 0 / 2 | 6 / 0 / 0 |
+| Inferno | 10 / 1 / 1 | 4 / 0 / 2 |
+| Necropolis | 5 / 0 / 7 | 4 / 1 / 1 |
+| Dungeon | 8 / 2 / 2 | 2 / 0 / 4 |
+| Fortress | 11 / 0 / 1 | 5 / 1 / 0 |
+| Conflux | 9 / 2 / 1 | 4 / 0 / 2 |
+| Cove | 6 / 2 / 4 | 2 / 0 / 4 |
+| Bulwark | 5 / 3 / 4 | 3 / 1 / 2 |
+| Factory | 9 / 1 / 2 | 4 / 0 / 2 |
 
 Auf M-Karten gepaart (25.12.2026 06:45–08:45): die 36 M-Partien noch einmal ohne `garrisonOnce`, `finish`, `rally`.
 Ohne die drei 12 : 9 bei 15 offenen, mit ihnen 14 : 8 bei 14 offenen; eine offene Partie und eine Niederlage wurden Siege,
