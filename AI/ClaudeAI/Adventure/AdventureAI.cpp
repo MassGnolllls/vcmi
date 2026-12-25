@@ -634,6 +634,9 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("rallyShare", rallyShare);
 	read("rallyMeet", rallyMeet);
 	read("rallyEnd", rallyEnd);
+	read("leadClass", leadClass);
+	read("leadClassDays", leadClassDays);
+	read("leadClassMargin", leadClassMargin);
 	read("cityHallFirst", cityHallFirst);
 	read("calibLeaders", calibLeaders);
 	read("fleeAll", fleeAll);
@@ -13072,6 +13075,22 @@ bool AdventureAI::leaveGate(const CGTownInstance * town, const int3 & keepFree, 
 	return !town->getVisitingHero();
 }
 
+double AdventureAI::fightClass(const CGHeroInstance * hero) const
+{
+	// (leadClass) What a hero adds to its army in a fight once it has ten levels: its attack and defence
+	// as they stand, and what its class gives on the levels still to come - the chances of the game's
+	// table of the classes, which every player can look up. A Barbarian (4 + 0, 55 % and 35 %) comes to
+	// 12.1, a Battle Mage (2 + 1, 30 % and 20 %) to 7.5.
+	if(!hero || !hero->getHeroClass())
+		return 0;
+	const CHeroClass * heroClass = hero->getHeroClass();
+	double points = hero->getPrimSkillLevel(PrimarySkill::ATTACK) + hero->getPrimSkillLevel(PrimarySkill::DEFENSE);
+	double perLevel = 0;
+	if(heroClass->primarySkillLowLevel.size() > static_cast<size_t>(PrimarySkill::DEFENSE.getNum()))
+		perLevel = (heroClass->primarySkillLowLevel[PrimarySkill::ATTACK.getNum()] + heroClass->primarySkillLowLevel[PrimarySkill::DEFENSE.getNum()]) / 100.0;
+	return points + std::max(0, 10 - static_cast<int>(hero->level)) * perLevel;
+}
+
 bool AdventureAI::wouldLead(const CGHeroInstance * candidate) const
 {
 	// clearly the more experienced leader: five levels or more above the hero that leads now, and
@@ -13133,8 +13152,10 @@ void AdventureAI::takeCommand(const CGHeroInstance * veteran, const CGTownInstan
 	}
 	if(statsFile)
 		stats[phaseOf(today)]["veteranBack"] += 1;
-	logAi->info("FairAI %s day %d: %s (level %d) is back and takes command in %s: army %.0f -> %.0f; the lead was with %s", me.toString(), today, now->getNameTranslated(),
-		static_cast<int>(now->level), town->getNameTranslated(), before, static_cast<double>(now->getArmyStrength()), oldName);
+	// (leadClass: a hero hired today to lead is not "back")
+	logAi->info("FairAI %s day %d: %s (level %d) %s in %s: army %.0f -> %.0f; the lead was with %s", me.toString(), today, now->getNameTranslated(),
+		static_cast<int>(now->level), leadClassDay == today && !returning ? "takes command" : (leadClassDay == today ? "takes command (the better fighter by its class)" : "is back and takes command"),
+		town->getNameTranslated(), before, static_cast<double>(now->getArmyStrength()), oldName);
 }
 
 double AdventureAI::commanderFactor(const CGHeroInstance * hero) const
@@ -23182,6 +23203,13 @@ void AdventureAI::hireHeroes()
 		bool special = false;
 		bool oneStack = false;
 		bool leaderBack = false;
+		// (leadClass) the first days: the hero that leads stands in this town (gate or garrison) and a hero
+		// on offer fights clearly better by its class - that one is hired and leads from now on
+		const CGHeroInstance * leaderNow = ownHero(mainHero);
+		const bool classLeadHere = params.leadClass && today <= params.leadClassDays && leaderNow && leadClassDay < 0
+			&& (town->getVisitingHero() == leaderNow || town->getGarrisonHero() == leaderNow);
+		const double classBar = classLeadHere ? fightClass(leaderNow) + params.leadClassMargin : 0;
+		const CGHeroInstance * classLead = nullptr;
 		for(const auto * candidate : cb->getAvailableHeroes(town))
 		{
 			if(rehire && candidate->getHeroTypeID().getNum() == waiting)
@@ -23203,6 +23231,9 @@ void AdventureAI::hireHeroes()
 					best = candidate;
 				special = true;
 			}
+			else if(!special && classLeadHere && fightClass(candidate) >= classBar + 0.5 * std::max(0, static_cast<int>(leaderNow->level) - static_cast<int>(candidate->level))
+				&& (!classLead || fightClass(candidate) > fightClass(classLead)))
+				classLead = candidate; // (leadClass) the better fighter by its class: it will lead
 			else if(!special && params.heroesByWork >= 2 && today <= 7 && candidate->stacksCount() <= 1)
 				oneStack = true; // (heroesByWork 2) in the first week a hero is hired for the army it brings (owner's word of 3.12.2026; the tavern shows it on a right click)
 			else if(!special && (params.heroChoice || params.heroSpecialty))
@@ -23213,6 +23244,13 @@ void AdventureAI::hireHeroes()
 			}
 			else if(!special && (!best || candidate->getTotalStrength() > best->getTotalStrength()))
 				best = candidate;
+		}
+		bool byClass = false;
+		if(classLead && !special)
+		{
+			best = classLead;
+			special = true;
+			byClass = true;
 		}
 		if(!best)
 		{
@@ -23246,7 +23284,7 @@ void AdventureAI::hireHeroes()
 					continue; // swap refused
 				parked = true;
 			}
-			else if((params.surrender >= 2 && rehire && best->getHeroTypeID().getNum() == waiting) || (params.veterans >= 2 && special && best->level >= 6) || leaderBack)
+			else if((params.surrender >= 2 && rehire && best->getHeroTypeID().getNum() == waiting) || (params.veterans >= 2 && special && best->level >= 6) || leaderBack || byClass)
 			{
 				// (surrender 2) Gate and garrison are both taken (a town's hero and a visitor), or their
 				// troops do not fit into one army: the visitor steps out of the gate. The army we paid
@@ -23259,10 +23297,15 @@ void AdventureAI::hireHeroes()
 				continue;
 		}
 
+		if(byClass)
+			logAi->info("FairAI %s day %d: %s will lead instead of %s - the better fighter by its class (attack and defence at level ten %.1f against %.1f)", me.toString(), today,
+				best->getNameTranslated(), leaderNow->getNameTranslated(), fightClass(best), fightClass(leaderNow));
 		logAi->info("FairAI %s day %d: hiring %s (level %d) in %s%s", me.toString(), today, best->getNameTranslated(), static_cast<int>(best->level), town->getNameTranslated(),
-			leaderBack ? " (our main hero, back from its retreat)" : rehire && best->getHeroTypeID().getNum() == waiting ? " (back from its surrender, with its army)" : (special ? " (a veteran)" : ""));
+			leaderBack ? " (our main hero, back from its retreat)" : rehire && best->getHeroTypeID().getNum() == waiting ? " (back from its surrender, with its army)" : (byClass ? " (to lead)" : special ? " (a veteran)" : ""));
 		const bool back = rehire && best->getHeroTypeID().getNum() == waiting;
-		const bool veteran = (params.veterans >= 2 && special && !back && best->level >= 6) || leaderBack;
+		const bool veteran = (params.veterans >= 2 && special && !back && best->level >= 6 && !byClass) || leaderBack || byClass;
+		if(byClass)
+			leadClassDay = today;
 		if(leaderBack)
 			fledLeader = -1;
 		const HeroTypeID hiredType = best->getHeroTypeID();
@@ -23274,7 +23317,7 @@ void AdventureAI::hireHeroes()
 		{
 			const CGHeroInstance * hired = town->getVisitingHero();
 			if(hired && hired->tempOwner == me && hired->getHeroTypeID() == hiredType)
-				takeCommand(hired, town, leaderBack);
+				takeCommand(hired, town, leaderBack || byClass);
 			if(parked)
 			{
 				// the hero we moved out of the gate stays in the garrison: the gate is the leader's
