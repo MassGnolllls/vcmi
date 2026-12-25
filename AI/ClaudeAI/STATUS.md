@@ -216,7 +216,17 @@ Ergebnisse der Seite mit der Änderung (0,5 = kein Unterschied).
 | Test 6 (drei Schalter, erste Fassungen) | 27 | 0,593 ± 0,075 | 11 / 1 |
 | Test 7 (drei Schalter, Endfassung) | 18 | 0,569 ± 0,053 | 5 / 0 |
 
-Für künftige Spiegeltests ist das die Messgröße: feste Zahl von Startwerten, Paarwertung mit 95-%-Intervall. Was die Messung nicht sagt: Sie gilt gegen FairAI V170, Stronghold gegen Stronghold,
+Für künftige Spiegeltests ist das die Messgröße: feste Zahl von Startwerten, Paarwertung mit 95-%-Intervall.
+
+Tests 9 und 10 (25.12.2026 05:20–06:44, vor der ersten Partie festgelegt: Spiegel auf `p15`, `SH_S_1..3`, 112 Tage, je 20
+Startwerte = 60 Paare; übernommen wird, was mit seinem Intervall über 0,5 liegt):
+
+| Test | Änderung | Paare | Paarwertung | Folge |
+|---|---|---|---|---|
+| 9 | `maxTravelTurns 6` und `cityHallFirst 1` (Sichtung 6: 0,547 und 0,541) | 60 | 0,492 ± 0,060 | kein Unterschied – bleibt, wie es ist |
+| 10 | ohne `skillOrder` und `skillArtifacts` (Sichtung 5 und 6: 0,542 und 0,555) | 60 | 0,525 ± 0,066 | kein gesicherter Unterschied – die Regeln des Nutzers bleiben |
+
+Test 10 stand nach 12 Paaren bei 0,688 ± 0,137 und nach 27 bei 0,620 ± 0,099: Die feste Zahl von Paaren abzuwarten war nötig. Was die Messung nicht sagt: Sie gilt gegen FairAI V170, Stronghold gegen Stronghold,
 auf `SH_S`. Gegen einen Menschen ist eine Folge des Sammelns nicht gemessen: Die Städte im Hinterland behalten nur ihren
 schwächsten Stack, bis der Sammler zurück ist.
 
