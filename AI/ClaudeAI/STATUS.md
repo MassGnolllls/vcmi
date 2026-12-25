@@ -283,10 +283,19 @@ Shield, Slow oder Stone Skin im Buch oder in einer eigenen Gilde; 2 Logistics, A
 mit Zelt; 3 Luck, Pathfinding, Artillery mit Ballista, Fire Magic mit Bloodlust, die beiden Schulen ohne ihren Zauber;
 4 Wisdom, Tactics, Resistance, Intelligence, Air Magic; der Rest zuletzt.
 
+Was die Liste erreichen kann (`arena/levelsim.py`: 20.000 Aufstiege je Liste nach den Regeln des Spiels – eine
+Aufwertung und eine neue Fertigkeit zur Wahl, Wisdom und eine Schule in festen Abständen erzwungen; Kampfwert nach den
+Werten des Prüfstands): Barbarian Stufe 6 × 1,071 → × 1,084, Stufe 9 × 1,084 → × 1,112, Stufe 12 × 1,116 → × 1,148;
+Battle Mage × 1,021 → × 1,039, × 1,059 → × 1,091, × 1,101 → × 1,160. Logistics lernt der Battle Mage in 59 % statt
+37 %, der Barbarian in 46 % statt 18 %. Die Angebote sind Zufall; die Liste holt 2 bis 5 %.
+
 **Duelle zweier Einstellungen der Kampf-KI** (`skill_bench.py duel`, gleiche Armeen, 96 Kämpfe, ± 0,05): Gegen eine
 Heldenarmee rechnet die Kampf-KI nur die laufende Runde voraus. `latePlan 1/2`, `guardModel 2`, `tacticalTempo 0`
 ändern dort keinen Zug (exakt 0). Der Mehr-Runden-Plan ist schlechter: `planVsPlayers 1` −0,069 ± 0,056, mit
-`guardModel 2` −0,233 ± 0,053, mit `latePlan 2` −0,096; `tacticalTempo 2` −0,015.
+`guardModel 2` −0,233 ± 0,053, mit `latePlan 2` −0,096; `tacticalTempo 2` −0,015. Das Gewicht der nächsten Runde
+(`battleNextPct`, Profil 15): 0 → −0,136 ± 0,054; 8, 25, 40, 70, 100 → +0,011 / −0,001 / −0,029 / −0,065 / −0,048.
+`formation 0`, `useTactics 0`, `blowFirst 0`, `screenPolicy 0`, `spellCharge 0` ändern in gestellten Kämpfen keinen
+Zug; `shooterStay 0` −0,030, `spellLead 2 / 3` +0,010 / −0,029, `wholeCreatures 0` −0,009, `manaShare 0.4` +0,003.
 
 ### Weitere Befunde und Bauten des Tages
 

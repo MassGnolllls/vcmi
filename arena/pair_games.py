@@ -54,7 +54,8 @@ for k in keys:
     ta, tb = A[k][2].get("timeline", []), B[k][2].get("timeline", [])
     n = 0
     for x, y in zip(ta, tb):
-        if x != y:
+        # (the first 19 figures of a player: games played from 25.12.2026 16:45 on carry four more)
+        if x.get("day") != y.get("day") or any(x["players"][c][:19] != y["players"].get(c, [])[:19] for c in x.get("players", {})):
             break
         n += 1
     first.append(n + 1 if n < min(len(ta), len(tb)) else None)
