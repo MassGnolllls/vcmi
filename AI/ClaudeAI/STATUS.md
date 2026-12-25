@@ -297,6 +297,20 @@ den fünf Schaltern). Über 0,5 heißt wieder: ohne die Regel besser.
 | ohne `safeExits`+`nightStops` | 0,456 ± 0,067 | 23 : 32 | die Regeln tragen eher |
 | ohne `collectorRing` | **0,393 ± 0,063** | 15 : 40 | die Regel trägt klar |
 
+Sichtung 6 – Bauordnung, Markt, Heldenwerte, Reichweiten auf dem Profil vom 25.12. (144 Partien, nur noch 31 offen; Stand
+`p15`). Über 0,5 heißt hier: mit der Änderung besser.
+
+| Thema | Wertung | Siege : Niederlagen | Folge |
+|---|---|---|---|
+| ohne `skillOrder`+`skillArtifacts` | 0,555 ± 0,075 (Sichtung 5: 0,542) | 64 : 49 | Kandidat; Regeln des Nutzers |
+| `maxTravelTurns 6` | 0,547 ± 0,075 | 64 : 49 | Kandidat |
+| `cityHallFirst 1` | 0,541 ± 0,075 | 64 : 49 | Kandidat |
+| `hallFirst 1` / `heroSpecialty 1` | 0,524 / 0,524 | 59 : 54 | nichts zu sehen |
+| `supplyDays 6` / ohne `expPlaces`+`statPlaces` / `rally 2` | 0,513 / 0,511 / 0,509 | – | nichts zu sehen (`expPlaces`+`statPlaces` aus Sichtung 5 nicht bestätigt) |
+| `outpostHall 2` / `resourcePlan 1` / `lastTowns 2` / `tradeGoldWeeks 1` / `heroBuildings 1` | 0,489 / 0,475 / 0,472 / 0,464 / 0,461 | – | nein |
+| `saveFor 2` | **0,399 ± 0,072** | 43 : 70 | schadet |
+| `tradeWoodOre 10` | **0,387 ± 0,071** | 41 : 72 | schadet – die Rücklage von 25 Holz und Erz je Stadt trägt |
+
 Kämpfe gegen Wachen, vorhandene Plan-Schalter (Stronghold-Satz, 1.116 Kämpfe, gepaart gegen den Standard 0,1526):
 
 | Was | Ergebnis | Folge |
@@ -401,6 +415,6 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | T10 Der Nutzer als Maßstab | offen | Braucht Par-Werte des Nutzers. |
 | T11 Rechenort | – | Alles in der Cloud-Umgebung; Zweitrechner bleibt pausiert. |
 | T12 Fairness-Prüfung | fertig | `check_fairness.py` prüft `AI/FairAI`, `AI/ClaudeAI`, `AI/BattleAI`. Die Liste der Zeigerzugriffe fehlt. |
-| T13 Sichten mit Versuchsplan | gelaufen | Fünf Sichtungen mit je 15 Themen (54, 144, 156, 102 und 144 Partien), siehe oben. |
+| T13 Sichten mit Versuchsplan | gelaufen | Sechs Sichtungen mit je 15 Themen (54, 144, 156, 102, 144 und 144 Partien), siehe oben. |
 | T14 Vermeidbarer Verlust | teilweise | `tools/cmp.py`, `tools/baits.py`: gleiche Kämpfe, mehrere Spielweisen, Kampf für Kampf. |
 | T15 Ablation des Profils | teilweise | Sichtung 1, 4 und 5 nahmen zusammen 41 der 72 Einträge des alten Profils einzeln oder paarweise heraus. `smallMap` kostet (heraus seit 24.12.), `firstShooter`, `riskCheck`, `courierCare` kosten eher (Test 5); `collectorRing`, `mineWeek`, `homeFirst`, `scouts` tragen. 31 Einträge sind nicht geprüft. |
