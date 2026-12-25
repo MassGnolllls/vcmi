@@ -27,7 +27,7 @@
 	"useTactics" : 1,
 	"spellCharge" : 1,
 	"safeExits" : 1,
-	"battleSettle" : 400,
+	// ("battleSettle" : 400 stood here: replaced by "moveWait", see group 4)
 	"payEval" : 2,
 	"expPlaces" : 1,
 	"obeliskValue" : 2500,
@@ -99,6 +99,19 @@
 	"siegeSearch" : 3,
 	"screens" : 1,
 	"townWorth" : 1,
+
+	//        25.12.2026 - why games stayed undecided (AI/ClaudeAI/STATUS.md): a hero in a garrison was counted
+	//        twice (a defect), the last town of an enemy counted like any other, and the troops waiting in our
+	//        towns did not reach a main hero that stood before that town. Test 8 - the 144 games of test 4
+	//        against FairAI V170 played again with the three on: 66 won, 19 lost, 59 undecided instead of
+	//        40, 20, 84; 26 undecided games became wins, one a loss; paired +0.094 +- 0.036.
+	"garrisonOnce" : 1,
+	"finish" : 1,
+	"rally" : 1,
+	//        The turn waits for the server's notice that a hero's movement is done instead of a fixed pause after
+	//        every battle (a defect: the pause was a guess). 102 whole games and 18 shorter ones with it, no stall; a game takes 30 % less time.
+	"moveWait" : 1,
+	"battleSettle" : 0,
 
 	// --- 5. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town
