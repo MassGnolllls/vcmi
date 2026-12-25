@@ -17166,6 +17166,51 @@ int AdventureAI::skillPlace(const CGHeroInstance * hero, SecondarySkill skill, i
 	// with Diplomacy, Scholar, Learning and Air Magic
 	if(!main)
 		places = {{S::ESTATES}, {S::SCOUTING, S::PATHFINDING, S::LOGISTICS}, {S::DIPLOMACY, S::SCHOLAR, S::LEARNING, S::AIR_MAGIC, S::WISDOM, S::EARTH_MAGIC}};
+	else if(params.skillOrder >= 2)
+	{
+		// (skillOrder 2, 25.12.2026) ClaudeAI's own list for the hero that leads the main army - by what a skill was worth in
+		// 3,456 staged battles of two equal Stronghold armies under the same hero, our combat AI on both sides
+		// (arena/skill_bench.py; "x" = as good as an army that many times as big; expert unless said, +- 0.03):
+		//   Water Magic x1.15 (with Weakness or Bless alone in the book x1.08 to 1.09, with Cure alone nothing; basic and
+		//   advanced: nothing - a school pays at expert, when its spells reach the whole army) - Armorer x1.12 - Earth Magic
+		//   x1.08 (with Shield alone x1.12, with Slow alone x1.09, with Stone Skin alone x1.05) - First Aid with a tent x1.08 -
+		//   Archery x1.07 - Leadership x1.06 - Offence x1.03 to 1.08 over its three levels - Artillery with a ballista x1.04 -
+		//   Luck x1.03 - Fire Magic with Bloodlust alone x1.05, with the whole book x0.98 - Tactics, Wisdom, Sorcery,
+		//   Mysticism, Resistance, Intelligence x1.00 to 1.04 - Air Magic x0.99 (with a late army it loses battles).
+		//   Two points of attack or of defence: x1.04 to 1.05.
+		// The heroes of the bench had 30 and 60 spell points and spell power 2 and 6: a school is for a hero whose class
+		// comes to two of each by level ten (castingClass; a Battle Mage: 3.25 and 3.25, a Barbarian: 1.45 and 1.45 - one
+		// spell a battle, for one round), and it stands at the top with a spell of its own that reaches the army, in the
+		// hero's book or in a guild of ours. Logistics is not a matter of battles: it stands with the second best for what it does on the map.
+		// The owner's lists (skillOrder 1) put Wisdom at the top and, for a class of magic, Sorcery and Mysticism before Offence.
+		const bool caster = castingClass(hero);
+		const auto inReach = [this, hero](std::initializer_list<SpellID> wanted)
+		{
+			for(const SpellID & id : wanted)
+				if(hero->spellbookContainsSpell(id))
+					return true;
+			for(const auto * town : perception.ownTowns())
+				for(int level = 0; town && level < static_cast<int>(town->spells.size()); ++level)
+				{
+					const int shown = std::min<int>(town->spellsAtLevel(level + 1, true), static_cast<int>(town->spells[level].size()));
+					for(int i = 0; i < shown; ++i)
+						for(const SpellID & id : wanted)
+							if(town->spells[level][i] == id)
+								return true;
+				}
+			return false;
+		};
+		places = {{S::ARMORER}, {S::LOGISTICS, S::ARCHERY, S::LEADERSHIP, S::OFFENCE}, {S::LUCK, S::PATHFINDING}, {S::WISDOM, S::TACTICS, S::RESISTANCE, S::INTELLIGENCE, S::AIR_MAGIC}};
+		const bool water = inReach({SpellID::BLESS, SpellID::WEAKNESS});
+		const bool earth = inReach({SpellID::SHIELD, SpellID::SLOW, SpellID::STONE_SKIN});
+		places[caster ? (water ? 0 : 2) : 3].push_back(S::WATER_MAGIC);
+		places[caster ? (earth ? 0 : 2) : 3].push_back(S::EARTH_MAGIC);
+		places[caster && inReach({SpellID::BLOODLUST}) ? 2 : 3].push_back(S::FIRE_MAGIC);
+		if(hero->getArt(ArtifactPosition::MACH3))
+			places[1].push_back(S::FIRST_AID);
+		if(hero->getArt(ArtifactPosition::MACH1))
+			places[2].push_back(S::ARTILLERY);
+	}
 	else
 	{
 		// a warrior: attack and defence grow faster than spell power and knowledge
@@ -17194,6 +17239,24 @@ int AdventureAI::skillPlace(const CGHeroInstance * hero, SecondarySkill skill, i
 	if((skill == S::NECROMANCY && faction == "core:necropolis") || (runes && bulwark))
 		return static_cast<int>(places.size());
 	return static_cast<int>(places.size()) + 1;
+}
+
+bool AdventureAI::castingClass(const CGHeroInstance * hero) const
+{
+	// (skillOrder 2) spell power and knowledge by level ten - as they stand, plus what the class adds on the levels still
+	// to come (the game's table of the classes): two of each and more - twenty spell points, four spells over the army
+	// for two rounds each. (The bar stood at 2.5 for an hour: a Battle Mage without a point of power on five levels fell
+	// below it and passed Earth Magic by.)
+	if(!hero || !hero->getHeroClass())
+		return false;
+	const auto & chance = hero->getHeroClass()->primarySkillLowLevel;
+	const auto expected = [hero, &chance](PrimarySkill skill)
+	{
+		const size_t index = static_cast<size_t>(skill.getNum());
+		const double perLevel = index < chance.size() ? chance[index] / 100.0 : 0.0;
+		return hero->getPrimSkillLevel(skill) + std::max(0, 10 - static_cast<int>(hero->level)) * perLevel;
+	};
+	return expected(PrimarySkill::SPELL_POWER) >= 2.0 && expected(PrimarySkill::KNOWLEDGE) >= 2.0;
 }
 
 int AdventureAI::lastSkillPlace(const CGHeroInstance * hero, int asMain) const
@@ -17281,7 +17344,9 @@ int AdventureAI::chooseSkill(const CGHeroInstance * hero, const std::vector<Seco
 			else if((hero->getSecSkillLevel(a) > 0) != (hero->getSecSkillLevel(b) > 0))
 				// (on the lowest place the skill learned already: a free place stays free for a better skill - owner's
 				// word of 8.12.2026, a main hero filled its last place with Scholar)
-				better = placeA >= lastSkillPlace(hero) ? hero->getSecSkillLevel(a) > 0 : hero->getSecSkillLevel(a) == 0;
+				// (skillOrder 2: from the third place down - what is worth a few per cent keeps no place from the skills
+				// worth ten; the two best places are taken when the game offers them)
+				better = placeA >= (params.skillOrder >= 2 && isMain(hero) ? 2 : lastSkillPlace(hero)) ? hero->getSecSkillLevel(a) > 0 : hero->getSecSkillLevel(a) == 0;
 			else if(hero->getSecSkillLevel(a) == 0 && (a == SecondarySkill::EARTH_MAGIC || b == SecondarySkill::EARTH_MAGIC))
 				better = a == SecondarySkill::EARTH_MAGIC;
 			else
@@ -17289,7 +17354,8 @@ int AdventureAI::chooseSkill(const CGHeroInstance * hero, const std::vector<Seco
 			if(better)
 				best = static_cast<int>(i);
 		}
-		logAi->info("FairAI %s: %s%s learns by the list:%s -> %s", me.toString(), hero->getNameTranslated(), isMain(hero) ? " (main)" : "", text, skills[best].toSkill()->getJsonKey());
+		logAi->info("FairAI %s: %s%s learns by the list:%s -> %s%s", me.toString(), hero->getNameTranslated(), isMain(hero) ? " (main)" : "", text, skills[best].toSkill()->getJsonKey(),
+			params.skillOrder >= 2 && isMain(hero) ? (castingClass(hero) ? " (a class of casters)" : " (no class of casters)") : "");
 		return best;
 	}
 	if(params.skillChoice && hero)
@@ -23291,7 +23357,9 @@ void AdventureAI::hireHeroes()
 				special = true;
 			}
 			else if(!special && classLeadHere && fightClass(candidate) >= classBar + 0.5 * std::max(0, static_cast<int>(leaderNow->level) - static_cast<int>(candidate->level))
-				&& (!classLead || fightClass(candidate) > fightClass(classLead)))
+				&& (!classLead || fightClass(candidate) > fightClass(classLead))
+				// (leadClass 2) only a hero of our towns' own faction: its specialty and the troops it brings fit our army
+				&& (params.leadClass < 2 || (candidate->getHeroClass() && candidate->getHeroClass()->faction == ownFaction(leaderNow))))
 				classLead = candidate; // (leadClass) the better fighter by its class: it will lead
 			else if(!special && params.heroesByWork >= 2 && today <= 7 && candidate->stacksCount() <= 1)
 				oneStack = true; // (heroesByWork 2) in the first week a hero is hired for the army it brings (owner's word of 3.12.2026; the tavern shows it on a right click)

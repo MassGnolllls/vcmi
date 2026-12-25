@@ -248,8 +248,9 @@ der Seite mit der Fertigkeit minus der der anderen; „Wert“ über die Skala d
 | Mysticism / Tactics / Wisdom / Sorcery / Resistance | 53 / 51 / 49 / 52 / 49 | +0,03 bis +0,01 | × 1,00 bis 1,02 |
 | Air Magic / Fire Magic | 47 / 43 | −0,03 / −0,04 | × 0,98 / 0,99 |
 
-Kein Sitzvorteil (gleiche Armeen: Angreifer +0,07 bei 48 Kämpfen). Air Magic: späte Armee +0,25 und +0,17, mittlere −0,23
-und −0,29. Mit Earth Magic wirkt die Kampf-KI kein Slow mehr (ohne: 1,8 je Kampf), sondern Shield und Stone Skin auf alle.
+Kein Sitzvorteil (gleiche Armeen: Angreifer +0,07 bei 48 Kämpfen). Air Magic: Armee der fünften Woche +0,25 und +0,17,
+späte Armee −0,23 und −0,29. Mit Earth Magic wirkt die Kampf-KI fast kein Slow mehr (0,1 je Kampf statt 1,8), sondern Shield
+und Stone Skin auf alle.
 
 ### Weitere Befunde und Bauten des Tages
 

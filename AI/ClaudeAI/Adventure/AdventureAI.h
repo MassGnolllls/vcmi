@@ -136,6 +136,8 @@ public:
 	int chooseSkill(const CGHeroInstance * hero, const std::vector<SecondarySkill> & skills) const;
 	/// (skillOrder) the place of a skill in the owner's list for this hero (0 first; the rest last)
 	int skillPlace(const CGHeroInstance * hero, SecondarySkill skill, int asMain = -1) const;
+	/// (skillOrder 2) a hero whose class comes to spell power and knowledge of two by level ten
+	bool castingClass(const CGHeroInstance * hero) const;
 	/// (skillOrder) the place of the skills not on the owner's lists (the lowest)
 	int lastSkillPlace(const CGHeroInstance * hero, int asMain = -1) const;
 	/// the faction of most of our towns (the hero's own when we have none)

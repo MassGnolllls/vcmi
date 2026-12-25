@@ -239,7 +239,7 @@ def cmd_report(args) -> int:
     print()
     print("Score = surviving share of the side with the skill minus the other side's; worth = as good as an army this many times as big.")
     print()
-    print("| test | battles | won | score | worth | warrior mid | warrior late | mage mid | mage late | it attacks | it defends |")
+    print("| test | battles | won | score | worth | " + " | ".join(f"{kind} {stage}" for kind in TYPES for stage in ARMIES) + " | it attacks | it defends |")
     print("|---|---|---|---|---|---|---|---|---|---|---|")
     for t in tests:
         x = rows[(t, "all", "all")]
