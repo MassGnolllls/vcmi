@@ -117,6 +117,39 @@ anders. Das liegt im Spiel (Server), nicht in der KI; es bringt Rauschen in die 
 Vermutung „feste Wartezeit nach Kämpfen" (`battleSettle`) hat sich nicht bestätigt: mit `moveWait 1` und `battleSettle 0`
 bleiben beide Verläufe.
 
+## Breite (25.12.2026 nachts, Stand `p15` = Profil vom 25.12.)
+
+Claude AI spielt immer Stronghold; 112 Tage (M-Karten 140), beide Sitze. Kein Stillstand, kein Fehler, keine Schummel-Marke
+in allen 264 Partien.
+
+| Gegner | Karten | Partien | Siege : Niederlagen | offen | Anteil an den entschiedenen |
+|---|---|---|---|---|---|
+| Nullkiller2 mit BattleAI, Stronghold | `SH_S_1..3` | 48 | **34 : 4** | 10 | 89 % (95 %: 76–96 %) |
+| FairAI V170 (GPT-Profil), Stronghold, frische Startwerte | `SH_S_1..3` | 48 | **33 : 6** | 9 | 85 % (95 %: 70–93 %) |
+| FairAI V170, Stronghold | `SH_M_1..3`, 140 Tage | 36 | 14 : 8 | 14 | 64 % (95 %: 43–80 %) – für sich nicht gesichert |
+| Nullkiller2 mit einer der elf anderen Städte | `SX_<Stadt>_S_1..3` | 66 | **45 : 8** | 13 | 85 % |
+| FairAI V170 mit einer der elf anderen Städte | `SX_<Stadt>_S_1..3` | 66 | **42 : 3** | 21 | 93 % |
+
+Stronghold gegen die einzelnen Städte, je sechs Partien (Siege / Niederlagen / offen) – je Stadt nur ein Hinweis:
+
+| Stadt des Gegners | Nullkiller2 | FairAI V170 |
+|---|---|---|
+| Castle | 5 / 0 / 1 | 4 / 0 / 2 |
+| Rampart | 4 / 0 / 2 | 4 / 0 / 2 |
+| Tower | 6 / 0 / 0 | 6 / 0 / 0 |
+| Inferno | 6 / 0 / 0 | 4 / 0 / 2 |
+| Necropolis | 3 / 0 / 3 | 4 / 1 / 1 |
+| Dungeon | 3 / 2 / 1 | 2 / 0 / 4 |
+| Fortress | 5 / 0 / 1 | 5 / 1 / 0 |
+| Conflux | 4 / 2 / 0 | 4 / 0 / 2 |
+| Cove | 4 / 0 / 2 | 2 / 0 / 4 |
+| Bulwark | 1 / 3 / 2 | 3 / 1 / 2 |
+| Factory | 4 / 1 / 1 | 4 / 0 / 2 |
+
+Was das nicht sagt: Die Änderungen des Profils sind auf S-Karten gemessen; auf M ist nur das ganze Profil gegen FairAI V170
+gelaufen (14 : 8). Partien gegen Nullkiller2 lassen sich nicht mit ihrem Startwert nachspielen (zwei Wiederholungen nahmen
+andere Verläufe). Karten für eine Stadt gegen eine andere: `arena/make_versus_maps.py`.
+
 ## Warum Partien offen bleiben (24.12.2026 abends)
 
 Von 306 Partien, die an Tag 112 offen waren (Tests 3 und 4, Sichtung 5), standen **196 bei vier oder mehr Städten gegen
@@ -389,7 +422,7 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | 6 Bauplaner | offen | Siehe A4. |
 | 7 Mage Guild 3 | offen | |
 | 8 Freelancer's Guild | offen | |
-| 9 Fraktionswissen als Daten | teilweise | Abschnitt `"factions"` im Profil: Werte, die nur für die eigene Stadt gelten. Noch leer; die Abfragen auf `core:stronghold` im Code bestehen weiter. |
+| 9 Fraktionswissen als Daten | teilweise | Abschnitt `"factions"` im Profil: Werte, die nur für die eigene Stadt gelten – seit 24.12. `firstShooter 0`, `riskCheck 0`, `courierCare 0` für Stronghold. Die Abfragen auf `core:stronghold` im Code bestehen weiter. |
 
 ## Abenteuer-KI
 
