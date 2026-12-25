@@ -15,6 +15,8 @@
 #include "../lib/CPlayerState.h"
 #include "../lib/ExtraOptionsInfo.h"
 #include "../lib/GameLibrary.h"
+#include "../lib/entities/hero/CHeroClassHandler.h"
+#include "../lib/entities/hero/CHeroClass.h"
 #include "../lib/StartInfo.h"
 #include "../lib/callback/EditorCallback.h"
 #include "../lib/entities/artifact/ArtifactUtils.h"
@@ -696,7 +698,35 @@ int dumpLibrary(const po::variables_map & vm)
 		h["faction"].String() = hero->heroClass ? hero->heroClass->faction.toEntity(LIBRARY)->getJsonKey() : std::string();
 		h["magicClass"].Bool() = hero->heroClass && hero->heroClass->affinity == CHeroClass::MAGIC;
 		h["special"].Bool() = hero->special;
+		for(const auto & [skill, level] : hero->secSkillsInit)
+			if(skill.hasValue())
+				h["secondary"][skill.toSkill()->getJsonKey()].Integer() = level;
 		out["heroes"].Vector().push_back(h);
+	}
+
+	// the classes: what a level brings (chances of the four primary skills on levels 2 to 9 and from 10 on, in per
+	// cent), how often the game offers each secondary skill (weights), the two start skills and the tavern weights
+	for(const auto & heroClass : LIBRARY->heroclassesh->objects)
+	{
+		if(!heroClass)
+			continue;
+		JsonNode c;
+		c["id"].String() = heroClass->getJsonKey();
+		c["faction"].String() = heroClass->faction.hasValue() ? heroClass->faction.toEntity(LIBRARY)->getJsonKey() : std::string();
+		c["magicClass"].Bool() = heroClass->affinity == CHeroClass::MAGIC;
+		for(int value : heroClass->primarySkillInitial)
+			c["primaryInitial"].Vector().emplace_back(value);
+		for(int value : heroClass->primarySkillLowLevel)
+			c["primaryLow"].Vector().emplace_back(value);
+		for(int value : heroClass->primarySkillHighLevel)
+			c["primaryHigh"].Vector().emplace_back(value);
+		for(const auto & [skill, weight] : heroClass->secSkillProbability)
+			if(skill.hasValue() && weight > 0)
+				c["secondary"][skill.toSkill()->getJsonKey()].Integer() = weight;
+		for(const auto & [faction, weight] : heroClass->selectionProbability)
+			if(faction.hasValue() && weight > 0)
+				c["tavern"][faction.toEntity(LIBRARY)->getJsonKey()].Integer() = weight;
+		out["classes"].Vector().push_back(c);
 	}
 
 	for(const auto & spell : LIBRARY->spellh->objects)
