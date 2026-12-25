@@ -634,6 +634,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("rallyShare", rallyShare);
 	read("rallyMeet", rallyMeet);
 	read("rallyEnd", rallyEnd);
+	read("shutIn", shutIn);
 	read("leadClass", leadClass);
 	read("leadClassDays", leadClassDays);
 	read("leadClassMargin", leadClassMargin);
@@ -7342,6 +7343,35 @@ void AdventureAI::updateThreats()
 		}
 		threats.push_back(t);
 	}
+	// (shutIn) An enemy hero that sits in a town of its own while our main hero stands within a day's
+	// march of that town and is the stronger in the field (heroEdge): out against the main hero it
+	// loses, out anywhere else its town falls behind it. Half a day out and back by night is all it has.
+	if(params.shutIn)
+	{
+		if(const CGHeroInstance * leader = ownHero(mainHero); leader && !leader->inBoat())
+		{
+			const double ours = fieldStrength(leader);
+			const int3 at = leader->visitablePos();
+			for(Threat & t : threats)
+			{
+				if(t.age > 1 || t.jumps || !t.portalFrom.empty() || at.z != t.pos.z || at.dist2d(t.pos) > t.reach || ours < params.heroEdge * t.strength)
+					continue;
+				bool inTown = false;
+				for(const auto & [townId, town] : known)
+					inTown = inTown || (town.type == Obj::TOWN && isEnemy(town.owner) && town.visitablePos == t.pos);
+				if(!inTown)
+					continue;
+				t.shutIn = true;
+				t.reach *= 0.5;
+				t.reachFull *= 0.5;
+				t.radius *= 0.5;
+				if(shutInLog != today)
+					logAi->debug("FairAI %s day %d: the enemy hero at %s (%.0f) is shut in - %s stands %.1f tiles off with %.0f: it counts %.1f tiles far", me.toString(), today,
+						t.pos.toString(), t.strength, leader->getNameTranslated(), at.dist2d(t.pos), ours, t.radius);
+				shutInLog = today;
+			}
+		}
+	}
 	// the opposition we know of: enemy heroes seen in the last three weeks (they grow meanwhile), guards on the map
 	oppositionHeroes = 0;
 	oppositionHero = -1;
@@ -10259,6 +10289,28 @@ void AdventureAI::planRally()
 	// (rallyEnd) Before the enemy's last town whatever waits at home is what the siege waits for: a
 	// smaller stock calls the rally, and the next one may follow three days after the last.
 	const bool closing = lastTown && params.rallyEnd > 0;
+	// (rallyMeet 2) A supply run that has waited two days - no way to the leader, or no safe road - is
+	// taken over: its courier holds the load and is the rally's hero from now on (the rally's rules for
+	// the road, the waiting place and the meeting with the main hero apply).
+	if(params.rallyMeet >= 2 && leader && supply && supply->waiting && !supply->loading && !supply->returning && today - supply->startDay >= 2
+		&& (params.rally >= 2 || lastTown))
+	{
+		const CGHeroInstance * courier = ownHero(supply->courier);
+		if(courier && courier->id != mainHero && !leads(courier)
+			&& transferGain(leader, courier) >= std::max(20000.0, 0.1 * static_cast<double>(leader->getArmyStrength())))
+		{
+			logAi->info("FairAI %s day %d: rally - the supply run of %s has waited since day %d with %llu: it goes on as a rally", me.toString(), today,
+				courier->getNameTranslated(), supply->startDay, static_cast<unsigned long long>(courier->getArmyStrength()));
+			const ObjectInstanceID courierId = courier->id;
+			supply.reset();
+			rally = Rally{courierId, today, false};
+			rally->roundDay = today;
+			rally->peak = static_cast<double>(courier->getArmyStrength());
+			if(statsFile)
+				stats[phaseOf(today)]["rally"] += 1;
+			return;
+		}
+	}
 	if(!leader || today < 21 || supply || today - rallyDoneDay < (closing ? 3 : 7))
 		return;
 	if(params.rally < 3 && std::max(mainSlackDays, idleDays) < params.rallySlack)

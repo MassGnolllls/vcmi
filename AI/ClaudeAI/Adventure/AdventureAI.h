@@ -85,6 +85,7 @@ struct Threat
 	ObjectInstanceID hero;
 	std::vector<int3> portalFrom; ///< (enemyMobility) it was seen to use Town Portal: the gates of its owner's towns it may start from
 	bool jumps = false;           ///< (enemyMobility) it was seen to cross more than a march: Dimension Door or Fly
+	bool shutIn = false;          ///< (shutIn) it sits in a town of its own with our stronger main hero before the gate: its radius is halved
 };
 
 /// Walking distances of one enemy hero, judged from our map knowledge (see AdventureAI::enemyDistance)
@@ -531,6 +532,7 @@ private:
 	};
 	std::optional<Rally> rally;
 	int rallyLog = -1;
+	int shutInLog = -1;
 	int leadClassDay = -1; ///< (leadClass) the day the lead changed by class (once a game)
 	int rallyDoneDay = -100; ///< the day the last rally reached the main hero (no new one for a week)
 	void planRally();
