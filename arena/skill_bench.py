@@ -221,7 +221,9 @@ def cmd_duel(args) -> int:
                     jobs.append(((i * args.seeds + seed_no) * 2 + k, path, seed_no, colour))
 
     def one(match, path, seed_no, colour):
-        rec = rt.play_match(play_args, match, f"MAPS/{SUBDIR.upper()}/{path.stem.upper()}", {"red": args.ai, "blue": args.ai}, [colour],
+        other = getattr(args, "opponent_ai", "") or args.ai   # (another plugin's combat AI on the other side: --opponent-ai FairAI)
+        rec = rt.play_match(play_args, match, f"MAPS/{SUBDIR.upper()}/{path.stem.upper()}",
+                            {"red": args.ai if colour == "red" else other, "blue": args.ai if colour == "blue" else other}, [colour],
                             args.seed + 7919 * seed_no + match // 2, out, True)
         rec["name"] = path.stem
         rec["seedNo"] = seed_no
@@ -347,6 +349,7 @@ def main() -> int:
     d.add_argument("--out", required=True)
     d.add_argument("--variant", required=True, help="JSON: parameters of the side under test")
     d.add_argument("--base", default="", help="JSON: parameters of the other side (default: the profile)")
+    d.add_argument("--opponent-ai", default="", help="the plugin whose combat AI plays the other side (default: the same as --ai)")
     d.add_argument("--jobs", type=int, default=1)
     d.add_argument("--filter", default="sk_equal")
     d.add_argument("--seeds", type=int, default=12)

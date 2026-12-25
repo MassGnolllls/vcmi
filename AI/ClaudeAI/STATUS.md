@@ -289,6 +289,32 @@ Werten des Prüfstands): Barbarian Stufe 6 × 1,071 → × 1,084, Stufe 9 × 1,0
 Battle Mage × 1,021 → × 1,039, × 1,059 → × 1,091, × 1,101 → × 1,160. Logistics lernt der Battle Mage in 59 % statt
 37 %, der Barbarian in 46 % statt 18 %. Die Angebote sind Zufall; die Liste holt 2 bis 5 %.
 
+**Test 17 (leadClass 2, vorab festgelegt)** – gepaart gegen FairAI V170 auf den Partien mit Battle-Mage-Start,
+die die Regel nicht geformt haben: 20 M-Partien 2:7:11 → 7:4:9 (+0,200 ± 0,165), 17 frische S-Partien 6:3:8 → 8:4:5
+(+0,029 ± 0,102); zusammen 8:10:19 → 15:8:14, **+0,122 ± 0,103**. Kriterium (a) erfüllt, knapp: eine der neun
+besseren Partien änderte sich ohne Führungswechsel (Zufall, siehe unten); als unverändert gezählt +0,108 ± 0,101.
+Die Führung wechselte in 19 der 37 Partien: +0,211 ± 0,188. **Im Profil seit 25.12. 20:52** (`leadClass 2`).
+Gespielt auf dem Profil ohne Sammelzug; beides zusammen prüft Test 19.
+
+**Warum die Klasse so viel ausmacht** – Mit Sammelzug steht es auf M: unser Barbarian gegen ihren Battle Mage
+10:1:1, unser Battle Mage gegen ihren Barbarian 2:5:5 (S frisch: 7:0:1 und 3:1:4). Die Truppen sind dabei gleich
+(Tag 56: Haupthelden 166.000 : 167.000), der Kampffaktor nicht (129 % : 145 %). Haupthelden beider Klassen haben an
+Tag 42 gleich viel Zauberkraft, Wissen und Zauber; der Barbarian hat ein Zehntel mehr Kampffaktor und 20 Punkte
+mehr Nahkampfschaden (Offence). Gestellt, mit gleichem Helden und gleicher Armee, sind die Kampf-KIs von Claude AI
+und FairAI V170 gleich stark (96 Kämpfe: +0,033 ± 0,056) – der Unterschied in den Partien ist der Held.
+
+**leadClass 3 (gebaut, aus)** – Die Taverne bietet den Barbarian an Tag 1 nur in der Hälfte der Battle-Mage-Starts
+(eigener Platz 50 %, jede Woche neu; Ersatz nach einem Kauf kommt aus allen Klassen), und Stufe 2 verpasst ihn,
+wenn der Hauptheld die Stadt schon verlassen hat. Stufe 3 wirbt ihn auch dann an (bis Tag 28; der Hauptheld zählt
+mit seinen eigenen Werten plus 0,4 Punkte je Stufe, der Neue muss 1,0 Punkte darüber liegen): er läuft zum
+Haupthelden und übernimmt beim Treffen Armee, Artefakte und Führung. Proben: Übernahme an Tag 2, 9 und 16.
+Test 18 (vorab festgelegt) läuft in der Nacht.
+
+**Nicht-Determinismus im Spielkern** – Eine Partie wich an Tag 26 von ihrer Basis ab, ohne dass der Schalter etwas
+tat: bei einem Cerberus-Angriff auf zwei Stacks war die Reihenfolge der beiden Treffer vertauscht (andere
+Schadenswürfe). Dieselbe Parameterzeile spielt immer gleich, eine andere Parameterzeile kann solche Stellen
+umwerfen. Für gepaarte Tests ist das Rauschen ohne Richtung.
+
 **Duelle zweier Einstellungen der Kampf-KI** (`skill_bench.py duel`, gleiche Armeen, 96 Kämpfe, ± 0,05): Gegen eine
 Heldenarmee rechnet die Kampf-KI nur die laufende Runde voraus. `latePlan 1/2`, `guardModel 2`, `tacticalTempo 0`
 ändern dort keinen Zug (exakt 0). Der Mehr-Runden-Plan ist schlechter: `planVsPlayers 1` −0,069 ± 0,056, mit

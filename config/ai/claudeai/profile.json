@@ -119,6 +119,16 @@
 	"rallyMeet" : 2,
 	"rallyEnd" : 0.15,
 	"shutIn" : 1,
+	"leadClass" : 2,
+	//        25.12.2026 - in the first week a hero of our towns' own fighting class on offer in the tavern (for
+	//        Stronghold a Barbarian) takes the lead from a start hero of the other class, while that one stands in
+	//        the town: army, artifacts and the lead change hands. Test 17 against FairAI V170, paired, on the games
+	//        in which our start hero is a Battle Mage (20 M games, 17 fresh S games; the rule was shaped on other
+	//        games): 8 won, 10 lost, 19 undecided -> 15, 8, 14; +0.122 +- 0.103 (M +0.200 +- 0.165, S +0.029
+	//        +- 0.102) - above 0 by the rule fixed before the test, narrowly: one of the nine games that got
+	//        better changed without a change of the lead (a chance effect; counted as unchanged: +0.108 +- 0.101).
+	//        The lead changed in 19 of the 37 games: +0.211 +- 0.188. Played on the profile without the rally;
+	//        both together are in test 19.
 	//        The turn waits for the server's notice that a hero's movement is done instead of a fixed pause after
 	//        every battle (a defect: the pause was a guess). 102 whole games and 18 shorter ones with it, no stall; a game takes 30 % less time.
 	"moveWait" : 1,
