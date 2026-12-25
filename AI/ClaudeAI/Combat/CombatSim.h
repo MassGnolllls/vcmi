@@ -285,7 +285,9 @@ enum class Stance : uint8_t
 	AMBUSH, ///< let them come: with nothing worth hitting in reach wait; after waiting hit what has come into reach, otherwise stay. Faster units strike an enemy that closed in at the end of the round - and again before it at the start of the next
 	GUARD,  ///< close ranks: like AMBUSH, but a unit that does not stand next to our most valuable shooter first walks there - the enemy meets our troops together, and the shooter cannot be reached
 	KITE,   ///< shoot and stay out of reach: a unit an enemy could strike before its next turn steps out of that enemy's reach; shooters shoot while they are safe; the others wait for the enemy to move and then strike only where nothing strikes back. While our side has a shot left - then it advances
-	DRAIN   ///< (drainPlan) only the units that drain life (vampire lords) go for the enemy; the others hold their ground - owner's rule 5 of 4.12.2026
+	DRAIN,  ///< (drainPlan) only the units that drain life (vampire lords) go for the enemy; the others hold their ground - owner's rule 5 of 4.12.2026
+	LATE,   ///< (duelSearch) wait first, whatever is in reach, then strike or advance: the last word of this round and, for a fast unit, the first of the next
+	LATE_ONCE ///< (duelSearch) the same in the current round only (SimState::rulesRound), from the next on strike or advance at once: two blows in a row
 };
 
 /// Engine-evaluated result of one attack (including special abilities and retaliation)
@@ -347,6 +349,10 @@ public:
 	const DamageTable * damage = nullptr;
 	bool guardDefence = false; ///< Include temporary defence changes in the guard's target selection
 	std::array<Stance, 2> stance = {Stance::CHARGE, Stance::CHARGE}; ///< indexed by side
+	/// (duelSearch) a rule for every unit by itself (a Stance per unit index, owned by the caller) instead of one for its side
+	const uint8_t * rules = nullptr;
+	int rulesRound = 0; ///< ... the round in which they were made
+	double earlyBonus = 0; ///< (duelSearch) in the default policy's choice of a target what is taken from a unit that has not had its turn yet counts this share more: it strikes with fewer
 	std::array<SimHero, 2> heroes; ///< attacker, defender (forecasts; a battle's own search does not play the heroes yet)
 	/// (casterForecast) per unit: the spells it casts by itself (forecasts only; owned by the caller)
 	const std::vector<std::vector<CasterSpell>> * casterSpells = nullptr;

@@ -2284,7 +2284,16 @@ void SimState::playDefault(int unit)
 	}
 
 	// the stance this unit follows: staying out of reach lasts while it works for everybody
-	Stance own = stance[static_cast<int>(u.side)];
+	Stance own = rules ? static_cast<Stance>(rules[unit]) : stance[static_cast<int>(u.side)];
+	if(own == Stance::LATE || own == Stance::LATE_ONCE)
+	{
+		if(!u.waited && (own == Stance::LATE || round <= rulesRound))
+		{
+			apply(unit, {SimActionType::WAIT, -1, BattleHex()});
+			return;
+		}
+		own = Stance::CHARGE;
+	}
 	if(own == Stance::KITE)
 	{
 		auto & over = kiteOver[static_cast<int>(u.side)];
@@ -2317,6 +2326,8 @@ void SimState::playDefault(int unit)
 			if(!units[i].alive() || units[i].side == u.side)
 				continue;
 			double v = guardValues[static_cast<int>(u.side)] ? guardShotValue(unit, i) : shotValue(unit, i);
+			if(earlyBonus > 0 && !units[i].acted && units[i].active)
+				v += earlyBonus * std::max(0.0, v);
 			if(v > bestValue)
 			{
 				bestValue = v;
@@ -2393,6 +2404,8 @@ void SimState::playDefault(int unit)
 			continue;
 
 		double v = asGuard ? guardBest : meleeTradeValue(unit, i);
+		if(earlyBonus > 0 && !asGuard && !e.acted && e.active)
+			v += earlyBonus * std::min<double>(e.totalHP(), damage->melee(unit, i) * u.count * u.meleeAttacks) / e.maxHP * e.value;
 		if(v > bestValue || (v == bestValue && attackDist < bestDist))
 		{
 			bestValue = v;

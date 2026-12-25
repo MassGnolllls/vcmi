@@ -8,6 +8,7 @@
 #include "../StdInc.h"
 #include "FairBattleAI.h"
 #include "DeepSearch.h"
+#include "DuelSearch.h"
 #include "../../../lib/entities/building/TownFortifications.h"
 #include "Puppet.h"
 #include "../../../lib/battle/BattleStateInfoForRetreat.h"
@@ -1225,6 +1226,23 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeWalkers = params.siegeWalkers;
 	siegeSearch = params.siegeSearch;
 	siegeDefence = params.siegeDefence;
+	duelSearch = params.duelSearch;
+	duelRules = params.duelRules;
+	duelRounds = params.duelRounds;
+	duelNextPct = params.duelNextPct;
+	duelPasses = params.duelPasses;
+	duelTop = params.duelTop;
+	duelMix = params.duelMix;
+	duelBudget = params.duelBudget;
+	duelSweeps = params.duelSweeps;
+	duelSpells = params.duelSpells;
+	duelFoe = params.duelFoe;
+	duelEarly = params.duelEarly;
+	duelSamples = params.duelSamples;
+	duelThink = params.duelThink;
+	duelThinkTop = params.duelThinkTop;
+	duelThinkRounds = params.duelThinkRounds;
+	duelThinkPct = params.duelThinkPct;
 	duelStrike = params.duelStrike;
 	duelConfirm = params.duelConfirm;
 	counterOrder = params.counterOrder;
@@ -1877,6 +1895,18 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 	std::optional<Cast> best;
 	double bestGain = threshold;
 	std::string bestWhat;
+	// (duelSearch 8) against the army of a hero in the field the forecast above only picks the casts worth a closer
+	// look: how two equal armies end forty rounds from now turns on a hair. What a cast is worth is what the search
+	// over all units' rules makes of the battlefield after it, against the battlefield as it is.
+	const PlayerColor foeOwner = battle->sideToPlayer(side == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER);
+	const bool bySearch = (duelSearch & 1) && (duelSearch & 8) && foeOwner.isValidPlayer() && (!walled(*battle) || (duelSearch & 16));
+	struct Weighed
+	{
+		Cast cast;
+		double gain;
+		double price;
+	};
+	std::vector<Weighed> weighed;
 	// (raiseDead) owner's rule 7 of 4.12.2026: bringing the dead back is what spell points are for when
 	// creeping - Thant, who starts with Mysticism, in every fight. Their points count at a quarter of the
 	// price (an eighth with Mysticism, which brings them back by the next day).
@@ -1937,6 +1967,8 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 			if(spellLead && (spell->id == SpellID::HASTE || spell->id == SpellID::SLOW)
 				&& hero->getSpellSchoolLevel(spell.get()) == 3)
 				logAi->debug("FairBattleAI: initiative spell %s gain %.0f", spell->getNameTranslated(), gain);
+			if(bySearch)
+				weighed.push_back({Cast{spell.get(), target}, gain, (raising ? raisePrice : otherPrice) * manaPrice * cost});
 			if(gain > bestGain)
 			{
 				bestGain = gain;
@@ -1946,6 +1978,49 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 					bestWhat += " on " + target.front().unitValue->getDescription();
 			}
 		}
+	}
+	if(bySearch && !weighed.empty())
+	{
+		std::stable_sort(weighed.begin(), weighed.end(), [](const Weighed & a, const Weighed & b) { return a.gain > b.gain; });
+		const auto nameOf = [](const Cast & cast)
+		{
+			std::string what = cast.spell->getNameTranslated();
+			if(!cast.target.empty() && cast.target.front().unitValue)
+				what += " on " + cast.target.front().unitValue->getDescription();
+			return what;
+		};
+		// the best three, and the best cast of every other spell, up to duelSpells
+		std::vector<const Weighed *> closer;
+		std::set<SpellID> seen;
+		for(const auto & w : weighed)
+		{
+			if(static_cast<int>(closer.size()) >= std::max(1, duelSpells))
+				break;
+			if(closer.size() >= 3 && seen.count(w.cast.spell->id))
+				continue;
+			closer.push_back(&w);
+			seen.insert(w.cast.spell->id);
+		}
+		const double asItIs = bestUnitAction(std::make_shared<HypotheticBattle>(env.get(), battle), stack, -1, 0, false).score;
+		const std::string byForecast = best ? bestWhat : std::string("none");
+		best.reset();
+		bestGain = 0.003 * ourValue;
+		std::string shown;
+		for(const Weighed * w : closer)
+		{
+			auto state = std::make_shared<HypotheticBattle>(env.get(), battle);
+			spells::BattleCast apply(state.get(), hero, spells::Mode::HERO, w->cast.spell);
+			apply.castEval(state->getServerCallback(), w->cast.target);
+			const double gain = bestUnitAction(state, stack, -1, 0, false).score - asItIs - w->price;
+			shown += boost::str(boost::format(" | %s %.0f (forecast %.0f)") % nameOf(w->cast) % gain % w->gain);
+			if(gain > bestGain)
+			{
+				bestGain = gain;
+				best = w->cast;
+				bestWhat = nameOf(w->cast);
+			}
+		}
+		logAi->debug("FairBattleAI: spell by search for %s: %s instead of %s%s", stack->getDescription(), best ? bestWhat : std::string("none"), byForecast, shown);
 	}
 	if(reordered)
 		logAi->debug("FairBattleAI: kept active stack in %d spell forecasts for %s", reordered, stack->getDescription());
@@ -5557,6 +5632,63 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		c.score = worst;
 		if(!best || c.score > best->score + 1e-6)
 			best = &c;
+	}
+
+	// (duelSearch) Against the army of a hero: every unit gets a rule of its own - strike or advance, hold,
+	// strike late, lie in wait -, ours for each promising action, theirs as the answer (DuelSearch.h).
+	if((duelSearch & 1) && roundsAhead < 0 && enemyOwner.isValidPlayer() && (!walled(*battle) || (duelSearch & 16)) && best && candidates.size() > 1)
+	{
+		const auto began = std::chrono::steady_clock::now();
+		DuelOptions options;
+		options.side = side;
+		options.lastRound = base.round;
+		options.rounds = std::max(0, duelRounds);
+		options.next = std::clamp(duelNextPct, 1, 200) / 100.0;
+		options.passes = std::max(0, duelPasses);
+		options.top = std::max(1, duelTop);
+		options.mix = std::clamp(duelMix, 0, 100) / 100.0;
+		options.budget = std::max(50, duelBudget);
+		options.sweeps = std::max(1, duelSweeps);
+		options.seed = (duelSearch & 2) != 0;
+		options.forethought = (duelSearch & 4) != 0;
+		options.early = std::max(0, duelEarly) / 100.0;
+		options.think = duelThink;
+		options.samples = std::clamp(duelSamples, 0, 16);
+		options.diceSeed = 0x9E3779B97F4A7C15ULL ^ (static_cast<uint64_t>(base.round + 1) << 32) ^ static_cast<uint64_t>(stack->unitId());
+		options.thinkTop = std::max(1, duelThinkTop);
+		options.thinkRounds = std::max(1, duelThinkRounds);
+		options.thinkNext = lookAheadWeight;
+		options.thinkShare = std::clamp(duelThinkPct, 0, 100) / 100.0;
+		const std::array<Stance, 6> known = {Stance::HOLD, Stance::STALK, Stance::AMBUSH, Stance::LATE, Stance::GUARD, Stance::LATE_ONCE};
+		options.enemyStance = duelFoe == 1 ? Stance::STALK : duelFoe == 2 ? Stance::LATE : duelFoe == 3 ? Stance::LATE_ONCE : duelFoe == 4 ? Stance::HOLD : Stance::CHARGE;
+		for(size_t i = 0; i < known.size(); ++i)
+			if(duelRules & (1 << i))
+				options.rules.push_back(known[i]);
+		std::vector<SimState> after;
+		after.reserve(candidates.size());
+		for(auto & c : candidates)
+		{
+			SimState sim = base;
+			if(c.outcome && config.engineOutcome)
+				sim.applyOutcome(me, *c.outcome);
+			else
+				sim.apply(me, c.sim);
+			after.push_back(std::move(sim));
+		}
+		std::vector<double> values;
+		DuelSearch search(options);
+		search.judge(after, values, &base);
+		Candidate * const before = best;
+		best = nullptr;
+		for(size_t i = 0; i < candidates.size(); ++i)
+		{
+			candidates[i].score = values[i];
+			if(!best || values[i] > best->score + 1e-6)
+				best = &candidates[i];
+		}
+		logAi->debug("FairBattleAI: %s duel search %s %s (%.0f) over %s (%.0f), %d play-outs, %d thoughts, %d rules changed, %.1f ms", stack->getDescription(), best != before ? "takes" : "confirms",
+			best->description, best->score, before->description, before->score, search.playouts, search.thoughts, search.changes,
+			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
 	}
 
 	best = preferBlow(best);

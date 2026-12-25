@@ -6,7 +6,7 @@ own battles, the combat AI under test on both sides. One side has one secondary 
 has none. Every pairing is played with the skilled hero attacking and defending. A scale of battles without
 skills, with one army bigger by 10, 20, 30 and 50 %, turns the result into "worth an army this much bigger".
 
-  skill_bench.py gen    --client CLIENT [--mods hota] [--work DIR] [--set A|B]
+  skill_bench.py gen    --client CLIENT [--mods hota] [--work DIR] [--set A|B|E --library JSON]
   skill_bench.py play   --client CLIENT --out DIR [--mods hota] [--jobs 1] [--filter text] [--seeds 2]
   skill_bench.py report --out DIR
   skill_bench.py duel   --client CLIENT --out DIR --variant JSON [--base JSON] [--seeds 12]   two settings of the combat AI on equal armies
@@ -130,6 +130,39 @@ def scenarios():
     return out
 
 
+def scenarios_e(library):
+    """Third set, for duels of two settings of the combat AI: a Stronghold army against an army of every other town and
+    an early Stronghold army against itself. Each army is what its town breeds - three weeks of plain creatures (mid),
+    or eight weeks of the small and four to six of the great ones, upgraded (late) - scaled to the AI value of the
+    Stronghold army of that stage. What a setting is worth is the mean over both seats, so the pairs need not be even."""
+    creatures = json.loads(Path(library).read_text())["creatures"]
+    value = {c["id"]: c["aiValue"] for c in creatures}
+    towns = {}
+    for c in creatures:
+        if 1 <= c.get("level", 0) <= 7 and c.get("growth") and not c.get("special") and c["faction"] != "core:neutral":
+            towns.setdefault(c["faction"], {}).setdefault(c["level"], []).append(c)
+    weeks = {"mid": {1: 3, 2: 3, 3: 3, 4: 3, 5: 2, 6: 2, 7: 1}, "late": {1: 8, 2: 8, 3: 8, 4: 8, 5: 8, 6: 6, 7: 4}}
+
+    def bred(faction, stage):
+        army = []
+        for level in range(1, 8):
+            pair_ = sorted(towns[faction][level], key=lambda c: c["aiValue"])
+            c = pair_[0] if stage == "mid" else pair_[1]
+            army.append([c["id"], c["growth"] * weeks[stage][level]])
+        return army
+
+    worth = lambda army: sum(value[c] * n for c, n in army)
+    out = []
+    for stage, army in ARMIES.items():
+        for faction in sorted(towns):
+            foe = bred(faction, stage)
+            foe = scaled(foe, worth(army) / worth(foe))
+            kind = "warrior" if (len(out) // 2) % 2 == 0 else "mage"
+            out.append({"name": f"du_{faction.split(':')[-1]}_{kind}_{stage}_s0", "terrain": "grass", "test": "towns", "kind": kind, "stage": stage,
+                        "seat": 0, "sides": [side(kind, army), side(kind, foe)]})
+    return out
+
+
 def cmd_gen(args) -> int:
     work = Path(args.work).resolve()
     (work / "skill-scenarios").mkdir(parents=True, exist_ok=True)
@@ -140,7 +173,7 @@ def cmd_gen(args) -> int:
     made = failed = 0
     index = []
     try:
-        for sc in (scenarios_b() if args.set == "B" else scenarios()):
+        for sc in (scenarios_e(args.library) if args.set == "E" else scenarios_b() if args.set == "B" else scenarios()):
             scen_file = work / "skill-scenarios" / f"{sc['name']}.json"
             scen_file.write_text(json.dumps(sc, indent=1))
             out = maps_dir / f"{sc['name']}.vmap"
@@ -204,9 +237,9 @@ def cmd_duel(args) -> int:
     maps = sorted(p for p in maps_dir.glob("*.vmap") if args.filter in p.name)
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    play_args = SimpleNamespace(client=args.client, base_port=args.base_port, timeout=600, stall_seconds=120, keep_logs=False,
+    play_args = SimpleNamespace(client=args.client, base_port=args.base_port, timeout=600, stall_seconds=120, keep_logs=args.keep_logs,
                                 mods=args.mods, max_days=3, difficulty=4, ai_params=args.variant, opponent_params=args.base,
-                                battle_params=args.variant)
+                                battle_params=args.variant, ai_log="debug" if args.keep_logs else "")
     done_file = out / "results.jsonl"
     have = set()
     if done_file.exists():
@@ -228,7 +261,8 @@ def cmd_duel(args) -> int:
         rec["name"] = path.stem
         rec["seedNo"] = seed_no
         rec["variantSide"] = colour
-        shutil.rmtree(out / f"logs_{match:04d}", ignore_errors=True)
+        if not args.keep_logs:
+            shutil.rmtree(out / f"logs_{match:04d}", ignore_errors=True)
         return rec
 
     with ThreadPoolExecutor(max_workers=args.jobs) as pool, open(done_file, "a") as sink:
@@ -328,7 +362,8 @@ def main() -> int:
     g.add_argument("--client", required=True)
     g.add_argument("--mods", default="hota")
     g.add_argument("--work", default="skill-bench-work")
-    g.add_argument("--set", default="A", choices=["A", "B"], help="A: every skill at expert and the scale of armies; B: primary skills, lower levels, schools by spell")
+    g.add_argument("--set", default="A", choices=["A", "B", "E"], help="A: every skill at expert and the scale of armies; B: primary skills, lower levels, schools by spell; E: Stronghold against the armies of all towns, for duels (--filter du_)")
+    g.add_argument("--library", default="", help="set E: the library dump (--arena-dump-library) with the creatures' values and growth")
     p = sub.add_parser("play")
     p.add_argument("--client", required=True)
     p.add_argument("--ai", default="ClaudeAI")
@@ -349,6 +384,7 @@ def main() -> int:
     d.add_argument("--out", required=True)
     d.add_argument("--variant", required=True, help="JSON: parameters of the side under test")
     d.add_argument("--base", default="", help="JSON: parameters of the other side (default: the profile)")
+    d.add_argument("--keep-logs", action="store_true", help="keep the client logs of every battle (debug)")
     d.add_argument("--opponent-ai", default="", help="the plugin whose combat AI plays the other side (default: the same as --ai)")
     d.add_argument("--jobs", type=int, default=1)
     d.add_argument("--filter", default="sk_equal")
