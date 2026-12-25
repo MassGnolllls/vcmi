@@ -222,7 +222,24 @@ gestellte Armeen weniger je Partie, kein Unterschied im Ergebnis. `fortress`: im
 
 Gegen FairAI V170 gepaart (dieselben 48 S-Partien): `rally 3` + `rallyMeet 1` (Test 11) 33 : 6 : 9 → 28 : 2 : 18,
 −0,010 ± 0,099; dazu `rallyEnd 0.15` (Diagnose) 31 : 2 : 15, +0,021 ± 0,101; `surrender 2` (Test 13, S-Teil)
-32 : 1 : 15, +0,042 ± 0,049. Tests 12 (M) und 14 (frische S-Startwerte) mit der Fassung der Sichtung laufen.
+32 : 1 : 15, +0,042 ± 0,049.
+
+**Tests 12 und 14 – der Sammelzug in der Fassung der Sichtung, gepaart gegen FairAI V170** (Stand `p19`; Kriterium vor
+dem ersten Ergebnis festgelegt):
+
+| | Paare | Siege : Niederlagen : offen | gepaart | Anteil des Haupthelden ab Tag 29 |
+|---|---|---|---|---|
+| Test 14, frische S-Startwerte 1808–1815 | 48 | 28 : 5 : 15 → 31 : 3 : 14 | +0,052 ± 0,073 | +0,102 ± 0,040 |
+| Test 12, M-Startwerte 1200–1205 | 36 | 14 : 8 : 14 → 15 : 7 : 14 | +0,028 ± 0,123 | +0,061 ± 0,035 |
+| zusammen | 84 | 42 : 13 : 29 → 46 : 10 : 28 | **+0,042 ± 0,067** | +0,085 ± 0,028 |
+
+M ohne die Partie 1205/2, an der die Regeln entworfen wurden (35 Paare): +0,014 ± 0,124. Kriterium: (a) Intervall über 0
+– nicht erfüllt; (b) auf S und auf M einzeln nicht negativ und der Hauptheld führt gesichert mindestens 0,05 mehr –
+erfüllt. **Seit 25.12. 19:13 im Profil (`rally 3`, `rallyMeet 2`, `rallyEnd 0.15`, `shutIn 1`) als
+Entwurfsentscheidung, nicht als gesicherter Stärkegewinn.** Das Profil spielt wie die getesteten Einstellungen (drei
+Partien identisch, 58, 100 und 58 Tage; Stand `p24`). Nach Klasse der Starthelden auf M: mit Barbarian
+12 : 1 : 3 → 13 : 1 : 2, Battle Mage gegen Barbarian 2 : 5 : 5 → 2 : 5 : 5 – an den Partien mit Battle Mage ändert der
+Sammelzug nichts. Frische S-Basis nach Klasse: Barbarian 22 : 2 : 7, Battle Mage gegen Barbarian 1 : 2 : 5.
 
 ### Was eine Fertigkeit im Kampf wert ist (`arena/skill_bench.py`)
 

@@ -107,7 +107,18 @@
 	//        40, 20, 84; 26 undecided games became wins, one a loss; paired +0.094 +- 0.036.
 	"garrisonOnce" : 1,
 	"finish" : 1,
-	"rally" : 1,
+	"rally" : 3,
+	//        25.12.2026 - the rally in every position, not only at the end: one hero collects the troops of all our
+	//        towns and takes them to the main hero, the two go for each other (rallyMeet), a small stock is enough
+	//        before the enemy's last town (rallyEnd), and an enemy hero shut in its town by our stronger main hero
+	//        threatens the way only half as far (shutIn). Tests 12 and 14 against FairAI V170 (36 M games and 48
+	//        fresh S games, paired): 42 won, 13 lost, 29 undecided -> 46, 10, 28; +0.042 +- 0.067 - not a secured
+	//        gain. A design decision by the rule fixed before the tests: not worse on S (+0.052 +- 0.073) nor on M
+	//        (+0.028 +- 0.123), and the main hero leads 8.5 points more of what it and the garrisons hold (+- 2.8).
+	//        Mirror screening 11: the side with it won 67 and lost 21 (0.669 +- 0.056).
+	"rallyMeet" : 2,
+	"rallyEnd" : 0.15,
+	"shutIn" : 1,
 	//        The turn waits for the server's notice that a hero's movement is done instead of a fixed pause after
 	//        every battle (a defect: the pause was a guess). 102 whole games and 18 shorter ones with it, no stall; a game takes 30 % less time.
 	"moveWait" : 1,
