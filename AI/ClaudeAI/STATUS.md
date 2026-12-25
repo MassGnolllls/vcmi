@@ -17,6 +17,11 @@ drei sind Regeln des Nutzers (3.12., 4.12., 5.12.2026); für die anderen Städte
 Stronghold. Geprüft: Das Profil spielt wie diese drei Einstellungen als Parameter (die Partie mit Claude AI auf Blau nimmt
 bei gleichem Startwert zwei Verläufe – beide Stände nehmen dieselben zwei; Ursache siehe „Wiederholbarkeit").
 
+**Seit 25.12.2026 01:28** (Gruppe 4 des Profils): `garrisonOnce 1`, `finish 1`, `rally 1` – nach Test 8 (66 : 19 bei 59
+offenen statt 40 : 20 bei 84 offenen, gepaart +0,094 ± 0,036; siehe „Warum Partien offen bleiben") – und `moveWait 1` mit
+`battleSettle 0` (behobener Fehler T1; 102 ganze und 18 kürzere Partien ohne Stillstand). Geprüft: Das Profil spielt 84 Tage
+auf beiden Sitzen genau wie diese Einstellungen als Parameter.
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -138,6 +143,37 @@ Startwerte 900–909; von mir nach 60 Partien angehalten, weil das Sammeln inzwi
 
 13 offene Partien wurden Siege, eine eine Niederlage, eine Niederlage ein Sieg, ein Sieg blieb offen. Gepaart (Sieg 1,
 offen 0,5, Niederlage 0): **+0,108 ± 0,066**. 17 Partien blieben bis zum Ende identisch.
+
+Aus Wiederholungen einzelner Partien wurden danach zwei Regeln enger gefasst: `finish` gilt nur, wenn der stärkste bekannte
+Held des Gegners in dieser letzten Stadt steht (sonst endet mit der Stadt nichts – die Armee kommt für unsere Städte);
+`rally 1` sammelt nur, solange jeder bekannte Gegner nur noch eine Stadt hat (bei drei Städten je Seite nahm das Sammeln die
+stärkste Armee zwei Wochen vom Brett). Das Sammeln selbst: jede Stadt einmal je Runde, der Held im Tor einer Stadt lädt
+und übergibt, zugestellt wird, sobald der Weg frei ist; ein Gegner, vor dessen Stadt unser Hauptheld steht, zählt für den
+Weg nur im Umkreis eines halben Tagesmarsches; muss der Sammler warten, kommt der Hauptheld, wenn sein eigener Weg sicher ist.
+
+Messungen dazu, in der Reihenfolge, in der sie liefen:
+
+| Lauf | Stand | Ergebnis |
+|---|---|---|
+| Test 6, sequenziell im Spiegel (Claude AI mit den drei Schaltern gegen Claude AI ohne), erste Fassungen | `p12` | 21 : 11, 22 offen (54 Partien), nicht entschieden – von mir angehalten, weil eine wiederholte Partie den Mangel an `finish` zeigte |
+| Test 7, ebenso, Endfassung | `p14` | 14 : 9, 13 offen (36 Partien), nicht entschieden – von mir angehalten: Die Messgröße taugt hier nicht. Bei getauschten Sitzen gewinnt im Spiegel meist dieselbe Farbe; jedes solche Paar zählt als ein Sieg und eine Niederlage, die Schalter wirken nur in den Patt-Partien (drei Umwandlungen, kein Gegenfall). |
+| **Test 8**, gepaarte Wiederholung aller 144 Partien von Test 4 gegen FairAI V170, Endfassung; vor der ersten Partie festgelegt: es zählt die gepaarte Differenz mit ihrem 95-%-Intervall | `p14` | siehe unten |
+
+| Test 8 | Siege | Niederlagen | offen |
+|---|---|---|---|
+| Test 4 | 40 | 20 | 84 |
+| dieselben Partien mit `garrisonOnce 1`, `finish 1`, `rally 1` | **66** | 19 | 59 |
+
+| aus (Test 4) → wird | Sieg | offen | Niederlage |
+|---|---|---|---|
+| Sieg (40) | 39 | 1 | 0 |
+| offen (84) | **26** | 57 | 1 |
+| Niederlage (20) | 1 | 1 | 18 |
+
+Gepaart (Sieg 1, offen 0,5, Niederlage 0): **+0,094 ± 0,036**. 63 Partien blieben bis zum Ende identisch. Anteil an den
+entschiedenen Partien: 78 % statt 67 %. Was die Messung nicht sagt: Sie gilt gegen FairAI V170, Stronghold gegen Stronghold,
+auf `SH_S`. Gegen einen Menschen ist eine Folge des Sammelns nicht gemessen: Die Städte im Hinterland behalten nur ihren
+schwächsten Stack, bis der Sammler zurück ist.
 
 ## Belagerungen (24.12.2026, Prüfstand `arena/siege_bench.py`)
 
@@ -338,10 +374,10 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | A3 Mehrtagesrouten | offen |
 | A4 Bauplaner | offen |
 | A5 Makro-Simulation | offen |
-| A6 Truppen-Logistik | offen |
+| A6 Truppen-Logistik | teilweise – `rally` (im Profil seit 25.12.): Sammelzug gegen einen Gegner mit nur noch einer Stadt. Der Nachschub in der Mitte der Partie (ein Drittel der Truppen in Garnisonen an Tag 28–35) ist offen. |
 | A7 Bedrohungsmodell | offen |
 | A8 Gegner finden | offen |
-| A9 Partien beenden | offen – die vorhandenen Schalter dafür (`gather`, `muster`, `secondArmy`, `refillShare`, `townKeep`, `race`, `siegePrize`, `threatSpend`, `surrender`, `courierFund`, `boldBehind`, `heroEdge 1.15`, `wallsFactor 1.3`, `campaignEdge 1.5 / 2.0`) zeigen in den Sichtungen keinen gesicherten Gewinn, `race` schadet, `wallsByFort` und `siegeCost` sind eher schlechter; einziger Kandidat ist `townWorth` (0,538 ± 0,034) |
+| A9 Partien beenden | teilweise – `garrisonOnce` (Fehler behoben), `finish`, `rally` im Profil seit 25.12. (Test 8: 26 von 84 offenen Partien werden Siege). Davor ohne gesicherten Gewinn geprüft: (`gather`, `muster`, `secondArmy`, `refillShare`, `townKeep`, `race`, `siegePrize`, `threatSpend`, `surrender`, `courierFund`, `boldBehind`, `heroEdge 1.15`, `wallsFactor 1.3`, `campaignEdge 1.5 / 2.0`) zeigen in den Sichtungen keinen gesicherten Gewinn, `race` schadet, `wallsByFort` und `siegeCost` sind eher schlechter; einziger Kandidat ist `townWorth` (0,538 ± 0,034) |
 | A10 Aufräumen und automatisch einstellen | offen |
 | A11 Regeln als lesbarer Plan | offen |
 | A12 Siegprognose, Schattenmodus | offen |
@@ -353,7 +389,7 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 
 | Vorschlag | Stand | Was getan wurde |
 |---|---|---|
-| T1 Reproduzierbarkeit | teilweise | Probe bestanden (siehe Messungen). Kein eigener Arena-Modus, `battleSettle` unverändert. |
+| T1 Reproduzierbarkeit | teilweise | `moveWait 1` ersetzt die feste Pause nach Kämpfen (`battleSettle 0`): Der Zug wartet auf die Meldung des Servers, dass die Bewegung fertig ist. Die verbleibende Ursache für zwei Verläufe bei gleichem Startwert liegt im Spiel selbst (Reihenfolge der Ziele eines Flächenschusses) – nicht behoben, weil es Code des Spiels ist. |
 | T2 Testpyramide | teilweise | Wachen-Prüfstand wieder in Betrieb: 1.116 allgemeine Kämpfe, 1.116 mit Stronghold-Armeen (`guard_bench.py gen --faction`), 3 × 558 mit 0/1/2 Einzelkreaturen, 300 echte Kämpfe. Unit-Lab für Stronghold. Keine Mini-Szenarien für die Karte, keine Belagerungen. |
 | T3 Sequenzieller Test | fertig | `arena/sprt.py` (einzeln und gepaart, Abbruchregel nach Wald). Erster Test gelaufen (120 Partien), noch nicht entschieden. |
 | T4 Liga mit Wertungszahl | offen | |
