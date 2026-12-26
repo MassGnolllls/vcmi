@@ -23,6 +23,7 @@
 #include <QGuiApplication>
 
 #include "../../lib/CConfigHandler.h"
+#include "../../lib/VCMIDirs.h"
 
 #ifndef VCMI_MOBILE
 #include <SDL2/SDL.h>
@@ -115,6 +116,23 @@ void CSettingsView::updateCheckbuttonText(QToolButton * button)
 		button->setText(tr("Off"));
 }
 
+/// Further AI libraries somebody put into the AI folder of this installation (AI/<name>.dll, AI/lib<name>.so):
+/// they are offered under the name of their file, below the ones this version of VCMI knows.
+static void addFurtherAILibraries(QComboBox * comboBox)
+{
+	static const QStringList known = { "EmptyAI", "StupidAI", "BattleAI", "MMAI", "Nullkiller", "Nullkiller2", "FairAI", "ClaudeAI" };
+	const QDir folder(pathToQString(VCMIDirs::get().fullLibraryPath("AI", "BattleAI").parent_path()));
+
+	for(const auto & file : folder.entryInfoList({ "*.dll", "lib*.so" }, QDir::Files, QDir::Name))
+	{
+		QString name = file.completeBaseName();
+		if(file.suffix() == "so")
+			name = name.mid(3);
+		if(!known.contains(name, Qt::CaseInsensitive))
+			comboBox->addItem(name, name);
+	}
+}
+
 void CSettingsView::fillValidCombatAILibraries(QComboBox * comboBox, QString activeAI)
 {
 	comboBox->blockSignals(true);
@@ -137,6 +155,7 @@ void CSettingsView::fillValidCombatAILibraries(QComboBox * comboBox, QString act
 	comboBox->addItem(tr("Claude AI (experimental, plays without cheats)"), "ClaudeAI");
 #endif
 
+	addFurtherAILibraries(comboBox);
 	fillValidAnyAILibraries(comboBox, activeAI);
 	comboBox->blockSignals(false);
 }
@@ -159,6 +178,7 @@ void CSettingsView::fillValidAdventureAILibraries(QComboBox * comboBox, QString 
 	comboBox->addItem(tr("Claude AI (experimental, plays without cheats)"), "ClaudeAI");
 #endif
 
+	addFurtherAILibraries(comboBox);
 	fillValidAnyAILibraries(comboBox, activeAI);
 	comboBox->blockSignals(false);
 }

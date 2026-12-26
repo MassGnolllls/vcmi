@@ -590,6 +590,7 @@ private:
 	double raidersNear(const CGTownInstance * town) const; ///< (raiderGuard) what holds that town against the small enemy heroes about, in troops behind its walls
 	double leaveCheapest(ObjectInstanceID heroId, const CGTownInstance * town, double need); ///< the hero leaves its cheapest creatures until the town holds so much; returns what it holds
 	void guardAgainstRaiders(ObjectInstanceID courier, const CGTownInstance * town); ///< (raiderGuard) a loaded courier leaves a small garrison
+	bool supplyRests() const;                                   ///< (restSupply) no new couriers and rallies: the troops stay in the towns
 	double strongestFoe() const; ///< the strongest enemy hero seen in the last three weeks and not beaten since, grown by three per cent a day
 	void logCapitalWatch(); ///< (log) once a day: what our capital holds, how far the leader is, which enemy heroes we know of and how far they are
 	ObjectInstanceID firstBarrier(const CGHeroInstance * hero, const int3 & goal, const CPathsInfo & paths) const; ///< (openRoad) the monsters that bar the way

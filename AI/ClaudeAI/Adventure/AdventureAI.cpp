@@ -526,6 +526,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("stride", stride);
 	read("doorDusk", doorDusk);
 	read("gateMark", gateMark);
+	read("restSupply", restSupply);
 	read("guessFits", guessFits);
 	read("dwellingWorth", dwellingWorth);
 	read("uniteWar", uniteWar);
@@ -534,6 +535,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("foeShare", foeShare);
 	read("duelUpper", duelUpper);
 	read("baseHuntPull", baseHuntPull);
+	read("huntPrior", huntPrior);
+	read("huntFirst", huntFirst);
 	read("baseHuntBar", baseHuntBar);
 	read("supplyUpgradeDays", supplyUpgradeDays);
 	read("rallyMid", rallyMid);
@@ -11191,6 +11194,20 @@ bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths
 	const double own = fieldStrength(hero);
 	if(!homeless && (own < params.baseHunt * oppositionHeroes || today < baseHuntPause))
 		return false;
+	if(!homeless && params.huntPrior > 0 && (decisiveVictoryDay <= 0 || today - decisiveVictoryDay > 21))
+	{
+		// (huntPrior) what we have seen of the enemy is old when we get there, and at home it has all its troops: it is taken
+		// to lead this share of what we have in all - the main hero does not set out while much of our army is elsewhere
+		double all = 0;
+		for(const auto * each : perception.ownHeroes())
+			all += static_cast<double>(each->getArmyStrength());
+		for(const auto * town : perception.ownTowns())
+			for(const auto & slot : town->Slots())
+				all += stackValue(slot.second.get());
+		const double factor = own / std::max(1.0, static_cast<double>(hero->getArmyStrength()));
+		if(own < params.baseHunt * params.huntPrior * all * factor)
+			return false;
+	}
 	const int3 size = cb->getMapSize();
 	const double dayTiles = std::max(12.0, hero->movementPointsLimit(true) / 100.0);
 	int3 place(-1, -1, -1);
@@ -11461,6 +11478,13 @@ void AdventureAI::guardAgainstRaiders(ObjectInstanceID courierId, const CGTownIn
 		leaveCheapest(courierId, town, need);
 }
 
+bool AdventureAI::supplyRests() const
+{
+	// (restSupply) the main hero beats whatever is left of the enemy several times over: what grows at home guards the towns
+	const CGHeroInstance * leader = ownHero(mainHero);
+	return params.restSupply > 0 && today >= 28 && leader && oppositionKnown && fieldStrength(leader) >= params.restSupply * strongestFoe();
+}
+
 double AdventureAI::strongestFoe() const
 {
 	double most = 0;
@@ -11705,7 +11729,7 @@ void AdventureAI::planSupplyRun()
 				packForFront(ownHero(courierId), town);
 		}
 	}
-	if(supply || !leader || (rally && !rally->direct))
+	if(supply || !leader || (rally && !rally->direct) || supplyRests())
 		return; // (rally: its hero takes what the towns hold)
 	// A large but blocked garrison can win the stock comparison every day.
 	// Try each other staffed town at most once, retaining the full route
@@ -12040,7 +12064,7 @@ void AdventureAI::planRally()
 		rally.reset();
 		rallyDoneDay = today;
 	}
-	if(reuniteArmies())
+	if(reuniteArmies() || supplyRests())
 		return;
 	// The end of the game: every enemy we know of is down to one town and none is still to be found.
 	bool lastTown = !huntWanted;
@@ -18435,10 +18459,12 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		// open pass south of the centre, in the third of the map we had not seen by day 200. The
 		// enemy's main hero grew from 80,000 to 550,000 meanwhile, and the game was lost.)
 		const bool onCampaign = campaign(hero);
-		bool searching = params.breakout >= 4 && leads(hero) && (!foreignTownTargeted || onCampaign) && (today >= params.searchDay || earlySearch) && unseenShare >= 0.1;
+		// (huntFirst) the main hero knows where the enemy's home is, or most likely is, and is on its way: nothing is searched for
+		const bool hunting = params.huntFirst > 0 && isMain(hero) && today - baseHuntDay <= 1 && static_cast<int>(perception.ownTowns().size()) >= params.huntFirst;
+		bool searching = params.breakout >= 4 && leads(hero) && (!foreignTownTargeted || onCampaign) && (today >= params.searchDay || earlySearch) && unseenShare >= 0.1 && !hunting;
 		// a way out just opened (its guard beaten, or a door gone through): look at what lies behind
 		// it; on campaign open land that runs on into unseen regions counts on any day
-		bool lookingBehind = params.breakout >= 4 && leads(hero) && ((!foreignTownTargeted && today < breakoutPauseUntil) || (onCampaign && unseenShare >= 0.1));
+		bool lookingBehind = params.breakout >= 4 && leads(hero) && ((!foreignTownTargeted && today < breakoutPauseUntil) || (onCampaign && unseenShare >= 0.1)) && !hunting;
 		double waitingAtHome = 0;
 		if(searching || lookingBehind)
 		{

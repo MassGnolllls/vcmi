@@ -219,7 +219,40 @@
 	"baseHuntShare" : 0.035,
 	"lateGuard" : 0.03,
 
-	// --- 6. What a town plays differently, by the name the game gives the player's own town. Read after
+	// --- 6. The hunt for the enemy's home, judged by likely numbers (package K26, 26.12.2026). Found in the
+	//        records of test 24's undecided and lost games; every switch is explained in Params.h.
+	//        Measured so far: against Nullkiller2 + BattleAI on S (seeds 1100-1107, 48 games) 47 won, 0 lost,
+	//        1 undecided - the profile of 25.12. had 34 : 4 : 10 there. Against FairAI V170 on M 11 : 1 : 0 on
+	//        two seeds it was developed on (package K10 had 0.667 there), which proves nothing by itself:
+	//        test 25 on new games was fixed in the notes before its first game. If it fails, this group goes.
+	//        - a gate or monolith counts as explored only when a hero went through it; the way to the enemy's home
+	//          leads past guards that are beaten at a fair price; the hunt looks where a town can still stand; from
+	//          two own towns on the hunt comes before the search for further towns
+	"gateMark" : 1,
+	"baseHuntPull" : 0.5,
+	"baseHuntBar" : 1,
+	"guessFits" : 1,
+	"huntFirst" : 2,
+	//        - what the shown ranges of an enemy army really mean: on average 43 % of the way between their ends
+	//          (all estimates were 11 to 19 % too high), and the worst case of a duel is 60 %, not the upper end
+	//          (we attacked only from 1.4 to 1.5 times the true strength on and ran home from the rest)
+	"foeShare" : 0.43,
+	"duelUpper" : 0.6,
+	"defenceWallsCitadel" : 1.25,
+	//        - troops: fetched with the main hero's lead in reach while an enemy hero is about, by couriers that can
+	//          use them, during the hunt too; no further couriers when we are three times as strong as any enemy hero
+	"uniteFar" : 1.3,
+	"uniteWar" : 0.35,
+	"uniteCourier" : 1.5,
+	"uniteCourierHunt" : 1,
+	"restSupply" : 3.0,
+	//        - towns: one that can be taken is worth a detour, one the main hero leaves is not left open to a scout,
+	//          and without a town the main hero goes for the nearest one it can take
+	"townGrab" : 1.0,
+	"raiderGuard" : 1,
+	"townless" : 1,
+
+	// --- 7. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town
 	//        belongs here as data, not into the code as a test of the town's name.
 	"factions" :
