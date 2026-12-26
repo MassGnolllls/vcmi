@@ -2639,8 +2639,9 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				uniteGoal = goal;
 				uniteGoalDay = today;
 			}
-			else if(const auto * place = goal.hasValue() && goal == uniteGoal && today - uniteGoalDay <= 3 ? cb->getObj(goal, false) : nullptr)
+			else if(goal.hasValue() && goal == uniteGoal && today - uniteGoalDay <= 3 && (ownTownById(goal) || ownHero(goal)))
 			{
+				const int3 place = ownTownById(goal) ? ownTownById(goal)->visitablePos() : ownHero(goal)->visitablePos();
 				vstd::erase_if(targets, [](const Target & t)
 				{
 					const std::string & d = t.description;
@@ -2648,7 +2649,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 					return t.travel > 0.5 && !stays;
 				});
 				const auto freeWay = computePaths(hero, true, 30);
-				const CGPathNode * end = freeWay->getPathInfo(place->visitablePos());
+				const CGPathNode * end = freeWay->getPathInfo(place);
 				for(const CGPathNode * n = end && end->reachable() ? end : nullptr; n && n->theNodeBefore; n = n->theNodeBefore)
 				{
 					const CGPathNode * real = n->turns == 0 ? paths->getPathInfo(n->coord) : nullptr;
