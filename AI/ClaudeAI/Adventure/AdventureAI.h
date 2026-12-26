@@ -319,6 +319,9 @@ private:
 	ObjectInstanceID homeKeeper() const; ///< (collectorRing 2) the secondary hero that stays near home
 	/// (ownerPlan) the owner's order of things for the main hero
 	void applyOwnerPlan(const CGHeroInstance * hero, std::vector<Target> & targets, const CPathsInfo & paths);
+	void applyEarlyLeash(const CGHeroInstance * hero, std::vector<Target> & targets); ///< (earlyLeash) the first weeks belong to the land around our capital
+	ReachMap leashReach;
+	int leashReachDay = -1;
 	/// (heroShare) each hero's own view of every target: beside it now, lessons on the way, who is there first
 	void applyHeroShare(const CGHeroInstance * hero, std::vector<Target> & targets);
 	int shareDay = -1;
@@ -561,6 +564,24 @@ private:
 	int meetLast = -100;
 	int meetFreeUntil = -1;
 	std::map<ObjectInstanceID, int> keptHome; ///< (keepHome) heroes that stay in a town with its troops: the day of the decision
+	std::map<int, std::map<int, int3>> foeTracks; ///< (baseHunt) enemy hero type -> day -> where it stood at the start of our turn
+	void noteFoeTracks();   ///< (baseHunt) once a day
+	struct BaseGuess
+	{
+		int3 tile = int3(-1, -1, -1);
+		double mass = 0;  ///< how much of what the signs say lies within four tiles of it
+		double total = 0;
+		int signs = 0;
+		bool valid() const { return tile.x >= 0; }
+	};
+	BaseGuess baseGuess;    ///< (baseHunt) ... as of baseGuessDay
+	int baseGuessDay = -1;
+	int3 baseHuntPlace = int3(-1, -1, -1); ///< (baseHunt) the place the main hero is on its way to ...
+	double baseHuntLeft = 1e9;  ///< ... the fewest days that were left to it
+	int baseHuntGain = -100;    ///< ... and the day on which that was so
+	std::vector<std::pair<int3, int>> baseGivenUp; ///< (baseHunt) places it does not get to: until which day they do not count
+	bool huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target); ///< (baseHunt) the next stretch of the way to that place, or the guard that bars it
+	BaseGuess guessBase() const; ///< (baseHunt) where in the land we have not seen the enemy's home most likely lies
 	void logCapitalWatch(); ///< (log) once a day: what our capital holds, how far the leader is, which enemy heroes we know of and how far they are
 	ObjectInstanceID firstBarrier(const CGHeroInstance * hero, const int3 & goal, const CPathsInfo & paths) const; ///< (openRoad) the monsters that bar the way
 	bool breaksThrough(const CGHeroInstance * hero, ObjectInstanceID guard, const CPathsInfo & paths) const;       ///< (openRoad) near enough and cheap enough for this army
@@ -711,6 +732,8 @@ private:
 	int mainSlackDays = 0;                   ///< (breakout 3) days in a row on which the main hero found nothing worth its army to do
 	double mainBestValueToday = 0;           ///< (breakout 3) the most valuable target the main hero went for today (ways out not counted)
 	int breakoutPauseUntil = 0;              ///< (breakout 2) no ways out are forced before this day: one has just been opened
+	std::map<ObjectInstanceID, int3> exitGuards; ///< (lookBehind) guards with unseen land behind them at the last look of a leader, and where they stand
+	std::vector<std::pair<int3, int>> openedExits; ///< (lookBehind) places where the way into unseen land was opened, and the day
 	std::set<ObjectInstanceID> breakoutExits; ///< (breakout 2) the guards counted as ways out at the last look
 	std::map<int, int> seenTilesOn; ///< (breakout) tiles of the map uncovered at the start of each of our days
 	int mapTiles = 0;
