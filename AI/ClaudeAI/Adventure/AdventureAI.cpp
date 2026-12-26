@@ -499,6 +499,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("massLead", massLead);
 	read("massLeadDays", massLeadDays);
 	read("meetFoe", meetFoe);
+	read("duelMin", duelMin);
 	read("lateGuard", lateGuard);
 	read("lookBehind", lookBehind);
 	read("lookBehindTiles", lookBehindTiles);
@@ -514,6 +515,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("meetDays", meetDays);
 	read("meetReach", meetReach);
 	read("meetEnough", meetEnough);
+	read("meetHome", meetHome);
 	read("meetHold", meetHold);
 	read("meetRest", meetRest);
 	read("artRun", artRun);
@@ -2770,7 +2772,8 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			const auto * now = ownHero(heroId);
 			if(town && now && now->getVisitedTown() == town)
 				meetInTown = false; // (it has the troops)
-			const ObjectInstanceID goal = !meetInTown && onList(meetEnemy) ? meetEnemy : meetTown;
+			const bool near = std::any_of(targets.begin(), targets.end(), [&](const Target & t) { return t.object == meetEnemy && t.travel <= params.meetReach; });
+			const ObjectInstanceID goal = !meetInTown && near ? meetEnemy : meetTown;
 			if(goal == meetTown && town && now && now->getVisitedTown() != town && !onList(meetTown))
 			{
 				const CGPathNode * node = paths->getPathInfo(town->visitablePos());
@@ -9459,6 +9462,13 @@ std::optional<Target> AdventureAI::duelTarget(const CGHeroInstance * hero, const
 		const CGPathNode * node = paths.getPathInfo(object.visitablePos);
 		const bool today = node && node->reachable() && node->turns == 0 && guardDanger(object.visitablePos) <= 0
 			&& !failedToday.count({hero->id.getNum(), object.visitablePos});
+		if(params.duelMin > 0 && today && node->cost > 0.2 && observedDanger(object) < params.duelMin * static_cast<double>(hero->getArmyStrength()))
+		{
+			// (duelMin) a scout: worth the way only when it could take a town of ours
+			const auto towns = perception.ownTowns();
+			if(std::none_of(towns.begin(), towns.end(), [&](const auto * town) { return reaches(id, town->visitablePos()) && townLocal(town) < observedDanger(object) * heroFactor(object); }))
+				continue;
+		}
 		if(params.heroDuel >= 2 && today && share < 0.95 && !threats.empty())
 		{
 			// Winning a duel removes just that hero. A second army can
@@ -11176,6 +11186,20 @@ bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths
 	return true;
 }
 
+double AdventureAI::strongestFoe() const
+{
+	double most = 0;
+	for(const auto & [type, seen] : enemySightings)
+	{
+		if(today - seen.day > 21)
+			continue;
+		if(auto beaten = defeatedDay.find(type); beaten != defeatedDay.end() && beaten->second >= seen.day)
+			continue;
+		most = std::max(most, seen.strength * (1.0 + 0.03 * (today - seen.day)));
+	}
+	return most;
+}
+
 void AdventureAI::logCapitalWatch()
 {
 	const CGTownInstance * capital = nullptr;
@@ -11674,7 +11698,8 @@ void AdventureAI::planMeeting()
 		const double toFoe = there && there->reachable() ? static_cast<double>(there->cost) : 99.0;
 		// the troops first when they are worth it and it is there before the enemy; else it has to beat it as it is
 		const bool first = stock >= 0.1 * army && toTown <= foe.days + 0.5 && toTown > 0;
-		if(!first && (!alone || std::min(toTown, toFoe) > foe.days + 1.5 || toFoe > params.meetReach))
+		const bool guardsHome = params.meetHome && town->id == capitalTown && alone && toTown <= foe.days + 0.5;
+		if(!first && !guardsHome && (!alone || std::min(toTown, toFoe) > foe.days + 1.5 || toFoe > params.meetReach))
 			continue;
 		if(params.meetEnough > 0 && own >= params.meetEnough * foe.strength && toFoe > 1.0)
 			continue;
@@ -22247,7 +22272,7 @@ void AdventureAI::leaveGarrison(const CGHeroInstance * hero, const CGTownInstanc
 			logAi->debug("FairAI %s day %d: portal reserve skipped at %s, threat %.0f, holds %.0f, need %.0f, cap %.0f",
 				me.toString(), today, town->visitablePos().toString(), threat, guard * walls, need, cap);
 	}
-	if(params.lateGuard > 0 && isMain(hero) && !town->getGarrisonHero() && today >= 28 && oppositionHeroes > 0 && fieldStrength(hero) >= 2.0 * oppositionHeroes)
+	if(params.lateGuard > 0 && isMain(hero) && !town->getGarrisonHero() && today >= 28 && oppositionHeroes > 0 && fieldStrength(hero) >= 2.0 * strongestFoe())
 	{
 		// (lateGuard) the cheapest creatures of an army that can spare them
 		double garrison = 0;

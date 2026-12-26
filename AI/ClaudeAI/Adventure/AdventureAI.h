@@ -582,6 +582,7 @@ private:
 	std::vector<std::pair<int3, int>> baseGivenUp; ///< (baseHunt) places it does not get to: until which day they do not count
 	bool huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target); ///< (baseHunt) the next stretch of the way to that place, or the guard that bars it
 	BaseGuess guessBase() const; ///< (baseHunt) where in the land we have not seen the enemy's home most likely lies
+	double strongestFoe() const; ///< the strongest enemy hero seen in the last three weeks and not beaten since, grown by three per cent a day
 	void logCapitalWatch(); ///< (log) once a day: what our capital holds, how far the leader is, which enemy heroes we know of and how far they are
 	ObjectInstanceID firstBarrier(const CGHeroInstance * hero, const int3 & goal, const CPathsInfo & paths) const; ///< (openRoad) the monsters that bar the way
 	bool breaksThrough(const CGHeroInstance * hero, ObjectInstanceID guard, const CPathsInfo & paths) const;       ///< (openRoad) near enough and cheap enough for this army
