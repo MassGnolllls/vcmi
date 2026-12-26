@@ -528,6 +528,7 @@ private:
 		int holds = 0;        ///< ... and how many days in a row
 		bool upgrading = false; ///< (supplyUpgrade) `town` is where its troops are upgraded; it goes there once in a run
 		bool arts = false;    ///< (artRun) it brings artifacts
+		ObjectInstanceID breach; ///< (openRoad) the guard it beats first, to get out
 	};
 	std::optional<SupplyRun> supply;
 	std::vector<SupplyRun> supplyOthers;                        ///< (supplyMax) further runs under way: `supply` is the one being looked at
@@ -537,6 +538,32 @@ private:
 	bool supplyUnderWay() const;                                ///< is any run on the road?
 	void focusSupply(ObjectInstanceID courier);                 ///< makes the run of this courier the one being looked at
 	void planSupplyRuns();
+	struct Comer
+	{
+		ObjectInstanceID id;
+		int type = -1;
+		int3 pos = int3(-1, -1, -1);
+		double strength = 0; ///< in the field, grown by three per cent for every day since we saw it
+		double army = 0;
+		double days = 99;    ///< that it needs to the tile, less the days since we saw it
+		int age = 0;
+	};
+	Comer comer(const int3 & tile, double horizon, int memory) const; ///< the strongest enemy hero seen in the last days that can be at the tile within the horizon
+	bool keepsHome(const CGTownInstance * town, double load, double leaderDays) const; ///< (keepHome) the load stays: without it an enemy about takes the town, with it not
+	bool giveLead(const CGHeroInstance * carrier, const std::string & why); ///< (leadSwitch, massLead) this hero leads from now on; the better former leader comes to take command there
+	void planMeeting();     ///< (meetFoe) once a day: does the main hero go for an enemy hero on its way to a town of ours
+	int meetPlanned = -1;
+	ObjectInstanceID meetEnemy; ///< (meetFoe) the hero it goes for ...
+	ObjectInstanceID meetTown;  ///< ... and the town that hero threatens
+	int meetType = -1;          ///< ... and its hero type
+	bool meetInTown = false;    ///< (meetFoe) the troops in that town come first
+	int meetSince = -100;       ///< the first of the days in a row on which it did
+	int meetLast = -100;
+	int meetFreeUntil = -1;
+	std::map<ObjectInstanceID, int> keptHome; ///< (keepHome) heroes that stay in a town with its troops: the day of the decision
+	void logCapitalWatch(); ///< (log) once a day: what our capital holds, how far the leader is, which enemy heroes we know of and how far they are
+	ObjectInstanceID firstBarrier(const CGHeroInstance * hero, const int3 & goal, const CPathsInfo & paths) const; ///< (openRoad) the monsters that bar the way
+	bool breaksThrough(const CGHeroInstance * hero, ObjectInstanceID guard, const CPathsInfo & paths) const;       ///< (openRoad) near enough and cheap enough for this army
 	void planArtifactRun();                                     ///< (artRun) the hero with the best artifacts for the main hero sets out to it
 	/// (rally) one hero collects what waits in our towns and brings all of it to the main hero
 	struct Rally
