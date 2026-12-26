@@ -501,6 +501,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("meetFoe", meetFoe);
 	read("duelMin", duelMin);
 	read("townGrab", townGrab);
+	read("raiderGuard", raiderGuard);
+	read("townless", townless);
 	read("uniteFar", uniteFar);
 	read("lateGuard", lateGuard);
 	read("lookBehind", lookBehind);
@@ -2853,6 +2855,29 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 					targets.push_back(t);
 					break;
 				}
+			}
+		}
+		if(params.townless && heroId == mainHero && perception.ownTowns().empty() && today >= 2)
+		{
+			// (townless) seven days without a town and the game is lost: the nearest one it beats, nothing else
+			const double armyGold = static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
+			const Target * nearest = nullptr;
+			for(const Target & t : targets)
+			{
+				const auto * town = t.object.hasValue() ? dynamic_cast<const CGTownInstance *>(perception.visibleObject(t.object)) : nullptr;
+				if(town && town->tempOwner != me && !isAlly(town->tempOwner) && t.loss <= 0.7 * armyGold && (!nearest || t.travel < nearest->travel))
+					nearest = &t;
+			}
+			Target march;
+			if(nearest)
+				march = *nearest;
+			if(nearest || huntBase(ownHero(heroId), *paths, march, true))
+			{
+				if(townlessLog != today)
+					logAi->info("FairAI %s day %d: no town of ours - %s goes for %s, %.1f days away", me.toString(), today, hero->getNameTranslated(), march.tile.toString(), march.travel);
+				townlessLog = today;
+				targets.clear();
+				targets.push_back(march);
 			}
 		}
 		if(params.townGrab > 0 && heroId == mainHero)
@@ -11050,26 +11075,26 @@ AdventureAI::BaseGuess AdventureAI::guessBase() const
 	return guess;
 }
 
-bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target)
+bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target, bool homeless)
 {
-	if(params.baseHunt <= 0 || !hero || hero->inBoat())
+	if((params.baseHunt <= 0 && !homeless) || !hero || hero->inBoat())
 		return false;
 	const double own = fieldStrength(hero);
-	if(own < params.baseHunt * oppositionHeroes)
+	if(!homeless && own < params.baseHunt * oppositionHeroes)
 		return false;
 	const int3 size = cb->getMapSize();
 	const double dayTiles = std::max(12.0, hero->movementPointsLimit(true) / 100.0);
 	int3 place(-1, -1, -1);
-	if(params.baseHuntTowns)
+	if(params.baseHuntTowns || homeless)
 	{
 		// a town of theirs that we know, would beat and have no way to so far: the nearest over land we know and land we do not
 		double nearest = 1e9;
 		for(const auto & [id, object] : perception.knownObjects())
 		{
-			if(object.type != Obj::TOWN || !isEnemy(object.owner))
+			if(object.type != Obj::TOWN || (!isEnemy(object.owner) && !(homeless && object.owner != me && !isAlly(object.owner))))
 				continue;
 			const int3 at = object.visitablePos;
-			if(const CGPathNode * node = paths.getPathInfo(at); node && node->reachable() && node->turns <= params.maxTravelTurns)
+			if(const CGPathNode * node = paths.getPathInfo(at); !homeless && node && node->reachable() && node->turns <= params.maxTravelTurns)
 				continue; // (judged as a target already)
 			if(std::any_of(baseGivenUp.begin(), baseGivenUp.end(), [&](const auto & entry) { return entry.second >= today && entry.first == at; }))
 				continue;
@@ -11079,7 +11104,7 @@ bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths
 					danger = std::max(danger, observedDanger(other) * heroFactor(other));
 			const auto fort = townFortLevel.find(id);
 			danger *= fort == townFortLevel.end() || fort->second >= CGTownInstance::CITADEL ? params.defenceWallsCitadel : fort->second >= CGTownInstance::FORT ? params.defenceWallsFort : 1.0;
-			if(own < heroEdgeNow() * danger)
+			if(own < (homeless ? 1.0 : heroEdgeNow()) * danger)
 				continue;
 			ReachMap toTown;
 			computeReach(toTown, at, own, 1e9);
@@ -11215,6 +11240,94 @@ bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths
 	target.travel = paths.getPathInfo(best)->cost;
 	target.score = target.value / (target.travel + params.travelOffset);
 	return true;
+}
+
+double AdventureAI::raidersNear(const CGTownInstance * town) const
+{
+	const CGHeroInstance * leader = ownHero(mainHero);
+	if(!params.raiderGuard || !town || !leader)
+		return 0;
+	const double limit = static_cast<double>(leader->getArmyStrength()) / 8.0;
+	const auto known = perception.knownObjects();
+	double worst = 0;
+	for(const auto & [type, seen] : enemySightings)
+	{
+		const int age = today - seen.day;
+		if(age > 3 || seen.pos.x < 0 || seen.army > limit || seen.strength <= worst)
+			continue;
+		if(auto beaten = defeatedDay.find(type); beaten != defeatedDay.end() && beaten->second >= seen.day)
+			continue;
+		ObjectInstanceID id(-1000 - type);
+		double reach = 24.0;
+		for(const auto & [objectId, object] : known)
+			if(object.type == Obj::HERO && object.subtype.getNum() == type)
+			{
+				id = objectId;
+				reach = std::max(8.0, reachEstimate(object, true));
+			}
+		if(std::isfinite(enemyDistance(id, seen.pos, seen.strength, town->visitablePos(), (3.0 + age) * reach)))
+			worst = seen.strength;
+	}
+	return worst > 0 ? std::max(1500.0, 1.2 * worst / defenceWalls(town)) : 0.0;
+}
+
+double AdventureAI::leaveCheapest(ObjectInstanceID heroId, const CGTownInstance * town, double need)
+{
+	double garrison = 0;
+	for(const auto & slot : town->Slots())
+		garrison += stackValue(slot.second.get());
+	for(int guard = 0; guard < 3 && garrison < 0.9 * need; ++guard)
+	{
+		const CGHeroInstance * hero = ownHero(heroId);
+		if(!hero || hero->getVisitedTown() != town || hero->stacksCount() <= 1)
+			break;
+		SlotID cheapest;
+		double unit = 1e18;
+		for(const auto & [slot, stack] : hero->Slots())
+		{
+			if(!stack || !stack->getCreature())
+				continue;
+			const double each = stackValue(stack.get()) / std::max(1, static_cast<int>(stack->getCount()));
+			if(town->getSlotFor(stack->getCreatureID()).validSlot() && each < unit)
+			{
+				unit = each;
+				cheapest = slot;
+			}
+		}
+		if(!cheapest.validSlot() || unit <= 0)
+			break;
+		const CStackInstance * stack = hero->getStackPtr(cheapest);
+		const std::string kind = stack->getCreature()->getJsonKey();
+		const int count = static_cast<int>(stack->getCount());
+		const int leave = std::min(count, static_cast<int>(std::ceil((need - garrison) / unit)));
+		const SlotID target = town->getSlotFor(stack->getCreatureID());
+		if(leave >= count)
+		{
+			if(town->hasStackAtSlot(target))
+				cb->mergeStacks(hero, town, cheapest, target);
+			else
+				cb->mergeOrSwapStacks(hero, town, cheapest, target);
+		}
+		else
+			cb->splitStack(hero, town, cheapest, target, town->getStackCount(target) + leave);
+		gateway.waitTillFree();
+		garrison += leave * unit;
+		if(const auto * now = ownHero(heroId))
+			logAi->info("FairAI %s day %d: %s leaves %d %s in %s against raiders (%.0f there now, it leads %llu)", me.toString(), today, now->getNameTranslated(), leave,
+				kind, town->getNameTranslated(), garrison, static_cast<unsigned long long>(now->getArmyStrength()));
+		if(statsFile)
+			stats[phaseOf(today)]["lateGuard"] += 1;
+	}
+	return garrison;
+}
+
+void AdventureAI::guardAgainstRaiders(ObjectInstanceID courierId, const CGTownInstance * town)
+{
+	const CGHeroInstance * courier = ownHero(courierId);
+	if(!params.raiderGuard || !courier || !town || town->tempOwner != me || town->getVisitingHero() != courier || town->getGarrisonHero())
+		return;
+	if(const double need = std::min(raidersNear(town), static_cast<double>(courier->getArmyStrength()) / 4.0); need > 0)
+		leaveCheapest(courierId, town, need);
 }
 
 double AdventureAI::strongestFoe() const
@@ -11456,6 +11569,7 @@ void AdventureAI::planSupplyRun()
 			if(const auto * now = ownHero(courierId))
 				pickBestCreatures(now, town);
 			packLoad(courierId, town);
+			guardAgainstRaiders(courierId, town);
 			if(params.frontSupply >= 9 && supply && supply->fortified)
 				packForFront(ownHero(courierId), town);
 		}
@@ -12792,6 +12906,7 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 		}
 	}
 	packLoad(carrierId, bestTown);
+	guardAgainstRaiders(carrierId, bestTown);
 	carrier = ownHero(carrierId);
 	if(!carrier)
 		return;
@@ -14699,6 +14814,7 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 		if(const auto * now = ownHero(heroId))
 			pickBestCreatures(now, town);
 		packLoad(heroId, town);
+		guardAgainstRaiders(heroId, town);
 		hero = ownHero(heroId);
 		leader = ownHero(mainHero);
 		if(!hero)
@@ -22303,6 +22419,15 @@ void AdventureAI::leaveGarrison(const CGHeroInstance * hero, const CGTownInstanc
 			logAi->debug("FairAI %s day %d: portal reserve skipped at %s, threat %.0f, holds %.0f, need %.0f, cap %.0f",
 				me.toString(), today, town->visitablePos().toString(), threat, guard * walls, need, cap);
 	}
+	if(params.raiderGuard && isMain(hero) && !town->getGarrisonHero())
+		if(const double need = std::min(raidersNear(town), static_cast<double>(hero->getArmyStrength()) / 12.0); need > 0)
+		{
+			const ObjectInstanceID heroId = hero->id;
+			leaveCheapest(heroId, town, need);
+			hero = ownHero(heroId);
+			if(!hero)
+				return;
+		}
 	if(params.lateGuard > 0 && isMain(hero) && !town->getGarrisonHero() && today >= 28 && oppositionHeroes > 0 && fieldStrength(hero) >= 2.0 * strongestFoe())
 	{
 		// (lateGuard) the cheapest creatures of an army that can spare them

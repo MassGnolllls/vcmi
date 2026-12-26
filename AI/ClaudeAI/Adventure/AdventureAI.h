@@ -556,6 +556,7 @@ private:
 	bool giveLead(const CGHeroInstance * carrier, const std::string & why); ///< (leadSwitch, massLead) this hero leads from now on; the better former leader comes to take command there
 	void planMeeting();     ///< (meetFoe) once a day: does the main hero go for an enemy hero on its way to a town of ours
 	int meetPlanned = -1;
+	int townlessLog = -1;
 	ObjectInstanceID meetEnemy; ///< (meetFoe) the hero it goes for ...
 	ObjectInstanceID meetTown;  ///< ... and the town that hero threatens
 	int meetType = -1;          ///< ... and its hero type
@@ -580,8 +581,11 @@ private:
 	double baseHuntLeft = 1e9;  ///< ... the fewest days that were left to it
 	int baseHuntGain = -100;    ///< ... and the day on which that was so
 	std::vector<std::pair<int3, int>> baseGivenUp; ///< (baseHunt) places it does not get to: until which day they do not count
-	bool huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target); ///< (baseHunt) the next stretch of the way to that place, or the guard that bars it
+	bool huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target, bool homeless = false); ///< (baseHunt) the next stretch of the way to that place, or the guard that bars it
 	BaseGuess guessBase() const; ///< (baseHunt) where in the land we have not seen the enemy's home most likely lies
+	double raidersNear(const CGTownInstance * town) const; ///< (raiderGuard) what holds that town against the small enemy heroes about, in troops behind its walls
+	double leaveCheapest(ObjectInstanceID heroId, const CGTownInstance * town, double need); ///< the hero leaves its cheapest creatures until the town holds so much; returns what it holds
+	void guardAgainstRaiders(ObjectInstanceID courier, const CGTownInstance * town); ///< (raiderGuard) a loaded courier leaves a small garrison
 	double strongestFoe() const; ///< the strongest enemy hero seen in the last three weeks and not beaten since, grown by three per cent a day
 	void logCapitalWatch(); ///< (log) once a day: what our capital holds, how far the leader is, which enemy heroes we know of and how far they are
 	ObjectInstanceID firstBarrier(const CGHeroInstance * hero, const int3 & goal, const CPathsInfo & paths) const; ///< (openRoad) the monsters that bar the way
