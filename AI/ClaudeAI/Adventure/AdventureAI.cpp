@@ -496,6 +496,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("supplyPack", supplyPack);
 	read("artRun", artRun);
 	read("stride", stride);
+	read("doorDusk", doorDusk);
 	read("supplyUpgradeDays", supplyUpgradeDays);
 	read("rallyMid", rallyMid);
 	read("reunite", reunite);
@@ -3948,6 +3949,28 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			}
 		}
 		const ResourceSet chest = params.buildPlanner ? cb->getResourceAmount() : ResourceSet();
+		if(params.doorDusk > 0 && hero && isMain(hero) && oppositionHeroes >= 0.9 * fieldStrength(hero))
+		{
+			// (doorDusk) the next step leads through a door: what waits behind it, and is there time to turn round?
+			CGPath route;
+			if(paths->getPath(route, best.tile) && route.nodes.size() >= 3)
+			{
+				const CGPathNode & door = route.nodes[route.nodes.size() - 2];
+				const CGPathNode & behind = route.nodes[route.nodes.size() - 3];
+				const bool through = behind.action == EPathNodeAction::TELEPORT_NORMAL || behind.action == EPathNodeAction::TELEPORT_BLOCKING_VISIT || behind.action == EPathNodeAction::TELEPORT_BATTLE;
+				if(through && door.turns == 0 && behind.turns == 0 && !cb->isVisible(behind.coord)
+					&& behind.moveRemains < params.doorDusk * hero->movementPointsLimit(true)
+					&& threatAt(hero->visitablePos(), ObjectInstanceID(), true) <= defenceAt(hero, hero->visitablePos()))
+				{
+					logAi->info("FairAI %s day %d: %s stops before the door at %s for the night - it does not see what is at %s, the strongest enemy hero counts %.0f, it %.0f", me.toString(), today,
+						hero->getNameTranslated(), door.coord.toString(), behind.coord.toString(), oppositionHeroes, fieldStrength(hero));
+					if(statsFile)
+						stats[phaseOf(today)]["doorDusk"] += 1;
+					activeHero = -1;
+					return;
+				}
+			}
+		}
 		const uint64_t seenBefore = gateway.discoveries();
 		bool sent = hero && stepTowards(hero, best.tile, *paths);
 		if(sent)
@@ -8005,7 +8028,7 @@ void AdventureAI::updateThreats()
 				{ return std::max(most, entry.first + (params.uniteWeek ? growth[entry.second] : 0.0)); });
 			if(largest >= std::max(3000.0, params.uniteBase * army))
 			{
-				auto way = computePaths(leader, false, 10);
+				auto way = computePaths(leader, false); // (as far as it looks ahead anyway: the ways are remembered for its next step)
 				const CGTownInstance * chosen = nullptr;
 				double best = 0;
 				double chosenLoad = 0;
