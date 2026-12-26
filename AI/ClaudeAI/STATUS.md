@@ -358,12 +358,16 @@ gemessene Funde auf der Karte, Markt als Teil des Plans) und sagt, was heute geb
 
 Allein auf der Karte, gepaart gegen die bisherige Bauordnung, alle Truppen (Helden und Garnisonen):
 
-| | Tag 15 | Tag 22 | Tag 29 | Tag 36 |
-|---|---|---|---|---|
-| S (18 Paare) | +10,3 ± 9,4 % | **+18,0 ± 7,4 %** | **+22,0 ± 6,3 %** | +15,5 ± 12,5 % |
-| M (8 Paare) | +17,5 ± 11,8 % | +17,4 ± 10,6 % | +16,8 ± 4,2 % | +1 ± 14 % |
+| | Tag 15 | Tag 22 | Tag 29 | Tag 36 | Tag 43 |
+|---|---|---|---|---|---|
+| S (18 Paare) | +4,4 ± 6,6 % | **+12,0 ± 5,7 %** | **+19,7 ± 5,2 %** | **+19,2 ± 9,4 %** | – |
+| M (18 Paare) | +9,9 ± 10,6 % | **+13,0 ± 5,7 %** | **+13,4 ± 4,6 %** | **+15,3 ± 9,6 %** | **+13,7 ± 7,6 %** |
 
-In ganzen Partien noch nicht bestätigt. Grenzwerte aus dem Planer: eine Goldmine ist im Mittel über 35 Tage 8.000 bis
+(Stand `p67`.) **Eigener Fehler bis `p66`:** Der Planer kannte nur die unmittelbaren Voraussetzungen. Neutrale Städte haben oft
+schon Behausungen, aber kein Fort; das Spiel verlangt es trotzdem vor jeder weiteren. Eine solche Stadt sollte 38 Tage lang
+„heute“ dieselbe Behausung bauen und baute nichts; auf M war der Vorsprung dadurch an Tag 36 und 43 weg (+1 und −5 %).
+
+In ganzen Partien noch nicht bestätigt (Test 22 läuft). Grenzwerte aus dem Planer: eine Goldmine ist im Mittel über 35 Tage 8.000 bis
 11.500 Truppen wert, 2.000 Gold 1.200 bis 1.900, Holz und Erz fast nichts.
 
 ### Kämpfe gegen Wachen (558 gleiche Kämpfe, Verlustanteil der Basis 0,164)
@@ -394,6 +398,14 @@ Einheit bekommt eine eigene Regel) −0,0104 ± 0,0051; beide zusammen nicht bes
 | `breakoutPause`, `searchFactor`, `searchEarly`, `searchEarlyWorth`, `breakoutWeek` | nach einem Durchbruch gleich weiter; Wert der Suche; billige Durchgänge ab Tag 3; Verluste an Wachen je Woche begrenzt |
 | `bookValue` | das Zauberbuch (500 Gold) ist dem Haupthelden den Heimweg wert: an Tag 22–36 hat er in 40–47 % der S-Partien keines |
 | `foeSigns` | unbekanntes Land bei Spuren des Gegners zählt mehr |
+| `supplyUpgrade`, `supplyUpgradeDays` | ein Kurier mit einfachen Wesen, deren aufgerüstete Art der Hauptheld führt, geht über eine Stadt, die sie aufrüstet (in einer Partie konnte der Hauptheld von 20.000 gebrachten nur 2.532 brauchen) |
+| `rallyMid 0` | Sammelzug nur noch vor der letzten Stadt des Gegners; bis dahin schickt jede Stadt ihren eigenen Kurier. Auf M ging ein Sammelzug acht Tage lang mit der Hälfte aller Truppen drei Städte ab, und der Hauptheld wartete |
+| `awaitTroops` | eine teure Wache (über 4 % des Heeres) wartet, wenn binnen drei Tagen ein Viertel mehr Truppen kommt |
+| `breakoutTowns`, `breakoutLossLate` | mit drei Städten kostet ein Durchgang höchstens 8 % (in drei Partien kosteten 20–49 Erzteufel 42.000 bis 44.000 für einen von mehreren Wegen) |
+| `tavernArmies 2`, `tavernArmyMin` | der Tavernenheld mit den brauchbarsten Truppen statt des ersten im Angebot (oft ein Nachrücker mit einem einzigen Wesen) |
+
+**Fehler behoben (`surrender 2`):** Kaufte sich der Hauptheld frei, wurde in der einen Runde bis zu seiner Rückkehr ein anderer
+Hauptheld – in einer Partie eine Sammlerin der Stufe 5 –, und das freigekaufte Heer von 303.000 ging an sie.
 
 `breakoutPause 0`, allein auf M: erkundet an Tag 43 +11,9 ± 3,6 Punkte (31 → 43 %), Städte +0,38 ± 0,35.
 

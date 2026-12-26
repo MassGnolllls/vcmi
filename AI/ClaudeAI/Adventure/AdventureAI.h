@@ -780,6 +780,11 @@ private:
 	bool campaignMode = false;   ///< the main hero is clearly the strongest force we know of (updateThreats; parameter leaderFocus)
 	bool refillMode = false; ///< campaign interrupted: the main hero fetches the troops that wait in our towns
 	ObjectInstanceID musterTown; ///< (muster) the town of ours whose troops the main hero is to fetch, however far it is
+	ObjectInstanceID uniteTown;  ///< (unite) the town the main hero goes to for the troops that wait there
+	int uniteDay = -100;         ///< (unite) the last day on which troops enough for it waited ...
+	ObjectInstanceID uniteGoal;  ///< (unite) the town or hero the main hero was last on its way to ...
+	int uniteGoalDay = -100;     ///< ... and the last day on which it had a way there
+	int uniteDays = 0;           ///< ... and how many days in a row
 	bool musterUrgent = false;   ///< (muster) more waits there than the main hero leads: nothing else is worth days now
 	int musterLog = -1;
 	/// this hero is the main hero on campaign: long marches, the enemy's towns first, no errands
