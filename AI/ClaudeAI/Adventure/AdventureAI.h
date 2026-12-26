@@ -537,6 +537,8 @@ private:
 	std::vector<SupplyRun> supplyOthers;                        ///< (supplyMax) further runs under way: `supply` is the one being looked at
 	bool carriesSupply(ObjectInstanceID id) const;              ///< is this hero the courier of a run?
 	bool courierCan(const CGTownInstance * town, const CGPathNode * node, double load, double army) const; ///< (uniteCourier) can somebody else bring what waits there to the main hero?
+	int baseHuntPause = -1;                                     ///< (baseHuntBar) no hunt before this day: there was no way on
+	int baseHuntDay = -100;                                     ///< (baseHunt) the last day on which the main hero had the enemy's home among its goals
 	int uniteCourierLog = -1;                                   ///< (uniteCourier) the day it was last logged
 	bool bringsSupply(ObjectInstanceID id) const;               ///< ... and still on its way to the main hero?
 	bool supplyComesFrom(ObjectInstanceID town) const;          ///< is a run from this town on the road?

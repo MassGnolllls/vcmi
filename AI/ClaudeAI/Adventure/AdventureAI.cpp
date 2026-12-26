@@ -526,11 +526,15 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("stride", stride);
 	read("doorDusk", doorDusk);
 	read("gateMark", gateMark);
+	read("guessFits", guessFits);
 	read("dwellingWorth", dwellingWorth);
 	read("uniteWar", uniteWar);
 	read("uniteCourier", uniteCourier);
+	read("uniteCourierHunt", uniteCourierHunt);
 	read("foeShare", foeShare);
+	read("duelUpper", duelUpper);
 	read("baseHuntPull", baseHuntPull);
+	read("baseHuntBar", baseHuntBar);
 	read("supplyUpgradeDays", supplyUpgradeDays);
 	read("rallyMid", rallyMid);
 	read("reunite", reunite);
@@ -8248,7 +8252,8 @@ void AdventureAI::updateThreats()
 					if(load < (town->id == before ? 0.67 : 1.0) * std::max(3000.0, (params.uniteBase + params.uniteNear * days) * army))
 						continue;
 					// (uniteCourier) from further away than this somebody else brings them, and the main hero goes on
-					if(params.uniteCourier > 0 && days > params.uniteCourier && !weaker && courierCan(town, node, load, army))
+					if(params.uniteCourier > 0 && days > params.uniteCourier && !weaker && (!params.uniteCourierHunt || today - baseHuntDay <= 1)
+						&& courierCan(town, node, load, army))
 					{
 						if(uniteCourierLog != today)
 							logAi->info("FairAI %s day %d: %.0f wait in %s, %.1f days away, now or when the week begins: a courier brings them, the main hero (%.0f) goes on", me.toString(), today,
@@ -8737,7 +8742,8 @@ double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObj
 			if(!unit.creature.hasValue())
 				continue;
 			const CCreature * type = unit.creature.toCreature();
-			const int count = upper ? unit.maxCount : params.foeShare > 0 ? std::max(1, static_cast<int>(std::lround(unit.minCount + params.foeShare * (unit.maxCount - unit.minCount))))
+			const int count = upper ? (params.duelUpper > 0 ? std::max(1, static_cast<int>(std::lround(unit.minCount + params.duelUpper * (unit.maxCount - unit.minCount)))) : unit.maxCount)
+				: params.foeShare > 0 ? std::max(1, static_cast<int>(std::lround(unit.minCount + params.foeShare * (unit.maxCount - unit.minCount))))
 				: std::max(1, (unit.minCount + unit.maxCount + 1) / 2);
 			if(type && count > 0)
 				stacks.push_back({type, type, count, BattleSide::DEFENDER, attack, defence});
@@ -8784,7 +8790,7 @@ double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObj
 	if(!likely.win || !worst.win)
 	{
 		if(shareOut)
-			*shareOut = 2.0; // (lost)
+			*shareOut = params.duelUpper > 0 && likely.win ? 1.5 : 2.0; // (lost; 1.5: won against what is likely, lost against the upper count - not to be sought, and nothing to run from)
 		return -1;
 	}
 	const double share = std::min(1.0, (0.7 * likely.lossShare + 0.3 * worst.lossShare) * magic);
@@ -9662,7 +9668,7 @@ std::optional<Target> AdventureAI::duelTarget(const CGHeroInstance * hero, const
 			t.description = "duel";
 			attack = t;
 		}
-		else if(share >= 0.95 && reaches(id, here))
+		else if(share >= (params.duelUpper > 0 ? 1.9 : 0.95) && reaches(id, here))
 			outmatched = boost::str(boost::format("hero at %s (forecast loss %s)") % object.visitablePos.toString() % (share > 1.0 ? std::string("all") : boost::str(boost::format("%.0f%%") % (100 * share))));
 	}
 	if(attack)
@@ -11126,6 +11132,22 @@ AdventureAI::BaseGuess AdventureAI::guessBase() const
 				for(int dx = -6; dx <= 6; ++dx)
 					if(cb->isInTheMap(place + int3(dx, dy, 0)))
 						unseen[index(place.x + dx, place.y + dy, place.z)] = 0;
+	if(params.guessFits)
+	{
+		// (guessFits) A town is seen as soon as one of its tiles is: its gate can only lie where the five tiles beside it, the
+		// row behind them and three more behind that are all unseen - not in a strip of rock or in a corner nobody can look into
+		std::vector<char> fits(count, 0);
+		for(int z = 0; z < size.z; ++z)
+			for(int y = 2; y < size.y; ++y)
+				for(int x = 2; x < size.x - 2; ++x)
+				{
+					bool all = true;
+					for(int dx = -2; dx <= 2 && all; ++dx)
+						all = unseen[index(x + dx, y, z)] && unseen[index(x + dx, y - 1, z)] && (std::abs(dx) > 1 || unseen[index(x + dx, y - 2, z)]);
+					fits[index(x, y, z)] = all;
+				}
+		unseen.swap(fits);
+	}
 	std::vector<double> mass(count, 0.0);
 	for(const auto & [weight, pos] : ranked)
 	{
@@ -11167,7 +11189,7 @@ bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths
 	if((params.baseHunt <= 0 && !homeless) || !hero || hero->inBoat())
 		return false;
 	const double own = fieldStrength(hero);
-	if(!homeless && own < params.baseHunt * oppositionHeroes)
+	if(!homeless && (own < params.baseHunt * oppositionHeroes || today < baseHuntPause))
 		return false;
 	const int3 size = cb->getMapSize();
 	const double dayTiles = std::max(12.0, hero->movementPointsLimit(true) / 100.0);
@@ -11223,7 +11245,7 @@ bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths
 	}
 	// how far it is from there to every tile, over land we know and land we do not (guards we would not beat bar it)
 	ReachMap toBase;
-	computeReach(toBase, place, own, 1e9);
+	computeReach(toBase, place, params.baseHuntBar ? 0.6 * own : own, 1e9);
 	const auto left = [&](const int3 & tile)
 	{
 		const float tiles = toBase.tiles[(static_cast<size_t>(tile.z) * size.y + tile.y) * size.x + tile.x];
@@ -11303,11 +11325,16 @@ bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths
 		baseHuntPlace = int3(-1, -1, -1);
 		return false;
 	}
+	baseHuntDay = today;
 	target.object = ObjectInstanceID();
 	target.loss = 0;
 	target.value = 4.0 * params.enemyTownValue * (1.0 + std::min(today, 140) / 28.0);
 	target.description = "base";
-	if(totalFree < total - 0.5)
+	// (baseHuntBar) the way ahead is as long with the guard as without it: what counts is whether there is a place to go on from
+	const double here0 = left(hero->visitablePos());
+	const bool ahead = best.x >= 0 && left(best) < here0 - 0.1;
+	const bool behind = params.baseHuntBar && bestFree.x >= 0 && left(bestFree) < std::min(here0, best.x >= 0 ? left(best) : 1e9) - 0.25;
+	if(totalFree < total - 0.5 || behind)
 	{
 		// a guard bars the shorter way
 		const ObjectInstanceID guard = firstBarrier(hero, bestFree, paths);
@@ -11329,6 +11356,14 @@ bool AdventureAI::huntBase(const CGHeroInstance * hero, const CPathsInfo & paths
 				return true;
 			}
 		}
+	}
+	if(params.baseHuntBar && !ahead && !homeless)
+	{
+		// no place to go on from: a guard it does not beat today bars the way, or the land ends here
+		baseHuntPause = today + 3;
+		logAi->info("FairAI %s day %d: %s finds no way on to %s from %s (%.1f days left as the crow walks) - it goes about its work for three days", me.toString(), today,
+			hero->getNameTranslated(), place.toString(), hero->visitablePos().toString(), here0);
+		return false;
 	}
 	if(best.x < 0 || best == hero->visitablePos() || threatAt(best, ObjectInstanceID(), true) > defenceAt(hero, best))
 		return false;
