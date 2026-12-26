@@ -10,6 +10,7 @@
 #include "GoblinPlan.h"
 #include "Deployment.h"
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include "../Combat/CombatSim.h"
 #include "../Combat/SpellSim.h"
@@ -481,6 +482,9 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("searchDay", searchDay);
 	read("searchFactor", searchFactor);
 	read("breakoutPause", breakoutPause);
+	read("bookValue", bookValue);
+	read("courierHolds", courierHolds);
+	read("supplyMax", supplyMax);
 	read("buildPlanner", buildPlanner);
 	read("planDays", planDays);
 	read("planRipe", planRipe);
@@ -489,7 +493,10 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("planFirst", planFirst);
 	read("planFindWood", planFindWood);
 	read("planFindGold", planFindGold);
+	read("planFindRare", planFindRare);
 	read("planExtra", planExtra);
+	read("planLearn", planLearn);
+	read("planDump", planDump);
 	read("foeSigns", foeSigns);
 	read("worstCaseRatio", worstCaseRatio);
 	read("boatGuards", boatGuards);
@@ -911,7 +918,7 @@ void AdventureAI::chooseMainHero()
 	{
 		if(hero->isGarrisoned() && hero->getVisitedTown() == nullptr)
 			continue;
-		if(supply && supply->courier == hero->id && current)
+		if(carriesSupply(hero->id) && current)
 			continue; // carries the leader's troops: no candidate for the lead
 		if(params.relayChain && current && hero->id != mainHero && chainLinkOf(hero->id))
 			continue; // (relayChain) a link with its load is no leader: the load is on its way to one
@@ -966,6 +973,7 @@ void AdventureAI::chooseMainHero()
 	// The leader fell while a courier was on its way: if the courier leads now, its run is over.
 	// (It used to go on "delivering" to itself - and asking the server to merge a stack with itself
 	// kills the game: the engine does not check for that.)
+	supplyOthers.erase(std::remove_if(supplyOthers.begin(), supplyOthers.end(), [this](const SupplyRun & run) { return run.courier == mainHero; }), supplyOthers.end());
 	if(supply && supply->courier == mainHero)
 	{
 		logAi->debug("FairAI %s day %d: supply run ended (the courier leads now)", me.toString(), today);
@@ -1100,7 +1108,7 @@ void AdventureAI::updateSecondLeaders()
 	{
 		for(const auto * hero : perception.ownHeroes())
 		{
-			if(hero->id == mainHero || (supply && supply->courier == hero->id))
+			if(hero->id == mainHero || carriesSupply(hero->id))
 				continue;
 			const double strength = fieldStrength(hero);
 			// (a leader keeps its role down to three quarters of the bar: no change of rules after every fight)
@@ -1305,6 +1313,8 @@ int AdventureAI::travelHorizon(const CGHeroInstance * hero) const
 		return std::max(params.maxTravelTurns, 6); // (wardens) the town to hold next may lie a week behind the front
 	if(supply && supply->courier == hero->id)
 		return std::max(params.maxTravelTurns, params.supplyDays + (supply->extended ? 4 : 1));
+	if(carriesSupply(hero->id))
+		return std::max(params.maxTravelTurns, params.supplyDays + 1);
 	// (scoutAll) a scout goes as far as there is land to see
 	if(params.scoutAll && scoutsToday.count(hero->id))
 		return std::max(params.maxTravelTurns, params.scoutHorizon);
@@ -1321,6 +1331,7 @@ bool AdventureAI::campaign(const CGHeroInstance * hero) const
 void AdventureAI::playTurn()
 {
 	const auto turnStart = std::chrono::steady_clock::now();
+	const std::clock_t turnWork = std::clock();
 	today = cb->getDate(Date::DAY);
 	weeklyReport(); // close the previous week before playing days 8, 15, 22, ...
 	if(params.scouts < 0)
@@ -1625,9 +1636,13 @@ void AdventureAI::playTurn()
 		}
 	}
 
-	auto timeLeft = [&turnStart]()
+	auto timeLeft = [&turnStart, turnWork]()
 	{
-		return std::chrono::duration<double>(std::chrono::steady_clock::now() - turnStart).count() < TURN_TIME_BUDGET_SEC;
+		// What counts is the time this program has worked, not the time that has passed: on a machine busy with other
+		// things the clock ended turns early, and the same game took another course (test bench, 26.12.2026: two
+		// processors, ten programs). Whatever the machine does, a turn ends after four minutes.
+		return static_cast<double>(std::clock() - turnWork) / CLOCKS_PER_SEC < TURN_TIME_BUDGET_SEC
+			&& std::chrono::duration<double>(std::chrono::steady_clock::now() - turnStart).count() < 8 * TURN_TIME_BUDGET_SEC;
 	};
 
 	if(const auto * main = ownHero(mainHero))
@@ -1670,7 +1685,7 @@ void AdventureAI::playTurn()
 		return (ha ? ha->getTotalStrength() : 0) > (hb ? hb->getTotalStrength() : 0);
 	});
 	planRally();
-	planSupplyRun();
+	planSupplyRuns();
 	planChain(false); // (relayChain) the posts follow where the main hero stands now
 	pendingCollectors.clear();
 	if(params.routePickup == 17 || params.routePickup == 18)
@@ -1697,7 +1712,7 @@ void AdventureAI::playTurn()
 			playClassHeir(id);
 			continue;
 		}
-		if(supply && supply->courier == id)
+		if(carriesSupply(id))
 		{
 			playHero(id);
 			continue;
@@ -2172,6 +2187,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 	ObjectInstanceID portalPickup;
 	int3 portalRoute(-1);
 	const bool checkPortals = params.gateSearch & (65536 | 131072 | 262144);
+	focusSupply(heroId);
 	if(params.artifactCare)
 		arrangeArtifacts(ownHero(heroId));
 	battleWear.erase(heroId); // (artSwap) what was put on for a battle is gone again: put on anew before the next one
@@ -2389,6 +2405,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			enemyOutOfReach = known && !reach && hero->inBoat();
 		}
 		std::shared_ptr<CPathsInfo> stagePaths;
+		focusSupply(heroId);
 		auto targets = supply && supply->courier == heroId ? supplyTargets(hero, *paths, stagePaths) : collectTargets(hero, *paths, *freePaths, tripFromTown);
 		if(stagePaths)
 			paths = std::move(stagePaths);
@@ -3724,9 +3741,18 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				}
 			}
 		}
+		const ResourceSet chest = params.buildPlanner ? cb->getResourceAmount() : ResourceSet();
 		bool sent = hero && stepTowards(hero, best.tile, *paths);
 		if(sent)
 			gateway.waitTillFree();
+		if(params.buildPlanner && sent)
+		{
+			// (buildPlanner) what the map gives us - piles, chests, what guards leave behind: the plan learns from it
+			const ResourceSet now = cb->getResourceAmount();
+			for(int r = 0; r < plan::RESOURCES; ++r)
+				if(const int more = now[GameResID(r)] - chest[GameResID(r)]; more > 0)
+					findsByDay[today][r] += static_cast<float>(more);
+		}
 		activeHero = -1;
 		if(!screen.singles.empty() || !screen.original.empty())
 			regroupGoblins(heroId, screen);
@@ -7615,7 +7641,7 @@ void AdventureAI::updateThreats()
 			// (what a courier is bringing is not fetched; the town the leader stands in needs no march)
 			auto open = [&](const CGTownInstance * town)
 			{
-				return leader->getVisitedTown() != town && !(supply && !supply->returning && !supply->waiting && supply->town == town->id);
+				return leader->getVisitedTown() != town && !supplyComesFrom(town->id);
 			};
 			const CGTownInstance * chosen = nullptr;
 			double chosenStock = 0;
@@ -9009,7 +9035,7 @@ void AdventureAI::courierCareFor(const CGHeroInstance * hero, const CPathsInfo &
 	stay = false;
 	if(!params.courierCare || !hero || isMain(hero))
 		return;
-	const bool courier = (supply && supply->courier == hero->id) || upgradeErrands.count(hero->id);
+	const bool courier = carriesSupply(hero->id) || upgradeErrands.count(hero->id);
 	if(!courier)
 		return;
 	const double own = fieldStrength(hero);
@@ -9230,7 +9256,7 @@ const CGHeroInstance * AdventureAI::collectorForDetour(const Target & stop)
 		if(pos.z != stop.tile.z || std::max(std::abs(pos.x - stop.tile.x), std::abs(pos.y - stop.tile.y)) > 5
 			|| leads(other) || isWarden(other) || townGuards.count(id) || upgradeErrands.count(id)
 			|| other->inBoat() || other->isGarrisoned() || !other->movementPointsRemaining()
-			|| (supply && supply->courier == id) || (chainActive && chainLinkOf(id)))
+			|| carriesSupply(id) || (chainActive && chainLinkOf(id)))
 			continue;
 		const auto paths = computePaths(other, false);
 		const auto * dest = paths->getPathInfo(stop.tile);
@@ -9269,7 +9295,7 @@ std::optional<Target> AdventureAI::mustPickTarget(const CGHeroInstance * hero, c
 	const bool firstWeek = today <= 7;
 	if(!firstWeek && isMain(hero))
 		return std::nullopt; // (rule 3) from day 8 on the main hero follows its own way
-	if(supply && supply->courier == hero->id)
+	if(carriesSupply(hero->id))
 		return std::nullopt; // (rule 3) the courier brings the main hero its troops first
 	const bool tryValue = params.routePickup >= 14 && params.routePickup <= 18 && !firstWeek
 		&& !leads(hero) && !hero->inBoat() && !upgradeErrands.count(hero->id) && !(chainActive && chainLinkOf(hero->id));
@@ -9459,7 +9485,7 @@ std::optional<Target> AdventureAI::mustPickTarget(const CGHeroInstance * hero, c
 						const auto * other = ownHero(id);
 						if(!other || other->isGarrisoned() || other->inBoat() || !other->movementPointsRemaining()
 							|| leads(other) || isWarden(other) || townGuards.count(id) || upgradeErrands.count(id)
-							|| (supply && supply->courier == id) || (chainActive && chainLinkOf(id))
+							|| carriesSupply(id) || (chainActive && chainLinkOf(id))
 							|| failedToday.count({id.getNum(), item.tile}) || mustPickTried.count({id.getNum(), item.object.getNum()}))
 							continue;
 						const int3 base = other->visitablePos();
@@ -9575,7 +9601,7 @@ double AdventureAI::fetchFactor(const CGHeroInstance * hero) const
 	if(params.couriers && perception.ownHeroes().size() > 1)
 		return 0.35;
 	// - while a supply run is really on its way; troops that no courier can bring are the leader's to fetch
-	if(params.supplyRuns && supply && !supply->returning && !supply->waiting)
+	if(params.supplyRuns && supplyUnderWay())
 		return 0.35;
 	return 1.0;
 }
@@ -10208,6 +10234,94 @@ double AdventureAI::siegeOverhead(const CGHeroInstance * hero, int fortLevel) co
 	return std::min(1.0, hpLoss / totalHp) * static_cast<double>(hero->getArmyStrength());
 }
 
+bool AdventureAI::carriesSupply(ObjectInstanceID id) const
+{
+	return (supply && supply->courier == id)
+		|| std::any_of(supplyOthers.begin(), supplyOthers.end(), [id](const SupplyRun & run) { return run.courier == id; });
+}
+
+bool AdventureAI::bringsSupply(ObjectInstanceID id) const
+{
+	return (supply && supply->courier == id && !supply->returning)
+		|| std::any_of(supplyOthers.begin(), supplyOthers.end(), [id](const SupplyRun & run) { return run.courier == id && !run.returning; });
+}
+
+bool AdventureAI::supplyComesFrom(ObjectInstanceID town) const
+{
+	return (supply && !supply->returning && !supply->waiting && supply->town == town)
+		|| std::any_of(supplyOthers.begin(), supplyOthers.end(), [town](const SupplyRun & run) { return run.town == town && !run.returning && !run.waiting; });
+}
+
+bool AdventureAI::supplyUnderWay() const
+{
+	return (supply && !supply->returning && !supply->waiting)
+		|| std::any_of(supplyOthers.begin(), supplyOthers.end(), [](const SupplyRun & run) { return !run.returning && !run.waiting; });
+}
+
+void AdventureAI::focusSupply(ObjectInstanceID courier)
+{
+	if(supplyOthers.empty() || (supply && supply->courier == courier))
+		return;
+	for(SupplyRun & run : supplyOthers)
+		if(run.courier == courier)
+		{
+			if(supply)
+				std::swap(run, *supply);
+			else
+			{
+				supply = run;
+				run.courier = ObjectInstanceID();
+			}
+			break;
+		}
+	supplyOthers.erase(std::remove_if(supplyOthers.begin(), supplyOthers.end(), [](const SupplyRun & run) { return !run.courier.hasValue(); }), supplyOthers.end());
+}
+
+void AdventureAI::planSupplyRuns()
+{
+	if(params.supplyMax <= 1)
+	{
+		planSupplyRun();
+		return;
+	}
+	// (supplyMax) Several couriers at once, one for each town that holds enough. The code of a run knows the run in
+	// `supply`; the others stand aside in `supplyOthers` and take their turn (focusSupply).
+	std::vector<SupplyRun> open;
+	if(supply)
+		open.push_back(*supply);
+	open.insert(open.end(), supplyOthers.begin(), supplyOthers.end());
+	std::vector<SupplyRun> kept;
+	bool possible = false;
+	for(size_t i = 0; i < open.size(); ++i)
+	{
+		supply = open[i];
+		supplyOthers = kept;
+		supplyOthers.insert(supplyOthers.end(), open.begin() + i + 1, open.end());
+		planSupplyRun();
+		possible = possible || supplyPossible;
+		if(supply)
+			kept.push_back(*supply);
+	}
+	while(static_cast<int>(kept.size()) < params.supplyMax)
+	{
+		supply.reset();
+		supplyOthers = kept;
+		planSupplyRun();
+		possible = possible || supplyPossible;
+		if(!supply)
+			break;
+		kept.push_back(*supply);
+	}
+	supply.reset();
+	supplyOthers.clear();
+	if(!kept.empty())
+	{
+		supply = kept.front();
+		supplyOthers.assign(kept.begin() + 1, kept.end());
+	}
+	supplyPossible = possible;
+}
+
 void AdventureAI::planSupplyRun()
 {
 	// Supply runs: what has grown in a town is brought to the main hero by a hero that stands in
@@ -10381,6 +10495,12 @@ void AdventureAI::planRally()
 	// (rallyMeet 2) A supply run that has waited two days - no way to the leader, or no safe road - is
 	// taken over: its courier holds the load and is the rally's hero from now on (the rally's rules for
 	// the road, the waiting place and the meeting with the main hero apply).
+	for(const SupplyRun & run : supplyOthers)
+		if(run.waiting && !run.loading && !run.returning && today - run.startDay >= 2)
+		{
+			focusSupply(run.courier); // (supplyMax) the run that waits is the one to take over
+			break;
+		}
 	if(params.rallyMeet >= 2 && leader && supply && supply->waiting && !supply->loading && !supply->returning && today - supply->startDay >= 2
 		&& (params.rally >= 2 || lastTown))
 	{
@@ -10404,7 +10524,7 @@ void AdventureAI::planRally()
 	// was not safe with 9,000, 36,000 to 82,000 waited at home and the main hero led 22,000 for eleven days (logged game
 	// 1808/4, days 21 to 32). If what waits at home is worth a rally, the run is over and its hero is free.
 	const bool stuck = params.rallyTakes && supply && supply->waiting && !supply->loading && !supply->returning && today - supply->startDay >= 2;
-	if(!leader || today < params.rallyDay || (supply && !stuck) || today - rallyDoneDay < (closing ? 3 : 7))
+	if(!leader || today < params.rallyDay || (supply && !stuck && params.supplyMax <= 1) || today - rallyDoneDay < (closing ? 3 : 7))
 		return;
 	if(params.rally < 3 && std::max(mainSlackDays, idleDays) < params.rallySlack)
 		return;
@@ -10670,7 +10790,7 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 				|| (rally->visited.count(other->id) && !rally->called) || threatAt(other->visitablePos(), ObjectInstanceID(), true) > 0)
 				continue;
 			const CGHeroInstance * gate = other->getVisitingHero();
-			if(gate && (gate->tempOwner != me || gate->id == mainHero || leads(gate) || (supply && supply->courier == gate->id)))
+			if(gate && (gate->tempOwner != me || gate->id == mainHero || leads(gate) || carriesSupply(gate->id)))
 				continue;
 			const double here = townTroops(other, hero) + (gate ? transferGain(hero, gate) : 0.0);
 			if(here < worth)
@@ -10885,6 +11005,10 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 		const CGHeroInstance * carrier = town->getVisitingHero();
 		if(carrier && (carrier->tempOwner != me || carrier->id == mainHero))
 			continue; // the leader itself is here (or a guest): it takes what it needs
+		// (supplyMax) another courier waits here, or is on its way to load here
+		if(!supplyOthers.empty() && ((carrier && carriesSupply(carrier->id))
+			|| std::any_of(supplyOthers.begin(), supplyOthers.end(), [town](const SupplyRun & run) { return run.loading && run.town == town->id; })))
+			continue;
 		if(carrier && classHeir.hasValue() && carrier->id == classHeir)
 			continue; // (leadClass 3) the hero hired to lead stands in the gate: it leaves today, and it carries nothing
 		if(!carrier)
@@ -11006,7 +11130,7 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 			for(const auto * candidate : perception.ownHeroes())
 			{
 				if(candidate->id == mainHero || leads(candidate) || candidate->isGarrisoned() || candidate->getVisitedTown() == bestTown
-					|| static_cast<double>(candidate->getArmyStrength()) >= params.heavyPartValue || candidate->id == classHeir)
+					|| static_cast<double>(candidate->getArmyStrength()) >= params.heavyPartValue || candidate->id == classHeir || carriesSupply(candidate->id))
 					continue;
 				auto way = computePaths(candidate, false);
 				const CGPathNode * node = way->getPathInfo(bestTown->visitablePos());
@@ -11890,7 +12014,7 @@ void AdventureAI::formWardens()
 	for(const CGHeroInstance * candidate : {best->getGarrisonHero(), best->getVisitingHero()})
 	{
 		if(!candidate || candidate->tempOwner != me || candidate->id == mainHero || leads(candidate)
-			|| (chainActive && chainLinkOf(candidate->id)) || (supply && supply->courier == candidate->id))
+			|| (chainActive && chainLinkOf(candidate->id)) || carriesSupply(candidate->id))
 			continue;
 		taker = candidate;
 		break;
@@ -12360,7 +12484,7 @@ void AdventureAI::planChain(bool morning)
 	std::vector<const CGHeroInstance *> pool;
 	for(const auto * hero : perception.ownHeroes())
 	{
-		if(hero->id == mainHero || leads(hero) || isWarden(hero) || (supply && supply->courier == hero->id))
+		if(hero->id == mainHero || leads(hero) || isWarden(hero) || carriesSupply(hero->id))
 			continue;
 		// (wardens) the hero hired for a town's second line waits there for it
 		if(wardenCall.hasValue() && hero->getVisitedTown() && hero->getVisitedTown()->id == wardenCall && !chainLinkOf(hero->id))
@@ -13106,6 +13230,19 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 				node && node->reachable() ? "reachable" : "unreachable", node ? static_cast<int>(node->accessible) : -1,
 				node ? static_cast<int>(node->action) : -1, node ? static_cast<int>(node->turns) : -1);
 		supplyLog = today;
+		// (courierHolds) No way at the moment - a hero of ours stands in a gap or on the far side of a gate -, and
+		// nothing threatens this place: the load stays where it is and goes on tomorrow, up to three days
+		if(params.courierHolds && step < 0 && !unsafe && leader && !hero->getVisitedTown() && !(params.safeParts && node && node->reachable())
+			&& threatAt(hero->visitablePos(), ObjectInstanceID(), true) <= cargo)
+		{
+			if(supply->holdDay != today)
+			{
+				supply->holds = supply->holdDay == today - 1 ? supply->holds + 1 : 1;
+				supply->holdDay = today;
+			}
+			if(supply->holds <= 3)
+				return targets;
+		}
 	}
 	// to a town of ours: the one it came from, else the nearest
 	if(hero->getVisitedTown())
@@ -14285,7 +14422,13 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 			if(town->id == musterTown)
 				value = troops * params.goldPerArmyValue * params.reinforceFactor * armyFactor * std::max(reinforcementBoost(troops), params.musterBoost);
 			if(!hero->hasSpellbook() && town->hasBuilt(BuildingID::MAGES_GUILD_1))
-				value += 300;
+			{
+				// (bookValue) a leader without a book of spells: worth a way home while home is near
+				if(params.bookValue > 0 && leads(hero) && spendable()[GameResID::GOLD] >= GameConstants::SPELLBOOK_GOLD_COST + 500)
+					value += params.bookValue + 0.06 * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
+				else
+					value += 300;
+			}
 			// (magicFocus) spells waiting in the guild for a hero that can learn them
 			if(params.magicFocus)
 				value += 600.0 * unlearnedGuildLevels(hero, town);
@@ -14423,7 +14566,7 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 				return arts;
 			// the main hero walks back for troops only as far as it needs them; the others bring them anyway
 			// - but a courier on its supply run is met halfway: both walking, the gap closes twice as fast
-			const bool courier = (supply && supply->courier == other->id && !supply->returning) || chained; // (relayChain: a link that waits with its load is met like a courier)
+			const bool courier = bringsSupply(other->id) || chained; // (relayChain: a link that waits with its load is met like a courier)
 			// (rallyMeet) the rally's hero with its load: met like a courier, and the load counts like the stock
 			// that calls the main hero home (muster) - it is a good part of the army that is to win the war
 			if(main && !second && rallyMeetGain(hero) > 0 && rally->hero == other->id)
@@ -16332,6 +16475,9 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				if(const auto * courier = ownHero(supply->courier))
 					waitingAtHome += transferGain(hero, courier);
 			}
+			for(const SupplyRun & run : supplyOthers)
+				if(const auto * courier = ownHero(run.courier); courier && !run.returning && courier != hero)
+					waitingAtHome += transferGain(hero, courier);
 			const double readyLimit = params.breakoutReady * static_cast<double>(hero->getArmyStrength());
 			if(deferred > 0 && waitingAtHome < readyLimit && waitingAtHome + deferred >= readyLimit
 				&& reserveLogDay != today && logAi->isDebugEnabled())
@@ -18570,7 +18716,7 @@ void AdventureAI::onHeroExchange(ObjectInstanceID first, ObjectInstanceID second
 		logAi->debug("FairAI %s day %d: exchange from %d to %d, leader %d, reserved %d, unreserved %.0f, forecast %.0f, net %.0f",
 			me.toString(), today, giver.getNum(), receiver.getNum(), receiver == mainHero ? 1 : 0, reservedLoad ? 1 : 0,
 			unreserved, expected, static_cast<double>(now->getArmyStrength()) - static_cast<double>(before));
-		if(receiver == mainHero && supply && !supply->returning && supply->courier == giver && now->getArmyStrength() > before)
+		if(receiver == mainHero && bringsSupply(giver) && now->getArmyStrength() > before)
 			logAi->debug("FairAI %s day %d: direct courier gain %llu at meeting", me.toString(), today,
 				static_cast<unsigned long long>(now->getArmyStrength() - before));
 		logAi->debug("FairAI %s: hero meeting, expected gain %.0f, army value %llu -> %llu%s", me.toString(), expected,
@@ -18986,7 +19132,7 @@ void AdventureAI::recruitInTown(const CGTownInstance * town, const CArmedInstanc
 		if(params.firstShooter && level == firstShooterLevel(town) && target->ID == Obj::HERO && target != town->getUpperArmy())
 		{
 			const auto * buyer = dynamic_cast<const CGHeroInstance *>(target);
-			if(buyer && !isMain(buyer) && !(supply && supply->courier == buyer->id))
+			if(buyer && !isMain(buyer) && !carriesSupply(buyer->id))
 				target = town->getUpperArmy();
 		}
 		// (armyFit) troops that do not fit the hero's army stay in the garrison: they hold the town
@@ -20549,7 +20695,7 @@ void AdventureAI::manageTownVisit(const CGHeroInstance * hero, const CGTownInsta
 			recruitInTown(town, hero, economy.rho > 1.5 ? 0 : 1000);
 		pickBestCreatures(hero, town);
 	}
-	else if(params.secondArmy && !(supply && supply->courier == hero->id))
+	else if(params.secondArmy && !carriesSupply(hero->id))
 	{
 		// (secondArmy) What waits in this town makes this hero the leader of a second army, or keeps
 		// it one: it takes the best of it. Not while the main hero stands here - that one chooses first.
@@ -21027,7 +21173,7 @@ std::set<CreatureID> AdventureAI::firstShooterKinds() const
 
 void AdventureAI::leaveFirstShooters(const CGHeroInstance * hero, const CGTownInstance * town)
 {
-	if(!params.firstShooter || !hero || !town || isMain(hero) || (supply && supply->courier == hero->id))
+	if(!params.firstShooter || !hero || !town || isMain(hero) || carriesSupply(hero->id))
 		return;
 	// (upgradeRun) the main hero's plain shooters it carries are upgraded and brought back by this hero
 	if(params.upgradeRun && upgradeErrands.count(hero->id))
@@ -23538,7 +23684,7 @@ void AdventureAI::manageTowns(bool endOfTurn)
 				}
 			}
 			const CGHeroInstance * visitor = town->getVisitingHero();
-			if(blocked > 0 && visitor && visitor->tempOwner == me && visitor->id != mainHero && !(supply && supply->courier == visitor->id))
+			if(blocked > 0 && visitor && visitor->tempOwner == me && visitor->id != mainHero && !carriesSupply(visitor->id))
 				recruitInTown(town, visitor, reserve);
 			else if(!visitor && endOfTurn && blocked >= params.heavyPartValue && town->hasBuilt(BuildingID::TAVERN)
 				&& static_cast<int>(perception.ownHeroes().size()) < params.maxHeroes

@@ -519,8 +519,17 @@ private:
 		int extraThrough = -1;
 		bool fortified = false; ///< Revalidate a planned handoff under the town walls on every step.
 		std::optional<int3> deliveryStage; ///< A safe overnight stop off the direct route, never a permission to enter the gate.
+		int holdDay = -1;     ///< (courierHolds) the last day it stayed on the road because there was no way ...
+		int holds = 0;        ///< ... and how many days in a row
 	};
 	std::optional<SupplyRun> supply;
+	std::vector<SupplyRun> supplyOthers;                        ///< (supplyMax) further runs under way: `supply` is the one being looked at
+	bool carriesSupply(ObjectInstanceID id) const;              ///< is this hero the courier of a run?
+	bool bringsSupply(ObjectInstanceID id) const;               ///< ... and still on its way to the main hero?
+	bool supplyComesFrom(ObjectInstanceID town) const;          ///< is a run from this town on the road?
+	bool supplyUnderWay() const;                                ///< is any run on the road?
+	void focusSupply(ObjectInstanceID courier);                 ///< makes the run of this courier the one being looked at
+	void planSupplyRuns();
 	/// (rally) one hero collects what waits in our towns and brings all of it to the main hero
 	struct Rally
 	{
@@ -868,13 +877,15 @@ private:
 	void updateBuildPlan();                                     ///< fills the planner with what we know and looks for the best orders
 	bool buildByPlan(const CGTownInstance * town);              ///< builds what the plan says for this town today; false: it has nothing to say
 	plan::Planner townPlanner;
-	std::map<ObjectInstanceID, std::vector<std::pair<int, int>>> planItems; ///< by town: the buildings still missing, best first, and whether their price is kept back
+	std::map<ObjectInstanceID, std::vector<std::pair<int, int>>> planItems; ///< by town: the buildings still missing, best first; 1 their price is kept back, 2 gold may buy what is missing, 4 adds to growth or income
 	std::vector<ObjectInstanceID> planTowns;                    ///< which town chooses first
 	std::map<ObjectInstanceID, BuildingID> planToday;           ///< what goes up today
 	ResourceSet planHeld;                                       ///< what is kept back for the buildings of the next days
 	int planHeldDay = -100;
+	std::map<GameResID, int> planBought;                        ///< wood, ore ... that today's buildings lack and the plan pays for in gold
 	int planLogDay = -1;
 	int planThoroughDay = -1;
+	std::map<int, plan::Res> findsByDay;                        ///< by day: what our heroes brought home from the map
 	void tradeGoldForBlocked(const IMarket * market, int64_t spare); ///< (tradeRule 3) gold for the resources that our best blocked buildings and creatures lack
 	ResourceSet resourcesStillNeeded() const;                   ///< (tradeRule 3) what the buildings missing in our towns and two weeks of creatures cost, without gold
 	// ---- (skillArtifacts) owner's rule of 6.12.2026 01:51

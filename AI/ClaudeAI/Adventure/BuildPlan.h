@@ -13,7 +13,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <istream>
 #include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -51,7 +53,15 @@ struct Building
 	int hordeLevel = -1;   ///< a building that adds to the growth of one level ...
 	float horde = 0;       ///< ... by this much a week
 	bool capitol = false;  ///< one in the whole realm
+	bool market = false;   ///< a place that trades resources: the more of them, the better the rates
 	float extra = 0;       ///< what it is worth besides, in army value, from the day it stands
+
+	/// does it add to growth or income (or stand in the way of what does)?
+	bool counts() const
+	{
+		return level >= 0 || walls > 0 || hordeLevel >= 0 || capitol || market
+			|| std::any_of(income.begin(), income.end(), [](float x) { return x > 0; });
+	}
 };
 
 struct Kind
@@ -85,6 +95,7 @@ struct State
 	Res finds{};                        ///< a day, expected from the map
 	Res later{};                        ///< a day, from laterDay on: mines we do not hold yet but count on
 	int laterDay = 0;
+	int fadeDay = 28;                   ///< after this day of the game the map gives half of `finds`
 	std::vector<Town> towns;
 	std::vector<std::array<float, LEVELS>> plain; ///< by faction: creatures of the plain kind we already have
 	double army = 0;                    ///< army value of all our troops today
@@ -94,6 +105,7 @@ struct Order
 {
 	std::vector<std::vector<uint8_t>> items; ///< by town: indices into the faction's buildings, best first
 	std::vector<uint64_t> hold;              ///< by town: buildings whose price is kept back until they are paid
+	std::vector<uint64_t> buy;               ///< by town: buildings for which gold may buy the wood, ore ... that is missing
 	std::vector<uint8_t> towns;              ///< which town chooses first
 };
 
@@ -101,6 +113,7 @@ struct Step
 {
 	std::vector<int> build;  ///< by town: index of the building that goes up today, -1 none
 	Res held{};              ///< kept back at the end of the day
+	Res bought{};            ///< to be bought on the market for today's buildings
 };
 
 struct Outcome
@@ -118,6 +131,7 @@ public:
 	static constexpr int SPELL = 2000; ///< length of one short search
 	std::vector<Faction> factions;
 	State state;
+	Res price{250, 500, 250, 500, 500, 500, 1}; ///< what the market reckons a unit is worth, in gold
 	int days = 35;
 	double endWeight = 7;     ///< what the last day and the growth after it count, in days
 	int ripeDay = 21;         ///< a day of the game before this one counts less: day / ripeDay
@@ -171,6 +185,7 @@ public:
 		const size_t n = state.towns.size();
 		order.items.resize(n);
 		order.hold.resize(n, 0);
+		order.buy.resize(n, 0);
 		if(order.towns.size() != n)
 		{
 			order.towns.resize(n);
@@ -216,6 +231,7 @@ public:
 		std::array<int, 16> walls{};
 		Res halls{};
 		bool capitol = false;
+		int markets = 0;
 		const size_t towns = std::min<size_t>(n, 16);
 		for(size_t t = 0; t < towns; ++t)
 		{
@@ -228,6 +244,7 @@ public:
 				{
 					walls[t] = std::max(walls[t], all[b].walls);
 					capitol = capitol || all[b].capitol;
+					markets += all[b].market ? 1 : 0;
 					for(int r = 0; r < RESOURCES; ++r)
 						halls[r] += all[b].income[r];
 				}
@@ -243,7 +260,7 @@ public:
 			const int day = state.day + d;
 			if(d > 0)
 			{
-				const float fade = day <= 28 ? 1.0f : 0.5f;
+				const float fade = day <= state.fadeDay ? 1.0f : 0.5f;
 				for(int r = 0; r < RESOURCES; ++r)
 					have[r] += halls[r] + state.income[r] + state.finds[r] * fade + (day >= state.laterDay ? state.later[r] : 0.0f);
 				if(day % 7 == 1)
@@ -271,8 +288,28 @@ public:
 							rest = false;
 							break;
 						}
-					if(rest && have[GOLD] - held[GOLD] >= building.cost[GOLD])
+					// what the market asks for the rest that is missing
+					double trade = 0;
+					if(!rest && markets > 0 && (order.buy[t] & bit))
 					{
+						const double rate = std::min(0.05 * (markets + 1), 0.5);
+						for(int r = 0; r < GOLD; ++r)
+							if(const float lack = building.cost[r] - std::max(0.0f, have[r] - held[r]); building.cost[r] > 0 && lack > 0)
+								trade += std::ceil(lack) * price[r] / rate;
+					}
+					if((rest || trade > 0) && have[GOLD] - held[GOLD] >= building.cost[GOLD] + trade)
+					{
+						if(trade > 0)
+						{
+							for(int r = 0; r < GOLD; ++r)
+								if(const float lack = building.cost[r] - std::max(0.0f, have[r] - held[r]); building.cost[r] > 0 && lack > 0)
+								{
+									have[r] += std::ceil(lack);
+									if(d == 0)
+										out.today.bought[r] += std::ceil(lack);
+								}
+							have[GOLD] -= static_cast<float>(trade);
+						}
 						built[t] |= bit;
 						for(int r = 0; r < RESOURCES; ++r)
 						{
@@ -281,6 +318,7 @@ public:
 						}
 						walls[t] = std::max(walls[t], building.walls);
 						capitol = capitol || building.capitol;
+						markets += building.market ? 1 : 0;
 						if(building.level >= 0 && building.grade == 0)
 							pool[t][building.level] += factions[state.towns[t].faction].growth[building.level];
 						army += building.extra;
@@ -295,8 +333,8 @@ public:
 						// kept back: wood, ore and the rest from now on, the gold once it is all that is missing
 						for(int r = 0; r < GOLD; ++r)
 							held[r] += building.cost[r];
-						if(rest)
-							held[GOLD] += building.cost[GOLD];
+						if(rest || trade > 0)
+							held[GOLD] += building.cost[GOLD] + static_cast<float>(trade);
 					}
 				}
 			}
@@ -447,11 +485,11 @@ public:
 			Order next = current;
 			const size_t t = rng() % n;
 			auto & items = next.items[t];
-			const uint32_t what = rng() % 12;
-			if(what < 8 && items.size() > 1)
+			const uint32_t what = rng() % 16;
+			if(what < 9 && items.size() > 1)
 			{
 				// (the front of the list decides the coming days: it is tried more often)
-				const size_t span = rng() % 3 == 0 ? items.size() : std::min<size_t>(items.size(), 10);
+				const size_t span = rng() % 3 == 0 ? items.size() : std::min<size_t>(items.size(), 8);
 				const size_t a = rng() % items.size();
 				const size_t b = rng() % span;
 				if(what < 2)
@@ -461,11 +499,20 @@ public:
 					const uint8_t moved = items[a];
 					items.erase(items.begin() + a);
 					items.insert(items.begin() + std::min(b, items.size()), moved);
+					// a building that comes earlier often pays only with its price kept back, or with the market's help
+					if(const uint32_t flags = rng() % 8; flags < 4)
+					{
+						const uint64_t bit = 1ull << moved;
+						next.hold[t] = flags & 1 ? next.hold[t] | bit : next.hold[t] & ~bit;
+						next.buy[t] = flags & 2 ? next.buy[t] | bit : next.buy[t] & ~bit;
+					}
 				}
 				sortByNeeds(items, factions[state.towns[t].faction].buildings, state.towns[t].built);
 			}
-			else if(what < 11 && !items.empty())
+			else if(what < 12 && !items.empty())
 				next.hold[t] ^= 1ull << items[rng() % std::min<size_t>(items.size(), 10)];
+			else if(what < 15 && !items.empty())
+				next.buy[t] ^= 1ull << items[rng() % std::min<size_t>(items.size(), 10)];
 			else if(n > 1)
 				std::swap(next.towns[rng() % n], next.towns[rng() % n]);
 			else
@@ -493,6 +540,99 @@ public:
 		const double more = run(order).score;
 		state.have[resource] -= amount;
 		return (more - base) / amount;
+	}
+
+	/// the whole problem as numbers in a line, for the log and the laboratory (lab/plan4.cpp reads it with load)
+	std::string save() const
+	{
+		std::ostringstream out;
+		auto res = [&out](const Res & r) { for(float x : r) out << ' ' << x; };
+		auto levels = [&out](const std::array<float, LEVELS> & r) { for(float x : r) out << ' ' << x; };
+		out << days << ' ' << endWeight << ' ' << ripeDay << ' ' << least;
+		res(price);
+		out << ' ' << factions.size();
+		for(const auto & f : factions)
+		{
+			out << ' ' << f.buildings.size();
+			for(const auto & b : f.buildings)
+			{
+				std::string name = b.name;
+				std::replace(name.begin(), name.end(), ' ', '_');
+				out << ' ' << b.id << ' ' << (name.empty() ? "?" : name) << ' ' << b.needs << ' ' << b.level << ' ' << b.grade << ' ' << b.walls << ' ' << b.hordeLevel << ' '
+					<< b.horde << ' ' << b.capitol << ' ' << b.market << ' ' << b.extra;
+				res(b.cost);
+				res(b.income);
+			}
+			for(const auto & k : f.kinds)
+				for(const auto & kind : k)
+				{
+					out << ' ' << kind.value;
+					res(kind.cost);
+				}
+			levels(f.growth);
+		}
+		out << ' ' << state.day << ' ' << state.army << ' ' << state.laterDay << ' ' << state.fadeDay;
+		res(state.have);
+		res(state.income);
+		res(state.finds);
+		res(state.later);
+		out << ' ' << state.towns.size();
+		for(const auto & t : state.towns)
+		{
+			out << ' ' << t.faction << ' ' << t.built << ' ' << t.closed << ' ' << t.mayBuild;
+			levels(t.flat);
+			levels(t.pool);
+		}
+		for(size_t f = 0; f < factions.size(); ++f)
+			levels(f < state.plain.size() ? state.plain[f] : std::array<float, LEVELS>{});
+		return out.str();
+	}
+
+	bool load(std::istream & in)
+	{
+		auto res = [&in](Res & r) { for(float & x : r) in >> x; };
+		auto levels = [&in](std::array<float, LEVELS> & r) { for(float & x : r) in >> x; };
+		size_t count = 0;
+		if(!(in >> days >> endWeight >> ripeDay >> least))
+			return false;
+		res(price);
+		in >> count;
+		factions.assign(count, {});
+		for(auto & f : factions)
+		{
+			in >> count;
+			f.buildings.assign(count, {});
+			for(auto & b : f.buildings)
+			{
+				in >> b.id >> b.name >> b.needs >> b.level >> b.grade >> b.walls >> b.hordeLevel >> b.horde >> b.capitol >> b.market >> b.extra;
+				res(b.cost);
+				res(b.income);
+			}
+			for(auto & k : f.kinds)
+				for(auto & kind : k)
+				{
+					in >> kind.value;
+					res(kind.cost);
+				}
+			levels(f.growth);
+		}
+		in >> state.day >> state.army >> state.laterDay >> state.fadeDay;
+		res(state.have);
+		res(state.income);
+		res(state.finds);
+		res(state.later);
+		in >> count;
+		state.towns.assign(count, {});
+		for(auto & t : state.towns)
+		{
+			in >> t.faction >> t.built >> t.closed >> t.mayBuild;
+			levels(t.flat);
+			levels(t.pool);
+		}
+		state.plain.assign(factions.size(), {});
+		for(auto & p : state.plain)
+			levels(p);
+		return static_cast<bool>(in);
 	}
 
 	void prepare()
