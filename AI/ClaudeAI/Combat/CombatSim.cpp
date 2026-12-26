@@ -32,6 +32,8 @@
 #include "../../../lib/GameLibrary.h"
 #include "../../../lib/constants/EntityIdentifiers.h"
 
+#include <bit>
+
 namespace CAI::Combat
 {
 
@@ -44,6 +46,27 @@ double average(const DamageRange & range)
 
 constexpr int MAX_SIM_STEPS = 3000; // (a battle of shooting and stepping aside takes dozens of rounds)
 
+/// The hexes of the field as bits, for flooding it in a few operations per step
+struct Bits
+{
+	std::array<uint64_t, 3> w{};
+
+	void set(int h) { w[h >> 6] |= uint64_t{1} << (h & 63); }
+	bool none() const { return !(w[0] | w[1] | w[2]); }
+	Bits operator|(const Bits & o) const { return {{w[0] | o.w[0], w[1] | o.w[1], w[2] | o.w[2]}}; }
+	Bits operator&(const Bits & o) const { return {{w[0] & o.w[0], w[1] & o.w[1], w[2] & o.w[2]}}; }
+	Bits without(const Bits & o) const { return {{w[0] & ~o.w[0], w[1] & ~o.w[1], w[2] & ~o.w[2]}}; }
+	/// every hex moves n numbers up or down (0 < n < 64)
+	Bits up(int n) const { return {{w[0] << n, (w[1] << n) | (w[0] >> (64 - n)), (w[2] << n) | (w[1] >> (64 - n))}}; }
+	Bits down(int n) const { return {{(w[0] >> n) | (w[1] << (64 - n)), (w[1] >> n) | (w[2] << (64 - n)), w[2] >> n}}; }
+	template<typename F> void each(F && f) const
+	{
+		for(int k = 0; k < 3; ++k)
+			for(uint64_t left = w[k]; left; left &= left - 1)
+				f(k * 64 + std::countr_zero(left));
+	}
+};
+
 /// The battlefield as numbers: neighbours, distances and the second hex of a wide unit, taken once from the engine's
 /// own functions. Half the time of a play-out went into asking for them again and again.
 struct HexTables
@@ -55,6 +78,17 @@ struct HexTables
 	std::array<std::array<uint8_t, FIELD_SIZE>, FIELD_SIZE> distance{};
 	/// the hexes around a unit: narrow, wide attacker, wide defender
 	std::array<std::array<std::bitset<FIELD_SIZE>, FIELD_SIZE>, 3> around;
+	Bits availableBits;
+	std::array<Bits, 2> rows; ///< even rows, odd rows (their neighbours above and below are numbered differently)
+	bool plain = true;        ///< the numbering is the one the flooding by bits relies on
+
+	/// the hexes next to any of these (hexes that are not available may be among them)
+	Bits spread(const Bits & from) const
+	{
+		const Bits even = from & rows[0];
+		const Bits odd = from & rows[1];
+		return from.up(1) | from.down(1) | even.down(17) | even.down(16) | even.up(18) | even.up(17) | odd.down(18) | odd.down(17) | odd.up(17) | odd.up(16);
+	}
 
 	HexTables()
 	{
@@ -78,6 +112,24 @@ struct HexTables
 				for(const auto & n : battle::Unit::getSurroundingHexes(hex, kind > 0, kind == 2 ? BattleSide::DEFENDER : BattleSide::ATTACKER))
 					if(n.isValid())
 						around[kind][h].set(n.toInt());
+		}
+		for(int h = 0; h < FIELD_SIZE; ++h)
+		{
+			if(available[h])
+				availableBits.set(h);
+			rows[(h / GameConstants::BFIELD_WIDTH) % 2].set(h);
+		}
+		// (checked once against the engine's own lists)
+		for(int h = 0; h < FIELD_SIZE; ++h)
+		{
+			if(!available[h])
+				continue;
+			Bits one;
+			one.set(h);
+			Bits listed;
+			for(int k = 0; k < nextCount[h]; ++k)
+				listed.set(next[h][k]);
+			plain = plain && (spread(one) & availableBits).w == listed.w && tail[0][h] == h - 1 && tail[1][h] == h + 1;
 		}
 	}
 };
@@ -1172,6 +1224,33 @@ void SimState::reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZ
 		const int t = second[h];
 		return field.available[t] && (occupant[t] == -1 || occupant[t] == unit);
 	};
+	if(field.plain && !u.flying && stoppers.none())
+	{
+		Bits open;
+		for(int k = 0; k < 3; ++k)
+		{
+			uint64_t bits = 0;
+			const int first = k * 64;
+			const int count = std::min(64, FIELD_SIZE - first);
+			for(int i = 0; i < count; ++i)
+				bits |= static_cast<uint64_t>(occupant[first + i] == -1 || occupant[first + i] == unit) << i;
+			open.w[k] = bits & field.availableBits.w[k];
+		}
+		if(wide)
+			open = open & (u.side == BattleSide::DEFENDER ? open.down(1) : open.up(1));
+		Bits seen;
+		seen.set(u.pos.toInt());
+		Bits front = seen;
+		for(int d = 1; d <= range; ++d)
+		{
+			front = (field.spread(front) & open).without(seen);
+			if(front.none())
+				break;
+			front.each([&dist, d](int h) { dist[h] = static_cast<int8_t>(d); });
+			seen = seen | front;
+		}
+		return;
+	}
 	if(u.flying)
 	{
 		const auto & away = field.distance[u.pos.toInt()];

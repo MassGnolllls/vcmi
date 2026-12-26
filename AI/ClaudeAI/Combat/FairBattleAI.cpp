@@ -1226,6 +1226,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeWalkers = params.siegeWalkers;
 	siegeSearch = params.siegeSearch;
 	siegeDefence = params.siegeDefence;
+	planSamples = std::clamp(params.planSamples, 0, 16);
 	duelSearch = params.duelSearch;
 	duelRules = params.duelRules;
 	duelRounds = params.duelRounds;
@@ -3942,6 +3943,25 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 						sim.apply(me, c.sim);
 					if(tracePlans)
 						logAi->info("FairAI plantrace %s, plan %d:%s", c.description, static_cast<int>(ownStance), tracePlayout(sim, planEnd));
+					if(planSamples > 0 && enemyOwner == PlayerColor::NEUTRAL)
+					{
+						// (planSamples) the rest of the battle several times with rolled damage, the same dice for every
+						// action, instead of once with the expected damage: how one battle ends turns on single creatures
+						double sum = 0;
+						for(int run = 0; run < planSamples; ++run)
+						{
+							SimState rolled = sim;
+							uint64_t z = (0x9E3779B97F4A7C15ULL ^ (static_cast<uint64_t>(base.round + 1) << 32) ^ static_cast<uint64_t>(stack->unitId())) + 0x9E3779B97F4A7C15ULL * static_cast<uint64_t>(run + 1);
+							z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+							z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+							z ^= z >> 31;
+							rolled.noiseState = z ? z : 1;
+							rolled.playout(planEnd);
+							sum += rolled.evaluate(side);
+						}
+						worst = std::min(worst, sum / planSamples);
+						continue;
+					}
 					sim.playout(planEnd);
 					worst = std::min(worst, sim.evaluate(side));
 					if(compareWait && (c.sim.type == SimActionType::WAIT || c.sim.type == SimActionType::DEFEND))

@@ -564,6 +564,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("chanceKinds", chanceKinds);
 	read("kiteReview", kiteReview);
 	read("battleNextPct", battleNextPct);
+	read("planSamples", planSamples);
 	read("duelSearch", duelSearch);
 	read("duelRules", duelRules);
 	read("duelRounds", duelRounds);
@@ -651,6 +652,10 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("rallyShare", rallyShare);
 	read("rallyMeet", rallyMeet);
 	read("rallyEnd", rallyEnd);
+	read("rallyDay", rallyDay);
+	read("rallyMin", rallyMin);
+	read("rallyTakes", rallyTakes);
+	read("rallyEndTowns", rallyEndTowns);
 	read("shutIn", shutIn);
 	read("leadClass", leadClass);
 	read("leadClassDays", leadClassDays);
@@ -10315,7 +10320,9 @@ void AdventureAI::planRally()
 	}
 	// (rallyEnd) Before the enemy's last town whatever waits at home is what the siege waits for: a
 	// smaller stock calls the rally, and the next one may follow three days after the last.
-	const bool closing = lastTown && params.rallyEnd > 0;
+	// (rallyEndTowns) On a small map every enemy we know of has one town in week four as well: that is no end of the
+	// game, and emptying our towns for every small stock then costs more than it brings (screening 12: 0.42 +- 0.07).
+	const bool closing = lastTown && params.rallyEnd > 0 && static_cast<int>(perception.ownTowns().size()) >= params.rallyEndTowns;
 	// (rallyMeet 2) A supply run that has waited two days - no way to the leader, or no safe road - is
 	// taken over: its courier holds the load and is the rally's hero from now on (the rally's rules for
 	// the road, the waiting place and the meeting with the main hero apply).
@@ -10338,7 +10345,11 @@ void AdventureAI::planRally()
 			return;
 		}
 	}
-	if(!leader || today < 21 || supply || today - rallyDoneDay < (closing ? 3 : 7))
+	// (rallyTakes) A supply run that has waited two days for a way holds up every other: while it stood before a road that
+	// was not safe with 9,000, 36,000 to 82,000 waited at home and the main hero led 22,000 for eleven days (logged game
+	// 1808/4, days 21 to 32). If what waits at home is worth a rally, the run is over and its hero is free.
+	const bool stuck = params.rallyTakes && supply && supply->waiting && !supply->loading && !supply->returning && today - supply->startDay >= 2;
+	if(!leader || today < params.rallyDay || (supply && !stuck) || today - rallyDoneDay < (closing ? 3 : 7))
 		return;
 	if(params.rally < 3 && std::max(mainSlackDays, idleDays) < params.rallySlack)
 		return;
@@ -10379,8 +10390,17 @@ void AdventureAI::planRally()
 			bestHero = carrier;
 		}
 	}
-	if(!bestTown || stock < std::max(20000.0, (closing ? std::min(params.rallyShare, params.rallyEnd) : params.rallyShare) * army))
+	if(!bestTown || stock < std::max(params.rallyMin, (closing ? std::min(params.rallyShare, params.rallyEnd) : params.rallyShare) * army))
 		return;
+	const auto endStuckRun = [&]()
+	{
+		if(!stuck || !supply)
+			return;
+		const CGHeroInstance * courier = ownHero(supply->courier);
+		logAi->info("FairAI %s day %d: rally - the supply run of %s has waited since day %d with %llu, %.0f wait at home: the run is over", me.toString(), today,
+			courier ? courier->getNameTranslated() : std::string("?"), supply->startDay, courier ? static_cast<unsigned long long>(courier->getArmyStrength()) : 0ULL, stock);
+		supply.reset();
+	};
 	if(!bestHero)
 	{
 		// a light hero of ours that is there by tomorrow night ...
@@ -10402,6 +10422,7 @@ void AdventureAI::planRally()
 		}
 		if(bestHero)
 		{
+			endStuckRun();
 			rally = Rally{bestHero->id, today, true};
 			rally->roundDay = today;
 			logAi->info("FairAI %s day %d: rally - %.0f wait in our towns (the main hero leads %.0f, %d days without work): %s is called to %s (%.1f days)", me.toString(), today,
@@ -10434,6 +10455,7 @@ void AdventureAI::planRally()
 		if(!bestHero || !usable(bestHero) || !ownHero(mainHero))
 			return;
 	}
+	endStuckRun();
 	rally = Rally{bestHero->id, today, false};
 	rally->roundDay = today;
 	logAi->info("FairAI %s day %d: rally - %.0f wait in our towns (the main hero leads %.0f, %d days without work): %s collects them, from %s on", me.toString(), today,

@@ -183,6 +183,7 @@ private:
 	/// A battle behind walls. A town without a fort has none - neither moat nor towers.
 	bool walled(const CBattleInfoEssentials & battle) const;
 	Combat::SimSwitches simSwitches; ///< what this player's simulator knows beyond plain damage (simMultiHex, simAfterHit, wholeCreatures) - its own, not the process's
+	int planSamples = 0;      ///< against map guards: play-outs with rolled damage per action and plan
 	int duelSearch = 0;       ///< against the army of a hero: the rules of all units are searched (DuelSearch.h)
 	int duelRules = 0;
 	int duelRounds = 1;
