@@ -559,6 +559,9 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("planFindRare", planFindRare);
 	read("planExtra", planExtra);
 	read("planLearn", planLearn);
+	read("planReach", planReach);
+	read("planReachTiles", planReachTiles);
+	read("planReachLeast", planReachLeast);
 	read("planDump", planDump);
 	read("foeSigns", foeSigns);
 	read("foeLevel", foeLevel);
@@ -833,6 +836,9 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("fortressRadius", fortressRadius);
 	read("roomFactor", roomFactor);
 	read("exploreRegion", exploreRegion);
+	read("scoutSpread", scoutSpread);
+	read("scoutSpreadTiles", scoutSpreadTiles);
+	read("scoutSpreadMain", scoutSpreadMain);
 	read("fetchRoundTrip", fetchRoundTrip);
 	read("supplyShare", supplyShare);
 	read("supplyDays", supplyDays);
@@ -3962,6 +3968,12 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		reservedBy.erase(heroId);
 		if(best.object.hasValue())
 			reservedBy[heroId] = best.object;
+		if(params.scoutSpread > 0)
+		{
+			exploreClaims.erase(heroId);
+			if(best.description == "explore")
+				exploreClaims[heroId] = {best.tile, best.travel, today};
+		}
 
 		if(params.townGuard && isMain(hero) && best.object.hasValue())
 		{
@@ -18538,6 +18550,12 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		const bool scoutFrontier = (params.gateSearch & 128) && unlocated && scout && !leads(hero);
 		Target frontier;
 		double bestScoutReward = 0;
+		// (scoutSpread) the unseen land other heroes of ours are on their way to, and how far they still have to go
+		std::vector<std::pair<int3, double>> claims;
+		if(params.scoutSpread > 0 && (!leads(hero) || params.scoutSpreadMain))
+			for(const auto & [id, claim] : exploreClaims)
+				if(id != hero->id && today - claim.day <= 1 && ownHero(id))
+					claims.push_back({claim.tile, std::max(0.0, claim.travel - (today - claim.day))});
 		double bestOpenEnd = 0;
 		std::map<ObjectInstanceID, double> behindGuard;
 		std::map<ObjectInstanceID, double> fogBehind; // most tiles one step behind the guard would reveal
@@ -18655,6 +18673,9 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 									value *= params.lookBehindScouts;
 							}
 						}
+						if(std::any_of(claims.begin(), claims.end(), [&](const auto & claim)
+							{ return claim.first.z == tile.z && claim.first.dist2d(tile) <= params.scoutSpreadTiles && claim.second <= node->cost + 0.1; }))
+							value *= params.scoutSpread;
 						double scoutReward = 0;
 						if((seekFrontier || scoutFrontier) && reveal >= 12)
 						{

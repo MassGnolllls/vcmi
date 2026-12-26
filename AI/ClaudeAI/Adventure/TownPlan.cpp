@@ -62,19 +62,47 @@ void AdventureAI::updateBuildPlan()
 			continue;
 		state.income[res] += res == GameResID::GOLD ? 1000.0f : (res == GameResID::WOOD || res == GameResID::ORE) ? 2.0f : 1.0f;
 	}
+	if(params.planReach > 0)
+	{
+		// (planReach) the guards around our towns, the nearest twelve we know: what beating them asks for
+		std::vector<std::pair<double, double>> near;
+		for(const auto & [id, object] : perception.knownObjects())
+		{
+			if(object.type != Obj::MONSTER)
+				continue;
+			double distance = 1e9;
+			for(const auto * town : perception.ownTowns())
+				if(town->visitablePos().z == object.visitablePos.z)
+					distance = std::min(distance, static_cast<double>(town->visitablePos().dist2d(object.visitablePos)));
+			if(distance <= params.planReachTiles)
+				near.push_back({distance, params.planReach * observedDanger(object)});
+		}
+		std::sort(near.begin(), near.end());
+		if(near.size() > 12)
+			near.resize(12);
+		if(near.size() >= 3)
+			for(const auto & [distance, need] : near)
+				state.guards.push_back(static_cast<float>(need));
+		std::sort(state.guards.begin(), state.guards.end());
+		state.findLeast = static_cast<float>(params.planReachLeast);
+	}
 	for(int r = 0; r < plan::RESOURCES; ++r)
 		state.finds[r] = static_cast<float>(r == GameResID::GOLD ? params.planFindGold : (r == GameResID::WOOD || r == GameResID::ORE) ? params.planFindWood : params.planFindRare);
 	if(params.planLearn)
 	{
 		// (planLearn) ... corrected by what they did bring in the last two weeks: the settings count like seven days of it
 		plan::Res sum{};
-		int days = 0;
-		for(int day = std::max(1, today - 14); day < today; ++day, ++days)
+		float days = 0;
+		for(int day = std::max(1, today - 14); day < today; ++day)
+		{
 			if(auto found = findsByDay.find(day); found != findsByDay.end())
 				for(int r = 0; r < plan::RESOURCES; ++r)
 					sum[r] += found->second[r];
+			auto open = findOpenByDay.find(day);
+			days += open != findOpenByDay.end() ? open->second : 1.0f; // (planReach) a day on which the guards kept us in says little
+		}
 		for(int r = 0; r < plan::RESOURCES; ++r)
-			state.finds[r] = (7.0f * state.finds[r] + sum[r]) / static_cast<float>(7 + days);
+			state.finds[r] = (7.0f * state.finds[r] + sum[r]) / (7.0f + days);
 		state.fadeDay = 1000;
 	}
 
@@ -293,6 +321,8 @@ void AdventureAI::updateBuildPlan()
 		if(!town->getGarrisonHero())
 			count(town);
 	planner.state = state;
+	if(params.planReach > 0)
+		findOpenByDay[today] = planner.openShare(state.army);
 	if(params.planDump && planLogDay != today)
 		logAi->debug("FairAI %s day %d: plan state %s", me.toString(), today, planner.save());
 
@@ -451,6 +481,9 @@ void AdventureAI::updateBuildPlan()
 					line += boost::str(boost::format(" +%d %s") % d % planner.factions[state.towns[t].faction].buildings[b].name);
 			logAi->debug("FairAI %s day %d: build plan for %s:%s", me.toString(), today, ownTownById(towns[t])->getNameTranslated(), line);
 		}
+		if(!state.guards.empty())
+			logAi->debug("FairAI %s day %d: build plan: the guards around our towns ask for %.0f to %.0f (half of them for %.0f), so we get at %.0f %% of the finds today", me.toString(), today,
+				state.guards.front(), state.guards.back(), state.guards[state.guards.size() / 2], 100.0f * planner.openShare(state.army));
 		logAi->debug("FairAI %s day %d: build plan: army %.0f, expected %.0f in a week, %.0f in two, %.0f in three; kept back: gold %d, wood %d, ore %d; mines wood %.0f ore %.0f gold %.0f; the map gives wood %.1f ore %.1f rare %.1f gold %.0f a day", me.toString(), today,
 			state.army, outcome.army[7], outcome.army[14], outcome.army[21], planHeld[GameResID::GOLD], planHeld[GameResID::WOOD], planHeld[GameResID::ORE],
 			state.income[GameResID::WOOD], state.income[GameResID::ORE], state.income[GameResID::GOLD],

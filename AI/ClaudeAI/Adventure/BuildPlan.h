@@ -96,6 +96,8 @@ struct State
 	Res later{};                        ///< a day, from laterDay on: mines we do not hold yet but count on
 	int laterDay = 0;
 	int fadeDay = 28;                   ///< after this day of the game the map gives half of `finds`
+	std::vector<float> guards;          ///< the army value the guards around our towns ask for, rising: `finds` come in full once half of them can be beaten ...
+	float findLeast = 1;                ///< ... and at this share while none can
 	std::vector<Town> towns;
 	std::vector<std::array<float, LEVELS>> plain; ///< by faction: creatures of the plain kind we already have
 	double army = 0;                    ///< army value of all our troops today
@@ -218,6 +220,15 @@ public:
 		}
 	}
 
+	/// how much of the finds an army of this value gets at: the guards around our towns keep the rest
+	float openShare(double army) const
+	{
+		if(state.guards.empty())
+			return 1.0f;
+		const auto beaten = std::upper_bound(state.guards.begin(), state.guards.end(), static_cast<float>(army)) - state.guards.begin();
+		return state.findLeast + (1.0f - state.findLeast) * std::min(1.0f, static_cast<float>(beaten) / (0.5f * static_cast<float>(state.guards.size())));
+	}
+
 	Outcome run(const Order & order, bool keepLog = false) const
 	{
 		Outcome out;
@@ -260,7 +271,7 @@ public:
 			const int day = state.day + d;
 			if(d > 0)
 			{
-				const float fade = day <= state.fadeDay ? 1.0f : 0.5f;
+				const float fade = (day <= state.fadeDay ? 1.0f : 0.5f) * openShare(army);
 				for(int r = 0; r < RESOURCES; ++r)
 					have[r] += halls[r] + state.income[r] + state.finds[r] * fade + (day >= state.laterDay ? state.later[r] : 0.0f);
 				if(day % 7 == 1)
@@ -585,6 +596,9 @@ public:
 		}
 		for(size_t f = 0; f < factions.size(); ++f)
 			levels(f < state.plain.size() ? state.plain[f] : std::array<float, LEVELS>{});
+		out << ' ' << state.findLeast << ' ' << state.guards.size();
+		for(float x : state.guards)
+			out << ' ' << x;
 		return out.str();
 	}
 
@@ -632,7 +646,18 @@ public:
 		state.plain.assign(factions.size(), {});
 		for(auto & p : state.plain)
 			levels(p);
-		return static_cast<bool>(in);
+		if(!in)
+			return false;
+		state.guards.clear();
+		state.findLeast = 1;
+		if(float least = 1; in >> least >> count) // (older dumps end before this)
+		{
+			state.findLeast = least;
+			state.guards.assign(count, 0);
+			for(float & x : state.guards)
+				in >> x;
+		}
+		return true;
 	}
 
 	void prepare()

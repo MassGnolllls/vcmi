@@ -256,6 +256,13 @@ private:
 	std::atomic<int> activeHero{-1};                         ///< hero currently moving (for dialogs)
 	std::atomic<int> exchanges{0};                           ///< meetings of two of our heroes so far (to tell a meeting from standing next to each other)
 	std::map<ObjectInstanceID, ObjectInstanceID> reservedBy; ///< target object -> hero (this turn)
+	struct ExploreClaim
+	{
+		int3 tile;
+		double travel = 0; ///< days still to go when the claim was made
+		int day = 0;
+	};
+	std::map<ObjectInstanceID, ExploreClaim> exploreClaims; ///< (scoutSpread) the unseen land each hero is on its way to
 	std::map<ObjectInstanceID, int3> currentGoal;            ///< hero -> tile (stickiness)
 	std::set<std::pair<int, int3>> failedToday;              ///< hero, tile
 	std::set<std::pair<int, ObjectInstanceID>> visitedFromSide; ///< paid interactions that leave the hero next to the object
@@ -974,6 +981,7 @@ private:
 	int planLogDay = -1;
 	int planThoroughDay = -1;
 	std::map<int, plan::Res> findsByDay;                        ///< by day: what our heroes brought home from the map
+	std::map<int, float> findOpenByDay;                         ///< (planReach) by day: the share of the finds our army could get at
 	void tradeGoldForBlocked(const IMarket * market, int64_t spare); ///< (tradeRule 3) gold for the resources that our best blocked buildings and creatures lack
 	ResourceSet resourcesStillNeeded() const;                   ///< (tradeRule 3) what the buildings missing in our towns and two weeks of creatures cost, without gold
 	// ---- (skillArtifacts) owner's rule of 6.12.2026 01:51

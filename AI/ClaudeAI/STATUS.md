@@ -1,6 +1,6 @@
 # Claude AI – Stand je Vorschlag
 
-Stand: 26.12.2026. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
+Stand: 27.12.2026, 00:15. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
 `claude/evaluierung-fairai-stronghold-2026-12-23.md`). Die Kürzel (K1, A4, T3 …) stammen von dort.
 
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
@@ -30,6 +30,12 @@ Geändert sind dabei auch vier ältere Einträge: `skillOrder 2`, `tradeRule 3`,
 eingebaute Profil spielt zwei Partien des Tests Zug für Zug genauso wie das Paket als Parameter. Nicht gespielt ist der
 angekündigte Vergleich mit dem Paket vom Mittag (H10) auf denselben M-Startwerten: Beim Durchsehen der Testpartien fanden
 sich Fehler, deren Behebung Vorrang hatte (Abschnitt „Nach Test 24").
+
+**Seit 26.12.2026 23:17** (Gruppe 6 des Profils): das Paket „K26" – 16 Einträge vom Abend (Abschnitt „Abend des 26.12."). Es
+steht im Profil, **bevor** sein Test auf neuen Partien fertig ist, weil der Nutzer die neueste Fassung für sein VCMI haben
+wollte (22:40). Dafür spricht: gegen Nullkiller2 + BattleAI auf S 47 gewonnen, 0 verloren, 1 offen (vorher 34 : 4 : 10), auf zwei
+M-Startwerten, an denen entwickelt wurde, 11 : 1 : 0 gegen FairAI V170. Test 25 (vor der ersten Partie festgelegt) entscheidet;
+fällt er durch, kommt Gruppe 6 wieder heraus.
 
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
@@ -546,6 +552,39 @@ Gefunden beim Durchsehen der nicht gewonnenen Partien (alles aus, bis ein neuer 
 - **`foeShare`** – Wir überschätzen gegnerische Heere: Das Spiel zeigt nur Spannen („50 bis 99"), wir nahmen 0,575 der
   Spanne an, die Zahlen liegen nach Wert bei 0,33 bis 0,52 (1.900 Heere). Das Heer des Gegners war um 11 bis 19 % zu hoch geschätzt,
   seine Kampfkraft um 9 bis 13 %; ein Angriff „ab 1,15" hieß in Wahrheit ab 1,28.
+
+### Abend des 26.12.: die Jagd auf die Heimat des Gegners, nach wahrscheinlichen statt schlimmsten Zahlen (Paket K26)
+
+Anlass sind die offenen und verlorenen Partien von Test 24; jede Zeile ist aus einem Protokoll abgeleitet und einzeln schaltbar.
+
+| Schalter | Befund | Was er tut | Gemessen |
+|---|---|---|---|
+| `gateMark 1` | Ein Tor galt als erkundet, sobald ein Held irgendwo auf dem Weg dorthin sprang (3 von rund 150 Partien) | Nur das wirklich benutzte Tor zählt | 1212/3 offen → gewonnen (Tag 88), 1814/2 offen → Tag 42 |
+| `baseHuntPull 0.5`, `baseHuntBar 1`, `guessFits 1`, `huntFirst 2` | An 79 von 375 Jagdtagen stand der Hauptheld still, oft vor einer Wache; gesucht wurde auch, wo keine Stadt stehen kann | Bekannte Wege ziehen stärker, eine bezahlbare Wache auf dem Weg wird Ziel, ab zwei eigenen Städten geht die Jagd vor die Suche nach weiteren | 1213/0 verloren → Tag 74, 1209/1 Tag 99 → 44, 1211/0 Tag 97 → 39 |
+| `foeShare 0.43` | Schätzungen gegnerischer Heere lagen 11 bis 19 % zu hoch | Lage in der gezeigten Spanne, die im Mittel stimmt | Spiegel auf S 11 : 6 : 1 |
+| `duelUpper 0.6`, `defenceWallsCitadel 1.25` | Der „schlimmste Fall" nahm die oberen Enden aller Spannen: Angriff erst ab 1,4- bis 1,5-facher Stärke, sonst Rückzug | 60 % des Wegs zum oberen Ende | Spiegel auf S 11 : 5 : 2 |
+| `uniteFar 1.3`, `uniteWar 0.35`, `uniteCourier 1.5`, `uniteCourierHunt 1`, `restSupply 3.0` | Truppen zu Hause, während ein feindlicher Held in der Nähe ist | Früher holen, Kuriere auch während der Jagd, keine Kuriere mehr bei dreifacher Übermacht | im Paket |
+| `townGrab 1`, `raiderGuard 1`, `townless 1` | Verlassene Städte fielen an Späher | Städte am Weg mitnehmen, nicht offen lassen, ohne Stadt zur nächsten | im Paket |
+
+Große Schlachten in 17 Partiesätzen (beide Heere ab 15.000): Im Feld gewinnen wir mit 1,10- bis 1,25-facher Stärke 25 von 25 (41 % Verlust), mit
+1,25 bis 1,5 44 von 44 (30 %); an Städten mit 1,25 bis 1,5 13 von 13. Werden wir mit halber bis gleicher Stärke angegriffen, gewinnen wir 2 von 61.
+
+**Ohne Gewinn oder verworfen:** `campaignEdge 1.6` (weniger eigene Truppen an Tag 46 bis 60), `wallsFactor 1.25` + `huntPrior 0.6` (K27: Spiegel auf S 6 : 6,
+auf 1212 4 : 2 statt 5 : 1), `uniteCourier` allein (kostet den Haupthelden 4 bis 12 %).
+
+**Nullkiller2 auf S mit K26** (Seeds 1100 bis 1107, dieselben Paarungen): mit BattleAI 47 : 0 : 1, mit MMAI bisher 18 : 0 : 0. MMAI läuft jetzt auch in
+der Cloud-Umgebung (onnxruntime aus dem npm-Paket, Modelle aus dem gepinnten Archiv).
+
+### L-Karten: was sie bremst (Alleinpartien, 26./27.12.)
+
+- Neutrale Städte werden spät **gesehen** – die erste an Tag 18 bis 26, die zweite an Tag 29 bis 66 – und dann sofort genommen. Drei bis vier Späher
+  liefen dabei an 11 der ersten 26 Tage zusammen zum selben Fleck.
+- `scoutSpread 0.35` (Ziele, zu denen schon ein anderer Held unterwegs ist, zählen nur 0,35): auf L an Tag 50 alle Truppen +10 % ± 9,
+  Hauptheld +42 %, Städte +0,67 (6 Paare); auf M an Tag 43 +2 % ± 7, auf S +4,6 % ± 6,5 (24 Paare). Im Kandidaten K28.
+- `dwellingWorth 12` (Kreaturen-Behausungen zählen zwölf Wochen Zuwachs): Karte L_1 an Tag 91 +18, +53 und +23 %, Karte L_2 −15, −8, +5 und −8 %
+  (starke Wachen davor). Bleibt aus.
+- Frühes Heer statt früher Rathäuser (`planRipe 14/21`, `planReach` = Funde hängen am Heer): Tag 22 +17 %, Tag 50 −11 bis −13 %. Bleibt aus. Der Planer
+  erwartet weiter 1.800 Gold am Tag aus Funden; gemessen sind 230 bis 280 auf S, 350 bis 800 auf M, 440 bis 1.000 auf L.
 
 ### Massenzauber: feste Gewohnheit gegen eigene Wahl (Duelle, beide Helden gleich, je 48 Kämpfe)
 
