@@ -357,6 +357,8 @@ private:
 	void playHero(ObjectInstanceID heroId);
 	void defendTowns();
 	void buyTavernArmies();
+	const CGHeroInstance * leastUsefulHero(const CGTownInstance * town) const; ///< (courierSwap) the hero whose place on the map is worth least, nullptr: none
+	void letGo(const CGHeroInstance * hero); ///< dismisses a hero of ours and forgets what it was to do
 
 	Economy economy;
 	void updateEconomy();
@@ -521,6 +523,7 @@ private:
 		std::optional<int3> deliveryStage; ///< A safe overnight stop off the direct route, never a permission to enter the gate.
 		int holdDay = -1;     ///< (courierHolds) the last day it stayed on the road because there was no way ...
 		int holds = 0;        ///< ... and how many days in a row
+		bool upgrading = false; ///< (supplyUpgrade) `town` is where its troops are upgraded; it goes there once in a run
 	};
 	std::optional<SupplyRun> supply;
 	std::vector<SupplyRun> supplyOthers;                        ///< (supplyMax) further runs under way: `supply` is the one being looked at
@@ -794,6 +797,8 @@ private:
 	/// (courierCare) owner's rule 3 of 5.12.2026: a courier keeps out of a stronger enemy's reach
 	void courierCareFor(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, bool & stay, const int3 & lastWalkFrom);
 	/// (upgradeRun) owner's rule 2 of 5.12.2026: plain shooters to have upgraded and brought back
+	bool sendForUpgrade(const CGHeroInstance * courier, const CGHeroInstance * leader, const CPathsInfo & paths); ///< (supplyUpgrade) the run goes by a town that upgrades its load; true: it does
+	double upgradeWorth(const CGHeroInstance * leader, const CArmedInstance * load, const CGTownInstance * town, ResourceSet * bill = nullptr) const; ///< (supplyUpgrade) what the leader could use of a load once it is upgraded there
 	const CGHeroInstance * upgradeErrandHere(const CGHeroInstance * hero, const CGTownInstance * town, const std::set<CreatureID> & plain);
 	std::optional<Target> errandTarget(const CGHeroInstance * hero, const CPathsInfo & paths);
 	void handOverForUpgrade(const CGHeroInstance * main, const CGHeroInstance * other);
@@ -869,6 +874,7 @@ private:
 	/// (tradeRule) what a trade of gold may spend now: beyond tradeGoldWeeks of the week's creatures
 	int64_t tradableGold() const;
 	int surplusTradeDay = -1;
+	std::map<int, double> guardLosses;                          ///< (breakoutWeek) by week: army value our leader lost to guards
 	std::map<std::pair<int, int>, int3> foeSightings; ///< (foeSigns) day, enemy hero -> where we first saw it on that day
 	std::map<int, int> resourceNeedLast; ///< resourceNeed of the day before (tradeRule: what to trade for, before today's buildings are looked at)
 	std::map<std::pair<int, int>, double> blockedBuildings;     ///< (tradeRule 3) town, building -> its score: our best buildings that lacked resources at today's look

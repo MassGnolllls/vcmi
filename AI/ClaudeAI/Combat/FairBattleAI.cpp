@@ -1242,6 +1242,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	duelBudget = params.duelBudget;
 	duelSweeps = params.duelSweeps;
 	duelSpells = params.duelSpells;
+	spellForce = params.spellForce;
 	duelFoe = params.duelFoe;
 	duelEarly = params.duelEarly;
 	duelSamples = params.duelSamples;
@@ -1942,9 +1943,28 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 	const double raisePrice = neutralFoe ? 0.0 : (hero->getSecSkillLevel(SecondarySkill::MYSTICISM) > 0 ? 0.125 : 0.25);
 	const double otherPrice = couldRaise ? 2.0 : 1.0;
 	const bool nearlyOver = enemyValue <= 0.3 * ourValue; // (what is not raised before the last blow stays dead)
+	// (spellForce, lab) a fixed habit instead of the choice below
+	SpellID forced = SpellID::NONE;
+	if(spellForce > 0 && foeOwner.isValidPlayer() && spellForce < static_cast<int>(LIBRARY->spellh->objects.size()))
+	{
+		const CSpell * habit = SpellID(spellForce).toSpell();
+		double with = 0;
+		double without = 0;
+		for(const auto * unit : battle->battleGetAllStacks(false))
+		{
+			if(!unit->alive() || unit->isTurret() || (unit->unitSide() == side) != habit->isPositive())
+				continue;
+			const double value = static_cast<double>(unit->getCount()) * unit->creatureId().toCreature()->getAIValue();
+			(unit->hasBonusFrom(BonusSource::SPELL_EFFECT, BonusSourceID(habit->id)) ? with : without) += value;
+		}
+		if(without > with && habit->canBeCast(battle.get(), spells::Mode::HERO, hero))
+			forced = habit->id;
+	}
 	for(const auto & spell : LIBRARY->spellh->objects)
 	{
 		if(!spell->isCombat() || spell->isCreatureAbility() || !spell->canBeCast(battle.get(), spells::Mode::HERO, hero))
+			continue;
+		if(forced != SpellID::NONE && spell->id != forced)
 			continue;
 		const bool raising = raiseDead && (spell->id == SpellID::ANIMATE_DEAD || spell->id == SpellID::RESURRECTION);
 		// (raiseDead) Resurrection below Earth Magic advanced: the raised vanish after the battle
@@ -1975,7 +1995,7 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 				logAi->debug("FairBattleAI: initiative spell %s gain %.0f", spell->getNameTranslated(), gain);
 			if(bySearch)
 				weighed.push_back({Cast{spell.get(), target}, gain, (raising ? raisePrice : otherPrice) * manaPrice * cost});
-			if(gain > bestGain)
+			if(gain > bestGain || (forced != SpellID::NONE && (!best || gain > bestGain)))
 			{
 				bestGain = gain;
 				best = Cast{spell.get(), target};
@@ -1985,7 +2005,7 @@ bool FairBattleAI::trySpellByOutcome(const BattleID & battleID, const CStack * s
 			}
 		}
 	}
-	if(bySearch && !weighed.empty())
+	if(bySearch && !weighed.empty() && forced == SpellID::NONE)
 	{
 		std::stable_sort(weighed.begin(), weighed.end(), [](const Weighed & a, const Weighed & b) { return a.gain > b.gain; });
 		const auto nameOf = [](const Cast & cast)

@@ -198,6 +198,7 @@ private:
 	int duelBudget = 2000;
 	int duelSweeps = 1;
 	int duelSpells = 8;
+	int spellForce = 0;
 	int duelFoe = 0;
 	int duelEarly = 0;
 	int duelThink = 0;

@@ -398,6 +398,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("keepGarrison", keepGarrison);
 	read("collectorsRoam", collectorsRoam);
 	read("tavernArmies", tavernArmies);
+	read("tavernArmyMin", tavernArmyMin);
 	read("garrisonShare", garrisonShare);
 	read("mageGuildValue", mageGuildValue);
 	read("buyWarMachines", buyWarMachines);
@@ -481,10 +482,19 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("breakoutReady", breakoutReady);
 	read("searchDay", searchDay);
 	read("searchFactor", searchFactor);
+	read("searchEarly", searchEarly);
+	read("searchEarlyWorth", searchEarlyWorth);
 	read("breakoutPause", breakoutPause);
 	read("bookValue", bookValue);
 	read("courierHolds", courierHolds);
 	read("supplyMax", supplyMax);
+	read("courierReach", courierReach);
+	read("courierSwap", courierSwap);
+	read("courierSwapGold", courierSwapGold);
+	read("supplyUpgrade", supplyUpgrade);
+	read("supplyUpgradeDays", supplyUpgradeDays);
+	read("rallyMid", rallyMid);
+	read("awaitTroops", awaitTroops);
 	read("buildPlanner", buildPlanner);
 	read("planDays", planDays);
 	read("planRipe", planRipe);
@@ -498,9 +508,13 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("planLearn", planLearn);
 	read("planDump", planDump);
 	read("foeSigns", foeSigns);
+	read("noPingPong", noPingPong);
+	read("breakoutWeek", breakoutWeek);
 	read("worstCaseRatio", worstCaseRatio);
 	read("boatGuards", boatGuards);
 	read("breakoutLoss", breakoutLoss);
+	read("breakoutTowns", breakoutTowns);
+	read("breakoutLossLate", breakoutLossLate);
 	read("idleBuild", idleBuild);
 	read("saveFor", saveFor);
 	read("saveDays", saveDays);
@@ -601,6 +615,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("duelBudget", duelBudget);
 	read("duelSweeps", duelSweeps);
 	read("duelSpells", duelSpells);
+	read("spellForce", spellForce);
 	read("duelFoe", duelFoe);
 	read("duelEarly", duelEarly);
 	read("duelThink", duelThink);
@@ -1539,6 +1554,35 @@ void AdventureAI::playTurn()
 			for(const ObjectInstanceID & id : wardenHeroes)
 				if(const auto * hero = ownHero(id))
 					wardenArmy += static_cast<double>(hero->getArmyStrength());
+			// what the troops of the other heroes are: usable by the leader as they stand, plain ones whose upgraded kind it
+			// leads (or could take), kinds it has no place for
+			double usable = 0;
+			double plain = 0;
+			double foreign = 0;
+			std::string holders;
+			for(const auto * hero : perception.ownHeroes())
+			{
+				if(hero == leader)
+					continue;
+				const double direct = std::max(0.0, transferGain(leader, hero, LoadContext::UNRESERVED));
+				const double afterUpgrade = upgradeWorth(leader, hero, nullptr);
+				const double all = static_cast<double>(hero->getArmyStrength());
+				usable += std::min(direct, all);
+				plain += std::min(afterUpgrade, std::max(0.0, all - direct));
+				foreign += std::max(0.0, all - direct - afterUpgrade);
+				if(all >= 3000)
+				{
+					holders += " " + hero->getNameTranslated() + (carriesSupply(hero->id) ? "*" : "") + (rally && rally->hero == hero->id ? "+" : "") + ":";
+					for(const auto & [slot, stack] : hero->Slots())
+						if(stack && stack->getCreature())
+							holders += boost::str(boost::format(" %d %s") % stack->getCount() % stack->getCreature()->getJsonKey().substr(stack->getCreature()->getJsonKey().find(':') + 1));
+				}
+			}
+			std::string led;
+			for(const auto & [slot, stack] : leader->Slots())
+				if(stack && stack->getCreature())
+					led += boost::str(boost::format(" %d %s") % stack->getCount() % stack->getCreature()->getJsonKey().substr(stack->getCreature()->getJsonKey().find(':') + 1));
+			logAi->debug("FairAI %s day %d: troops of the other heroes: %.0f the leader could take, %.0f once upgraded, %.0f it has no use for; the leader:%s;%s", me.toString(), today, usable, plain, foreign, led, holders);
 			logAi->debug("FairAI %s day %d: troops: main army %llu, in our towns %.0f for the main hero to take, garrisons %.0f, heroes in towns %.0f, other heroes in the field %.0f, wardens %d with %.0f", me.toString(), today,
 				static_cast<unsigned long long>(leader->getArmyStrength()), useful, garrisons, others, field, static_cast<int>(wardenHeroes.size()), wardenArmy);
 		}
@@ -2172,6 +2216,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 	int failures = 0;
 	int boatAttempts = 0;
 	int3 lastWalkFrom(-1);
+	std::map<std::pair<int3, int3>, int> seenSteps; // (noPingPong) place and goal of the steps so far
 	int3 journeyPrevious(-1);
 	JourneyIntent journeyIntent;
 	KeptVisit keptVisit;
@@ -3478,6 +3523,23 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		if(best.score <= 0)
 			return;
 
+		if(params.noPingPong)
+		{
+			// (noPingPong) The same goal from the same place again: the step went through a gate or a monolith, which costs
+			// no movement, and from the other side something else - a pile on the way - looked nearer. The way back and
+			// forth went on until the turn ended.
+			const int times = ++seenSteps[{hero->visitablePos(), best.tile}];
+			if(times >= (onRoute ? 2 : 4))
+			{
+				logAi->info("FairAI %s day %d: %s goes back and forth between %s and the way to %s - %s is left for today", me.toString(), today,
+					hero->getNameTranslated(), hero->visitablePos().toString(), best.tile.toString(), best.description);
+				failedToday.insert({heroId.getNum(), best.tile});
+				keptVisit = {};
+				journeyDue = {};
+				journeyIntent = {};
+				continue;
+			}
+		}
 		logAi->debug("FairAI %s: %s -> %s %s value %.0f loss %.0f travel %.2f score %.0f", me.toString(), hero->getNameTranslated(),
 			best.description, best.tile.toString(), best.value, best.loss, best.travel, best.score);
 		// (portalRule) a goal within the spell's range a day or more away on foot: Dimension Door beside it
@@ -3809,6 +3871,8 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		// points spent without any of these are no progress: a hero outside a gate that our other hero
 		// blocks would otherwise "meet" that hero again and again until the day is over.
 		bool progress = sent && (hero->visitablePos() != posBefore || hero->getArmyStrength() != ownArmyBefore);
+		if(sent && leads(hero) && hero->getArmyStrength() < ownArmyBefore && (best.description == "monster" || towardsBank))
+			guardLosses[(today - 1) / 7] += static_cast<double>(ownArmyBefore - hero->getArmyStrength()); // (breakoutWeek)
 		if(params.itinerary)
 		{
 			if(journey)
@@ -8348,6 +8412,104 @@ bool AdventureAI::upgradesHere(const CGTownInstance * town, CreatureID creature)
 	return false;
 }
 
+double AdventureAI::upgradeWorth(const CGHeroInstance * leader, const CArmedInstance * load, const CGTownInstance * town, ResourceSet * bill) const
+{
+	// (supplyUpgrade) Plain creatures the leader has no place for, because it leads their upgraded kind (or has a free slot
+	// for it): what they are worth to it once upgraded in `town` (nullptr: in any town of ours).
+	if(!leader || !load)
+		return 0;
+	double worth = 0;
+	int freeSlots = GameConstants::ARMY_SIZE - leader->stacksCount();
+	for(const auto & [slot, stack] : load->Slots())
+	{
+		if(!stack || !stack->getCreature())
+			continue;
+		const CreatureID kind = stack->getCreatureID();
+		const auto leads = [leader](CreatureID id)
+		{
+			return std::any_of(leader->Slots().begin(), leader->Slots().end(), [id](const auto & entry) { return entry.second && entry.second->getCreatureID() == id; });
+		};
+		if(leads(kind))
+			continue; // joins the leader's stack as it is
+		const auto & upgrades = stack->getCreature()->upgrades;
+		if(upgrades.empty())
+			continue;
+		const auto towns = perception.ownTowns();
+		if(!(town ? upgradesHere(town, kind) : std::any_of(towns.begin(), towns.end(), [this, kind](const auto * t) { return upgradesHere(t, kind); })))
+			continue;
+		const CreatureID better = *upgrades.begin();
+		if(!leads(better))
+		{
+			if(freeSlots <= 0)
+				continue;
+			--freeSlots;
+		}
+		worth += static_cast<double>(stack->getCount()) * better.toCreature()->getAIValue();
+		if(bill)
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+				(*bill)[res] += stack->getCount() * std::max(0, better.toCreature()->getRecruitCost(res) - kind.toCreature()->getRecruitCost(res));
+	}
+	return worth;
+}
+
+bool AdventureAI::sendForUpgrade(const CGHeroInstance * courier, const CGHeroInstance * leader, const CPathsInfo & paths)
+{
+	// (supplyUpgrade) The leader has seven places, and plain creatures beside their upgraded kind take one more each: what a
+	// young town breeds is of no use to it as it stands. The courier has it upgraded in a town that can, then goes on.
+	if(!params.supplyUpgrade || !courier || !leader || courier == leader || courier->isGarrisoned())
+		return false;
+	const double army = static_cast<double>(courier->getArmyStrength());
+	const double direct = transferGain(leader, courier, LoadContext::UNRESERVED);
+	const CGPathNode * straight = paths.getPathInfo(leader->visitablePos());
+	const double straightCost = straight && straight->reachable() ? straight->cost : 1e9;
+	const auto fromLeader = computePaths(leader, false, params.supplyDays + 2);
+	const CGTownInstance * best = nullptr;
+	double bestRate = 0;
+	double bestGain = 0;
+	double bestWay = 0;
+	for(const auto * town : perception.ownTowns())
+	{
+		if((town->getVisitingHero() && town->getVisitingHero() != courier) || threatAt(town->visitablePos(), ObjectInstanceID(), true) > army)
+			continue;
+		ResourceSet bill;
+		const double gain = upgradeWorth(leader, courier, town, &bill);
+		if(gain < std::max(3000.0, 0.04 * static_cast<double>(leader->getArmyStrength())) || !spendable().canAfford(bill))
+			continue;
+		double there = 0;
+		if(courier->getVisitedTown() != town)
+		{
+			const CGPathNode * node = paths.getPathInfo(town->visitablePos());
+			if(!node || !node->reachable() || node->turns > 4 || failedToday.count({courier->id.getNum(), town->visitablePos()}))
+				continue;
+			there = node->cost;
+		}
+		const CGPathNode * back = fromLeader->getPathInfo(town->visitablePos());
+		if(!back || !back->reachable())
+			continue;
+		const double way = there + back->cost;
+		// with a load the leader waits for the way round must be short and worth it
+		if(direct >= 1 && (way - straightCost > params.supplyUpgradeDays || gain < 0.5 * direct))
+			continue;
+		const double rate = gain / (2.0 + way);
+		if(rate > bestRate)
+		{
+			best = town;
+			bestRate = rate;
+			bestGain = gain;
+			bestWay = way;
+		}
+	}
+	if(!best)
+		return false;
+	logAi->info("FairAI %s day %d: supply run - %s (army %.0f, %.0f of it for the leader as it stands) goes by %s: %.0f more once upgraded there (%.1f days in all, %.1f straight to the leader)", me.toString(), today,
+		courier->getNameTranslated(), army, direct, best->getNameTranslated(), bestGain, bestWay, straightCost);
+	supply = SupplyRun{courier->id, best->id, today, false, false, true};
+	supply->upgrading = true;
+	if(statsFile)
+		stats[phaseOf(today)]["supplyUpgrade"] += 1;
+	return true;
+}
+
 void AdventureAI::handOverForUpgrade(const CGHeroInstance * main, const CGHeroInstance * other)
 {
 	// (upgradeRun) owner's rule 2 of 5.12.2026: shooters of a kind both upgraded and plain in the main
@@ -10528,6 +10690,8 @@ void AdventureAI::planRally()
 		return;
 	if(params.rally < 3 && std::max(mainSlackDays, idleDays) < params.rallySlack)
 		return;
+	if(!params.rallyMid && !closing)
+		return;
 	// (1) Only at the end of the game: the enemy's armies are where its last town is, and a town of
 	// ours left with a token guard is not taken by a passing hero. (With three towns each, the rally
 	// took the strongest army we had off the board for two weeks - it waited for a road that was not
@@ -10950,6 +11114,17 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 			stats[phaseOf(today)]["rallyDelivered"] += 1;
 		rally.reset();
 		rallyDoneDay = today;
+		// (supplyUpgrade) what the main hero had no place for goes to be upgraded
+		if(params.supplyUpgrade && leader && hero && hero != leader && static_cast<int>(supplyOthers.size()) + (supply ? 1 : 0) < std::max(1, params.supplyMax))
+		{
+			const auto before = supply;
+			const auto fromHero = computePaths(hero, false, params.supplyDays + 2);
+			if(sendForUpgrade(hero, leader, *fromHero) && before)
+			{
+				supplyOthers.push_back(*supply);
+				supply = before;
+			}
+		}
 		// the main hero is played again with what it leads now
 		if(leader && leader->movementPointsRemaining() > 0)
 		{
@@ -11139,6 +11314,41 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 				runner = candidate;
 				runnerCost = node->cost;
 			}
+			// (courierSwap) every place on the map is taken and nobody is near: gold that lies idle hires a courier in the
+			// town itself, and the least useful hero far away goes for it
+			const bool noRoom = static_cast<int>(perception.ownHeroes().size()) >= params.maxHeroes;
+			const bool heavy = bestStock >= std::max(10000.0, params.supplyShare * army);
+			if(!runner && params.courierSwap && noRoom && heavy && bestTown->hasBuilt(BuildingID::TAVERN)
+				&& spendable()[GameResID::GOLD] >= GameConstants::HERO_GOLD_COST + params.courierSwapGold && !cb->getAvailableHeroes(bestTown).empty())
+			{
+				if(const CGHeroInstance * least = leastUsefulHero(bestTown))
+				{
+					logAi->info("FairAI %s day %d: %s (level %d, army %llu) at %s is dismissed: a courier is hired in %s for the %.0f troops waiting there", me.toString(), today,
+						least->getNameTranslated(), static_cast<int>(least->level), static_cast<unsigned long long>(least->getArmyStrength()), least->visitablePos().toString(),
+						bestTown->getNameTranslated(), bestStock);
+					letGo(least);
+					if(statsFile)
+						stats[phaseOf(today)]["courierSwap"] += 1;
+					leader = ownHero(mainHero);
+					if(!leader)
+						return;
+				}
+			}
+			// (courierReach) ... and if there is no hero to hire: one of ours from further away
+			if(!runner && params.courierReach > 1 && heavy && (static_cast<int>(perception.ownHeroes().size()) >= params.maxHeroes
+				|| !bestTown->hasBuilt(BuildingID::TAVERN) || spendable()[GameResID::GOLD] < GameConstants::HERO_GOLD_COST + params.heroGoldReserve))
+				for(const auto * candidate : perception.ownHeroes())
+				{
+					if(candidate->id == mainHero || leads(candidate) || candidate->isGarrisoned() || candidate->getVisitedTown() == bestTown
+						|| static_cast<double>(candidate->getArmyStrength()) >= params.heavyPartValue || candidate->id == classHeir || carriesSupply(candidate->id))
+						continue;
+					auto way = computePaths(candidate, false, params.courierReach);
+					const CGPathNode * node = way->getPathInfo(bestTown->visitablePos());
+					if(!node || !node->reachable() || node->turns > params.courierReach || node->cost >= runnerCost)
+						continue;
+					runner = candidate;
+					runnerCost = node->cost;
+				}
 			if(runner)
 			{
 				supply = SupplyRun{runner->id, bestTown->id, today, false, false, true};
@@ -11358,6 +11568,11 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 	logAi->info("FairAI %s day %d: supply run - %s takes %llu from %s to %s (army %llu, %.1f days away)", me.toString(), today,
 		carrier->getNameTranslated(), static_cast<unsigned long long>(carrier->getArmyStrength()), bestTown->getNameTranslated(),
 		leader->getNameTranslated(), static_cast<unsigned long long>(leader->getArmyStrength()), node->cost);
+	if(params.supplyUpgrade && !supply->fortified && !supply->extended)
+	{
+		const auto fromCarrier = computePaths(carrier, false, params.supplyDays + 2);
+		sendForUpgrade(carrier, leader, *fromCarrier);
+	}
 }
 
 void AdventureAI::packForFront(const CGHeroInstance * courier, const CGTownInstance * town)
@@ -13097,6 +13312,18 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 			return targets;
 		}
 		const ObjectInstanceID heroId = hero->id;
+		const bool upgrading = supply->upgrading;
+		if(params.supplyUpgrade)
+		{
+			// upgraded first: the stacks then join, and there is room for more
+			upgradeArmy(hero);
+			if(const auto * now = ownHero(heroId))
+				mergeDuplicates(now);
+			gateway.waitTillFree();
+			hero = ownHero(heroId);
+			if(!hero)
+				return targets;
+		}
 		recruitInTown(town, hero, economy.rho > 1.5 ? 0 : 1000);
 		if(const auto * now = ownHero(heroId))
 			pickBestCreatures(now, town);
@@ -13107,6 +13334,8 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 		if(leader == hero)
 			leader = nullptr;
 		supply->loading = false;
+		if(leader && !upgrading && sendForUpgrade(hero, leader, paths))
+			return supplyTargets(hero, paths, stagePaths);
 		logAi->info("FairAI %s day %d: supply run - %s takes %llu from %s to %s", me.toString(), today, hero->getNameTranslated(),
 			static_cast<unsigned long long>(hero->getArmyStrength()), town->getNameTranslated(), leader ? leader->getNameTranslated() : std::string("?"));
 	}
@@ -13135,7 +13364,11 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 	if(!leader || deliverable < 1)
 	{
 		if(!supply->returning)
+		{
 			logAi->debug("FairAI %s day %d: supply run of %s: delivered", me.toString(), today, hero->getNameTranslated());
+			if(leader && sendForUpgrade(hero, leader, paths))
+				return supplyTargets(hero, paths, stagePaths);
+		}
 		supply->returning = true;
 	}
 	if(!supply->returning)
@@ -16421,7 +16654,10 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		// mine, was "shut in" again three days later. From the third week on the search simply is
 		// on: ways out (guards with unseen land behind, doors) count what a town is worth, by how
 		// much of the map around the land behind them is unseen.
-		const double searchWorth = params.enemyTownValue * (1.0 + std::min(today, 140) / 28.0) * params.searchFactor;
+		// (searchEarly) in the first two weeks only what is nearly free counts as a way out - a door without a guard, a
+		// guard that costs next to nothing -, and at a part of the worth
+		const bool earlySearch = params.searchEarly > 0 && today >= 3 && today < params.searchDay;
+		const double searchWorth = params.enemyTownValue * (1.0 + std::min(today, 140) / 28.0) * params.searchFactor * (earlySearch ? params.searchEarlyWorth : 1.0);
 		// On campaign - the leader far stronger than the strongest enemy hero seen lately - the search
 		// is on whatever towns are among the targets: the towns within reach are then mostly our own,
 		// lost behind our back, and the enemy's base lies in land we never looked at. (A leader of
@@ -16430,7 +16666,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		// open pass south of the centre, in the third of the map we had not seen by day 200. The
 		// enemy's main hero grew from 80,000 to 550,000 meanwhile, and the game was lost.)
 		const bool onCampaign = campaign(hero);
-		bool searching = params.breakout >= 4 && leads(hero) && (!foreignTownTargeted || onCampaign) && today >= params.searchDay && unseenShare >= 0.1;
+		bool searching = params.breakout >= 4 && leads(hero) && (!foreignTownTargeted || onCampaign) && (today >= params.searchDay || earlySearch) && unseenShare >= 0.1;
 		// a way out just opened (its guard beaten, or a door gone through): look at what lies behind
 		// it; on campaign open land that runs on into unseen regions counts on any day
 		bool lookingBehind = params.breakout >= 4 && leads(hero) && ((!foreignTownTargeted && today < breakoutPauseUntil) || (onCampaign && unseenShare >= 0.1));
@@ -16755,6 +16991,9 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		if(params.breakout && leads(hero) && ((exploringStalled() && !foreignTownTargeted) || (searching && today >= breakoutPauseUntil)))
 		{
 			const double worth = searchWorth;
+			// (breakoutTowns) with towns enough the next way out can wait until it costs less
+			const bool settled = params.breakoutTowns > 0 && static_cast<int>(perception.ownTowns().size()) >= params.breakoutTowns && !exploringStalled();
+			const double dearest = settled ? std::min(params.breakoutLoss, params.breakoutLossLate) : params.breakoutLoss;
 			int exits = 0;
 			breakoutExits.clear();
 			int dear = 0;
@@ -16771,7 +17010,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					// (breakout 4) the guards of a way out are the strong ones, and the square law is no
 					// judge of a close fight: 30 ogres and 15 ogre magi cost 48 % of an army of 35,000
 					// where it said 5 % - the simulated battle said 58 to 70 %. Level 4 asks the simulator.
-					const double limit = params.breakoutLoss * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
+					const double limit = dearest * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
 					bool feasible = false;
 					if(params.breakout >= 5 && params.fightForecast >= 2 && it != known.end() && it->second.army
 						&& it->second.army->units.size() == 1 && it->second.army->units.front().creature.hasValue())
@@ -16781,7 +17020,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 						const auto & army = *it->second.army;
 						const bool below = params.worstCaseRatio > 0 && hero->getArmyStrength() < params.worstCaseRatio * army.maxStrength();
 						const auto judged = judgeMonster(hero, army.units.front(), below);
-						feasible = judged.cost >= 0 && judged.share <= params.breakoutLoss;
+						feasible = judged.cost >= 0 && judged.share <= dearest;
 						if(feasible && judged.cost > limit && judged.high.lossShare > params.riskSafeShare)
 							feasible = false; // no extra risk in the upper part of the range
 						if(feasible && judged.cost > limit && statsFile)
@@ -16791,6 +17030,18 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					{
 						const double cost = it != known.end() ? monsterLoss(hero, it->second, params.breakout >= 4) : -1;
 						feasible = cost >= 0 && cost <= limit;
+					}
+					if(feasible && earlySearch && std::max(0.0, monsterLoss(hero, it->second, params.breakout >= 4))
+						> params.searchEarly * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue)
+						feasible = false;
+					if(feasible && params.breakoutWeek > 0)
+					{
+						// (breakoutWeek) ways out are strong guards, and one follows the other: all fights of the week together
+						// may cost this share of what the leader had
+						const double lost = guardLosses.count((today - 1) / 7) ? guardLosses.at((today - 1) / 7) : 0.0;
+						const double next = std::max(0.0, monsterLoss(hero, it->second, params.breakout >= 4)) / std::max(0.01, params.goldPerArmyValue);
+						if(next > 0.02 * static_cast<double>(hero->getArmyStrength()) && lost + next > params.breakoutWeek * (static_cast<double>(hero->getArmyStrength()) + lost))
+							feasible = false;
 					}
 					if(!feasible)
 					{
@@ -16908,6 +17159,31 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		}
 	}
 
+	// (awaitTroops) what couriers bring to the main hero within the next days
+	double awaited = 0;
+	if(params.awaitTroops > 0 && isMain(hero))
+	{
+		const auto bringing = [&](ObjectInstanceID id)
+		{
+			const CGHeroInstance * courier = ownHero(id);
+			if(!courier || courier == hero || courier->isGarrisoned())
+				return;
+			const CGPathNode * node = paths.getPathInfo(courier->visitablePos());
+			if(node && node->reachable() && node->cost <= params.awaitTroops)
+				awaited += std::max(0.0, transferGain(hero, courier, LoadContext::SUPPLY));
+		};
+		if(supply && !supply->loading && !supply->returning)
+			bringing(supply->courier);
+		for(const SupplyRun & run : supplyOthers)
+			if(!run.loading && !run.returning)
+				bringing(run.courier);
+		if(rally && !rally->called)
+			bringing(rally->hero);
+		if(awaited < 0.25 * static_cast<double>(hero->getArmyStrength()))
+			awaited = 0;
+	}
+	const double lossUnit = std::max(1.0, static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue * params.lossAversion * std::sqrt(economy.armyPremium));
+
 	// ---- monsters: experience plus whatever they block
 	double weakestRejected = 0;
 	std::string forecastLines;
@@ -16968,6 +17244,19 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		{
 			++rejected["monster unsafe"];
 			continue;
+		}
+		if(awaited > 0)
+		{
+			const double share = loss / lossUnit;
+			const double ratio = static_cast<double>(hero->getArmyStrength()) / (static_cast<double>(hero->getArmyStrength()) + awaited);
+			if(share > 0.04 && share * (1.0 - ratio * ratio) > 0.02)
+			{
+				++rejected["monster: more troops are on their way"];
+				if(guardLog)
+					guardLines += boost::str(boost::format(" [guard at %s: %.0f%% of the army now, about %.0f%% with the %.0f on their way -> waits]")
+						% object.visitablePos.toString() % (100 * share) % (100 * share * ratio * ratio) % awaited);
+				continue;
+			}
 		}
 		double hp = 0;
 		for(const auto & unit : object.army->units)
@@ -24018,6 +24307,7 @@ void AdventureAI::hireHeroes()
 			{
 				best = candidate;
 				special = true;
+				leaderBack = leaderWaits && waiting == fled; // (surrender 2) our main hero: it leads again
 				break;
 			}
 			if(leaderWaits && candidate->getHeroTypeID().getNum() == fled)
@@ -24249,6 +24539,46 @@ double AdventureAI::tavernHeroValue(const CGHeroInstance * candidate, bool fight
 	return value;
 }
 
+const CGHeroInstance * AdventureAI::leastUsefulHero(const CGTownInstance * town) const
+{
+	// (courierSwap) The hero whose place on the map is worth least when gold lies idle: few levels, hardly any troops, no
+	// artifacts, no errand of its own for the leader - and far from the town that needs one.
+	const CGHeroInstance * least = nullptr;
+	double leastFar = -1000;
+	for(const auto * candidate : perception.ownHeroes())
+	{
+		if(candidate->id == mainHero || leads(candidate) || isWarden(candidate) || candidate->isGarrisoned() || candidate->id == classHeir || carriesSupply(candidate->id)
+			|| (rally && rally->hero == candidate->id) || candidate->getArmyStrength() >= 2500 || candidate->level > 6 || upgradeErrands.count(candidate->id)
+			|| candidate->getVisitedTown() || !candidate->artifactsInBackpack.empty())
+			continue;
+		const bool wears = std::any_of(candidate->artifactsWorn.begin(), candidate->artifactsWorn.end(), [](const auto & worn)
+		{
+			return worn.first != ArtifactPosition::SPELLBOOK && !(worn.first >= ArtifactPosition::MACH1 && worn.first <= ArtifactPosition::MACH4);
+		});
+		if(wears)
+			continue;
+		const int3 from = candidate->visitablePos();
+		const int3 to = town->visitablePos();
+		const double far = from.dist2d(to) + (from.z != to.z ? 30.0 : 0.0) - 5.0 * candidate->level;
+		if(far > leastFar)
+		{
+			least = candidate;
+			leastFar = far;
+		}
+	}
+	return least;
+}
+
+void AdventureAI::letGo(const CGHeroInstance * hero)
+{
+	const ObjectInstanceID gone = hero->id;
+	cb->dismissHero(hero);
+	gateway.waitTillFree();
+	currentGoal.erase(gone);
+	reservedBy.erase(gone);
+	perception.refresh();
+}
+
 void AdventureAI::buyTavernArmies()
 {
 	// Gold that cannot buy creatures any more still buys the starting armies of tavern heroes:
@@ -24265,15 +24595,50 @@ void AdventureAI::buyTavernArmies()
 				break;
 			// the game allows only so many heroes on the map at a time (the server refused the hire: eight are out already)
 			if(cb->howManyHeroes(false) >= cb->getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP))
-				break;
+			{
+				// (tavernArmies 2, courierSwap) ... then the least useful of ours goes, when gold lies idle and an army is on offer
+				const bool offered = params.tavernArmies >= 2 && params.courierSwap && spendable()[GameResID::GOLD] >= reserve + 2 * params.courierSwapGold
+					&& std::ranges::any_of(cb->getAvailableHeroes(town), [this](const auto * candidate)
+					{
+						return candidate->level <= 3 && candidate->getHeroTypeID().getNum() != rehireHero.load() && candidate->stacksCount() >= 2;
+					});
+				const CGHeroInstance * least = offered ? leastUsefulHero(town) : nullptr;
+				if(!least)
+					break;
+				logAi->info("FairAI %s day %d: %s (level %d, army %llu) at %s is dismissed: %.0f gold lie idle and %s has armies on offer", me.toString(), today,
+					least->getNameTranslated(), static_cast<int>(least->level), static_cast<unsigned long long>(least->getArmyStrength()), least->visitablePos().toString(),
+					static_cast<double>(spendable()[GameResID::GOLD]), town->getNameTranslated());
+				letGo(least);
+			}
 			// never a veteran: a hero of ours that fled or surrendered waits in the tavern to be hired back, not to be dismissed
 			const CGHeroInstance * pick = nullptr;
+			double pickWorth = params.tavernArmies >= 2 ? params.tavernArmyMin : -1;
 			for(const auto * candidate : cb->getAvailableHeroes(town))
 			{
 				if(candidate->level <= 3 && candidate->getHeroTypeID().getNum() != rehireHero.load())
 				{
-					pick = candidate;
-					break;
+					if(params.tavernArmies < 2)
+					{
+						pick = candidate;
+						break;
+					}
+					// (tavernArmies 2) what it brings: troops of the kind our leader has or this town breeds count in full, others for
+					// a third (they stay in the garrison). A hero that takes a hired one's place brings a single creature.
+					double worth = 0;
+					const CGHeroInstance * leader = ownHero(mainHero);
+					for(const auto & [slot, stack] : candidate->Slots())
+					{
+						const CreatureID kind = stack->getCreatureID();
+						bool fits = leader && leader->getSlotFor(kind).validSlot() && leader->hasStackAtSlot(leader->getSlotFor(kind));
+						for(const auto & level : town->getTown()->creatures)
+							fits = fits || std::find(level.begin(), level.end(), kind) != level.end();
+						worth += (fits ? 1.0 : 1.0 / 3) * static_cast<double>(stack->getPower());
+					}
+					if(worth > pickWorth)
+					{
+						pick = candidate;
+						pickWorth = worth;
+					}
 				}
 			}
 			if(!pick)

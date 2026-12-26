@@ -6,7 +6,7 @@ own battles, the combat AI under test on both sides. One side has one secondary 
 has none. Every pairing is played with the skilled hero attacking and defending. A scale of battles without
 skills, with one army bigger by 10, 20, 30 and 50 %, turns the result into "worth an army this much bigger".
 
-  skill_bench.py gen    --client CLIENT [--mods hota] [--work DIR] [--set A|B|E --library JSON]
+  skill_bench.py gen    --client CLIENT [--mods hota] [--work DIR] [--set A|B|E|M --library JSON]
   skill_bench.py play   --client CLIENT --out DIR [--mods hota] [--jobs 1] [--filter text] [--seeds 2]
   skill_bench.py report --out DIR
   skill_bench.py duel   --client CLIENT --out DIR --variant JSON [--base JSON] [--seeds 12]   two settings of the combat AI on equal armies
@@ -163,6 +163,19 @@ def scenarios_e(library):
     return out
 
 
+def scenarios_m():
+    """Fourth set, for duels of two settings of the combat AI: the same army and the same hero on both sides, both with one
+    school of magic at expert (its spells then work on every stack) or with none - how well a setting uses its spells."""
+    out = []
+    for school in ("earth", "air", "water", "fire", "no"):
+        for kind in TYPES:
+            for stage, army in ARMIES.items():
+                both = side(kind, army, skills=() if school == "no" else (f"core:{school}Magic",))
+                out.append({"name": f"mg_{school}_{kind}_{stage}_s0", "terrain": "grass", "test": f"{school} magic on both sides", "kind": kind,
+                            "stage": stage, "seat": 0, "sides": [both, both]})
+    return out
+
+
 def cmd_gen(args) -> int:
     work = Path(args.work).resolve()
     (work / "skill-scenarios").mkdir(parents=True, exist_ok=True)
@@ -173,7 +186,7 @@ def cmd_gen(args) -> int:
     made = failed = 0
     index = []
     try:
-        for sc in (scenarios_e(args.library) if args.set == "E" else scenarios_b() if args.set == "B" else scenarios()):
+        for sc in (scenarios_e(args.library) if args.set == "E" else scenarios_b() if args.set == "B" else scenarios_m() if args.set == "M" else scenarios()):
             scen_file = work / "skill-scenarios" / f"{sc['name']}.json"
             scen_file.write_text(json.dumps(sc, indent=1))
             out = maps_dir / f"{sc['name']}.vmap"
@@ -362,7 +375,7 @@ def main() -> int:
     g.add_argument("--client", required=True)
     g.add_argument("--mods", default="hota")
     g.add_argument("--work", default="skill-bench-work")
-    g.add_argument("--set", default="A", choices=["A", "B", "E"], help="A: every skill at expert and the scale of armies; B: primary skills, lower levels, schools by spell; E: Stronghold against the armies of all towns, for duels (--filter du_)")
+    g.add_argument("--set", default="A", choices=["A", "B", "E", "M"], help="A: every skill at expert and the scale of armies; B: primary skills, lower levels, schools by spell; M: both heroes with the same school of magic; E: Stronghold against the armies of all towns, for duels (--filter du_)")
     g.add_argument("--library", default="", help="set E: the library dump (--arena-dump-library) with the creatures' values and growth")
     p = sub.add_parser("play")
     p.add_argument("--client", required=True)

@@ -427,6 +427,10 @@ std::optional<BattleAction> FairAIGateway::makeSurrenderRetreatDecision(const Ba
 			logAi->info("FairAI %s: %s surrenders a lost battle for %d gold (army value %.0f, would still kill %.0f)", playerID.toString(),
 				battleState.ourHero->getNameTranslated(), cost, verdict.ownValue, verdict.enemyLoss);
 			adventure->noteSurrender(battleState.ourHero->getHeroTypeID());
+			// Our main hero that bought its army free leads again when it is back, as after a retreat (rehireLeader). In a logged
+			// game the lead went to a collector of level 5 for that one day, stayed there - and the army of 303,000 with it.
+			if(adventure->parameters().surrender >= 2)
+				adventure->noteRetreat(battleState.ourHero);
 			return BattleAction::makeSurrender(battleState.ourSide);
 		}
 	}

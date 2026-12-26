@@ -159,6 +159,20 @@ void AdventureAI::updateBuildPlan()
 					}
 				}
 			}
+			// The game asks for what the needed buildings need as well, even if those stand: a neutral town may have its first
+			// dwellings and no fort, and no other dwelling can be built there before the fort. (Until 26.12.2026 only the direct
+			// needs were taken: in a logged game such a town was to build the same dwelling "today" from day 20 to day 57.)
+			for(bool more = true; more;)
+			{
+				more = false;
+				for(auto & building : faction.buildings)
+					for(size_t b = 0; b < faction.buildings.size(); ++b)
+						if((building.needs & (1ull << b)) && (faction.buildings[b].needs & ~building.needs))
+						{
+							building.needs |= faction.buildings[b].needs;
+							more = true;
+						}
+			}
 			for(size_t level = 0; level < info->creatures.size() && level < plan::LEVELS; ++level)
 			{
 				for(size_t grade = 0; grade < info->creatures[level].size() && grade < 2; ++grade)
@@ -496,7 +510,16 @@ bool AdventureAI::buildByPlan(const CGTownInstance * town)
 			}
 		planBought.clear();
 	}
-	if(cb->canBuildStructure(town, id) != EBuildingState::ALLOWED || !cb->getResourceAmount().canAfford(info->buildings.at(id)->resources))
+	const EBuildingState can = cb->canBuildStructure(town, id);
+	if(can == EBuildingState::PREREQUIRES)
+	{
+		// the plan is wrong about what this building needs: the old rules build today, the plan leaves it out for a week
+		logAi->warn("FairAI %s day %d: the plan wants %s in %s, but the game asks for another building first", me.toString(), today,
+			info->buildings.at(id)->getNameTranslated(), town->getNameTranslated());
+		buildRefused[{town->id.getNum(), id.getNum()}] = today;
+		return false;
+	}
+	if(can != EBuildingState::ALLOWED || !cb->getResourceAmount().canAfford(info->buildings.at(id)->resources))
 		return true;
 	logAi->info("FairAI %s day %d: building %s in %s (by the plan)", me.toString(), today, info->buildings.at(id)->getNameTranslated(), town->getNameTranslated());
 	cb->buildBuilding(town, id);

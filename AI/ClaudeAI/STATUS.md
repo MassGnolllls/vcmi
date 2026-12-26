@@ -1,10 +1,11 @@
 # Claude AI – Stand je Vorschlag
 
-Stand: 24.12.2026. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
+Stand: 26.12.2026. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
 `claude/evaluierung-fairai-stronghold-2026-12-23.md`). Die Kürzel (K1, A4, T3 …) stammen von dort.
 
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
-Test es trägt und der Nutzer zustimmt. Ausnahmen wie in der Übergabe vom 21.12.: behobene Fehler.
+Test es trägt. Seit dem Wort des Nutzers vom 25.12.2026 10:47 („komplette freiheit") entscheiden die Zahlen auch über
+seine eigenen Regeln; geändert wird nach vorab festgelegten Tests, berichtet wird jede Änderung.
 
 **Im Profil seit 24.12.2026** (Wort des Nutzers von 19:36: `smallMap` heraus, sonst „was bessere Ergebnisse erzielt"):
 `smallMap 0`, `siegeShots 1`, `siegeSingles 2`, `siegeSearch 3`, `screens 1`, `townWorth 1` – die Einstellungen von Test 4
@@ -337,6 +338,73 @@ Zug; `shooterStay 0` −0,030, `spellLead 2 / 3` +0,010 / −0,029, `wholeCreatu
 - Sichtung 8 (144 Spiegelpartien, 23 nie einzeln gemessene Profil-Einträge in 15 Gruppen auf Standard): alle zwischen
   0,456 und 0,531 (± 0,069).
 
+## Nacht zum 26.12.2026 – Paket C, Bauplaner, Kuriere, Erkundung auf M
+
+Alle neuen Schalter stehen auf aus; das Profil ist noch das vom 25.12. („B").
+
+### Test 21 (vorab festgelegt): Paket C gegen das Profil B, gegen FairAI V170
+
+C = B + `duelSearch 29, duelPasses 0, duelThink 2, duelThinkRounds 2, duelSamples 4, siegeSearch 7, heroEdge 1.15,
+skillOrder 2, leadClass 3`. S-Teil (48 Paare, Startwerte 1808–1815): 33 : 3 : 12 (Siege : Niederlagen : offen) →
+**42 : 2 : 4**, gepaart **+0,104 ± 0,092**; Siege an Tag 64 statt 70; je Partie 0,29 ± 0,25 Mal seltener im Feld gestellt.
+Der M-Teil steht aus.
+
+### Bauplaner (`buildPlanner`, `Adventure/BuildPlan.h`, `TownPlan.cpp`) – A4
+
+**Anlass:** Ab Tag 36 liegen auf S 47.000, auf M 51.000 Gold herum. Zweite und dritte Städte bauten nach `capitalRule`
+erst den Weg zum Rathaus: zwei Wochen ohne Behausung. **Was er tut:** Er spielt die nächsten 35 Tage für tausende
+Bauordnungen aller Städte zusammen durch (Preise, Voraussetzungen, Wachstum aus den Spieldaten, ein Bau je Tag und Stadt,
+gemessene Funde auf der Karte, Markt als Teil des Plans) und sagt, was heute gebaut und was zurückgelegt wird.
+
+Allein auf der Karte, gepaart gegen die bisherige Bauordnung, alle Truppen (Helden und Garnisonen):
+
+| | Tag 15 | Tag 22 | Tag 29 | Tag 36 |
+|---|---|---|---|---|
+| S (18 Paare) | +10,3 ± 9,4 % | **+18,0 ± 7,4 %** | **+22,0 ± 6,3 %** | +15,5 ± 12,5 % |
+| M (8 Paare) | +17,5 ± 11,8 % | +17,4 ± 10,6 % | +16,8 ± 4,2 % | +1 ± 14 % |
+
+In ganzen Partien noch nicht bestätigt. Grenzwerte aus dem Planer: eine Goldmine ist im Mittel über 35 Tage 8.000 bis
+11.500 Truppen wert, 2.000 Gold 1.200 bis 1.900, Holz und Erz fast nichts.
+
+### Kämpfe gegen Wachen (558 gleiche Kämpfe, Verlustanteil der Basis 0,164)
+
+`planSamples 4` (der Schlachtplan wird mit vier gewürfelten Durchläufen gewählt) **−0,0136 ± 0,0057**; `guardSearch 5` (jede
+Einheit bekommt eine eigene Regel) −0,0104 ± 0,0051; beide zusammen nicht besser als `planSamples 4` allein.
+
+### Warum M schwächer ist
+
+- **Wir haben mehr, führen es aber nicht zusammen.** Gegen FairAI V170 haben wir an Tag 36 bis 85 auf S 27 bis 34 %, auf M 7
+  bis 25 % mehr Truppen; unser Hauptheld führt davon 53 bis 68 %, der des Gegners 60 bis 86 %. Am zweiten Tag der Woche steht
+  ein Drittel in den Garnisonen, rund 20 % sind an jedem Tag bei anderen Helden (`tools/conc.py`, `conc2.py`).
+- Truppen von 25.000 bis 117.000 warteten in einer Partie bis zu neun Tage („we have as many heroes as we may") bei 84.000 bis
+  105.000 Gold: alle acht Heldenplätze waren besetzt, die leichten Helden sammelten Haufen zu 1.000 Gold.
+- Der Gegner wird spät gefunden (erster Kontakt auf SH_M_2 an Tag 74 bis 90), die zweite Stadt an Tag 11 oder 25, je nach
+  Zufall: die billige Wache vor dem Monolithen zählte vor `searchDay` fast nichts.
+- **Fehler (auch in FairAI):** Der Hauptheld sprang durch ein Tor zwischen einem Ziel und einem Haufen hin und her (kostet
+  keine Zugpunkte), bis zu 150 Mal am Tag, zwei bis fünf Tage hintereinander. → `noPingPong`.
+
+### Gebaut (aus)
+
+| Schalter | Was |
+|---|---|
+| `supplyMax`, `supplyOthers` | mehrere Kuriere zugleich, einer je Stadt; bisher sperrte einer alle anderen |
+| `courierHolds` | ein Kurier wartet bei versperrtem Weg bis zu drei Tage, statt heimzugehen |
+| `courierReach`, `courierSwap`, `courierSwapGold` | Held aus mehreren Tagen Entfernung holen; bei vollen Plätzen den nutzlosesten Helden entlassen und dort, wo die Truppen warten, einen Kurier anwerben |
+| `noPingPong` | siehe oben: der Umweg fällt bei der zweiten, das eigene Ziel bei der vierten Wiederholung |
+| `breakoutPause`, `searchFactor`, `searchEarly`, `searchEarlyWorth`, `breakoutWeek` | nach einem Durchbruch gleich weiter; Wert der Suche; billige Durchgänge ab Tag 3; Verluste an Wachen je Woche begrenzt |
+| `bookValue` | das Zauberbuch (500 Gold) ist dem Haupthelden den Heimweg wert: an Tag 22–36 hat er in 40–47 % der S-Partien keines |
+| `foeSigns` | unbekanntes Land bei Spuren des Gegners zählt mehr |
+
+`breakoutPause 0`, allein auf M: erkundet an Tag 43 +11,9 ± 3,6 Punkte (31 → 43 %), Städte +0,38 ± 0,35.
+
+### Messverfahren
+
+- Zehn Programme auf zwei Kernen ließen die Zeitgrenze je Zug (30 s Wanduhr) greifen: Partien liefen anders. Seither zählt die
+  Rechenzeit, und es laufen höchstens zwei Partien zugleich.
+- Jeder Programmstand wird mit leeren Einstellungen gegen feste Partien geprüft (sechs Alleinpartien über 44 Tage, eine Partie
+  gegen FairAI). Das fand einen eigenen Fehler: zwei neue Felder mitten in `SupplyRun` verschoben die Anfangswerte.
+- Zwei neue Spalten der Zeitleiste: entdeckte Städte des Gegners und neutrale.
+
 ## Warum Partien offen bleiben (24.12.2026 abends)
 
 Von 306 Partien, die an Tag 112 offen waren (Tests 3 und 4, Sichtung 5), standen **196 bei vier oder mehr Städten gegen
@@ -627,17 +695,17 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 |---|---|---|
 | K1 Simulator-Treue | teilweise | Unit-Lab läuft für Claude AI (`unit_lab.py --ai ClaudeAI`); Kennzahlen für die 14 Stronghold-Kreaturen gemessen. `simAfterHit`/`simMultiHex` gemessen, kein Gewinn → bleiben aus. Bloodlust im Simulator fehlt. Keine Prüfung bei jedem Build. |
 | K2 Würfeln statt Mittelwert | gebaut | `rollDamage` (aus): gewürfelter Schaden im Simulator, gleiche Würfel für alle verglichenen Züge. Bisher nur innerhalb von `deepSearch` genutzt; nicht einzeln gemessen. Moral, Glück, Blitz werden nicht gewürfelt. |
-| K3 Rundenplan je Stack | offen | |
-| K4 Wachen-Löser | gebaut | `deepSearch` (aus), `DeepSearch.h`: Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. `deepBeam`, `deepTop`, `deepBudget`, `deepMargin`. Die Messung trägt nicht (siehe oben). Der Plan wird nicht über Züge behalten, Übersteuerungen sind nicht entfernt. |
+| K3 Rundenplan je Stack | gebaut, gemessen | `duelSearch`: gegen eine Heldenarmee bekommt jede Einheit ihre eigene Regel, die besten Züge werden mit selbst suchenden Einheiten nachgespielt. Duelle bei gleicher Armee +0,300 ± 0,032 (T4), die volle Fassung (T4S) dazu +0,122 ± 0,056. In Paket C. |
+| K4 Wachen-Löser | gebaut | `deepSearch` (aus), `DeepSearch.h`: Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. `deepBeam`, `deepTop`, `deepBudget`, `deepMargin`. Die Messung trägt nicht (siehe oben). Seit 26.12. trägt ein anderer Weg: `planSamples 4` (−0,0136 ± 0,0057 Verlust), `guardSearch 5` (−0,0104 ± 0,0051). |
 | K5 Aufstellungs-Optimierer | teilweise | `screens` (im Profil seit 24.12.2026): 1er-Stacks aus der billigsten Truppe für jede Armee, Anzahl nach der genauen Prognose dieses Kampfes (vier Pläne, Wache nach Modell). Welcher Stack geteilt wird, die Reihenfolge der Plätze und die Tactics-Phase werden nicht gewählt. |
-| K6 Zauber in der Suche | offen | |
+| K6 Zauber in der Suche | gebaut | In `duelSearch` werden Zauber wie Züge durchgespielt. Massenzauber und Magieschulen: Prüfstand steht aus. |
 | K7 Belagerungsmodul, Cyclops auf Mauern | gebaut, gemessen | Prüfstand `arena/siege_bench.py` (Städte in `--arena-genbattle`). `siegeShots` (Cyclops aufs Tor), `siegeSingles` (einzelne Cyclops vor der Belagerung abteilen, Abenteuer-KI), `siegeSearch 3` (eigene Suche führt Schützen und Flieger; der Simulator kennt den Mauer-Malus): alle drei tragen auf frischen Belagerungen und stehen seit 24.12.2026 im Profil. `siegeDefence` ohne Wirkung. Offen: Läufer und der Weg durch die Bresche, Türme, Verteidigung, Helden mit Ballistics. |
 | K8 Gelernte Stellungsbewertung | offen | |
 | K9 Rechenzeit nach Bedeutung | offen | `deepBudget` ist eine feste Zahl von Durchläufen. |
 | K10 Regeln als Vorschläge | offen | |
 | K11 Kleine Kämpfe exakt | offen | |
 | K12 Rückzug als Zug | offen | |
-| K13 Mehrere Gegnermodelle | offen | |
+| K13 Mehrere Gegnermodelle | teilweise | `duelThink`: der Gegner antwortet in der Suche mit selbst suchenden Einheiten statt nach fester Regel. |
 | U1–U6 Umbau | offen | Wie empfohlen zurückgestellt. |
 
 ## Stronghold (Abschnitt 6.3)
@@ -649,7 +717,7 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | 3 Belagerungen selbst spielen | teilweise | Siehe K7 und den Abschnitt Belagerungen. |
 | 4 Hall of Valhalla | gebaut | `heroBuildings` (aus): Stadtgebäude, die einem besuchenden Helden etwas geben, zählen nach dem, was sie geben, statt pauschal 100. |
 | 5 Spezialitäten bei der Heldenwahl | gebaut | `heroSpecialty` (aus), `specialtyCombat`, `specialtyCreature`: Wert aus den Boni der Spezialität (Kreatur, Schaden, Bewegung) in Tavern und Führungswahl. |
-| 6 Bauplaner | offen | Siehe A4. |
+| 6 Bauplaner | gebaut, gemessen | Siehe A4. |
 | 7 Mage Guild 3 | offen | |
 | 8 Freelancer's Guild | offen | |
 | 9 Fraktionswissen als Daten | teilweise | Abschnitt `"factions"` im Profil: Werte, die nur für die eigene Stadt gelten – seit 24.12. `firstShooter 0`, `riskCheck 0`, `courierCare 0` für Stronghold. Die Abfragen auf `core:stronghold` im Code bestehen weiter. |
@@ -661,11 +729,11 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | A1 Drei Schichten | offen |
 | A2 Aufträge gemeinsam verteilen | offen |
 | A3 Mehrtagesrouten | offen |
-| A4 Bauplaner | offen |
+| A4 Bauplaner | gebaut, gemessen – `buildPlanner`: +18 bis +22 % Truppen in Woche 4 und 5 (allein auf der Karte, S); in ganzen Partien offen. |
 | A5 Makro-Simulation | offen |
-| A6 Truppen-Logistik | teilweise – `rally` (im Profil seit 25.12.): Sammelzug gegen einen Gegner mit nur noch einer Stadt. Der Nachschub in der Mitte der Partie (ein Drittel der Truppen in Garnisonen an Tag 28–35) ist offen. |
+| A6 Truppen-Logistik | teilweise – `rally` (im Profil seit 25.12.): Sammelzug gegen einen Gegner mit nur noch einer Stadt. Nachschub in der Mitte der Partie: `supplyMax`, `courierHolds`, `courierReach`, `courierSwap` gebaut (aus), Wirkung in ganzen Partien nicht gemessen. |
 | A7 Bedrohungsmodell | offen |
-| A8 Gegner finden | offen |
+| A8 Gegner finden | gebaut – `breakoutPause 0`, `searchFactor`, `searchEarly`, `foeSigns`; Versuchsplan läuft. |
 | A9 Partien beenden | teilweise – `garrisonOnce` (Fehler behoben), `finish`, `rally` im Profil seit 25.12. (Test 8: 26 von 84 offenen Partien werden Siege). Davor ohne gesicherten Gewinn geprüft: (`gather`, `muster`, `secondArmy`, `refillShare`, `townKeep`, `race`, `siegePrize`, `threatSpend`, `surrender`, `courierFund`, `boldBehind`, `heroEdge 1.15`, `wallsFactor 1.3`, `campaignEdge 1.5 / 2.0`) zeigen in den Sichtungen keinen gesicherten Gewinn, `race` schadet, `wallsByFort` und `siegeCost` sind eher schlechter; einziger Kandidat ist `townWorth` (0,538 ± 0,034) |
 | A10 Aufräumen und automatisch einstellen | offen |
 | A11 Regeln als lesbarer Plan | offen |
@@ -684,12 +752,12 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 | T4 Liga mit Wertungszahl | offen | |
 | T5 Offene Partien entscheiden | teilweise | `sprt.py --adjudicate STÄDTE,ARMEE` als feste Regel. Kein Prognosemodell. |
 | T6 Aus Spielständen starten | offen | |
-| T7 Breite | teilweise | Stronghold-Spiegelkarten `SH_*` mit zufälligem Starthelden je Sitz (`tools/make_faction_maps.py`); andere Fraktionen als Gegner fehlen. |
+| T7 Breite | teilweise | Stronghold-Spiegelkarten `SH_*` mit zufälligem Starthelden je Sitz (`tools/make_faction_maps.py`); elf andere Städte als Gegner (`arena/make_versus_maps.py`): 92 : 11 gegen Nullkiller2, 42 : 3 gegen FairAI V170. |
 | T8 Ersatzmessgrößen prüfen | offen | |
 | T9 Wächter für Umbauten | fertig (für Kämpfe) | Claude AI mit abgeschalteten Korrekturen spielt 558 von 558 Kämpfen wie FairAI V170. |
 | T10 Der Nutzer als Maßstab | offen | Braucht Par-Werte des Nutzers. |
 | T11 Rechenort | – | Alles in der Cloud-Umgebung; Zweitrechner bleibt pausiert. |
 | T12 Fairness-Prüfung | fertig | `check_fairness.py` prüft `AI/FairAI`, `AI/ClaudeAI`, `AI/BattleAI`. Die Liste der Zeigerzugriffe fehlt. |
-| T13 Sichten mit Versuchsplan | gelaufen | Sieben Sichtungen auf S-Karten mit je 15 Themen (54, 144, 156, 102, 144, 144 und 144 Partien), siehe oben; eine auf M-Karten läuft. `arena/duel_process.py` zeigt je Thema, was es an Hauptarmee, Garnisonsanteil und Gold ändert. |
+| T13 Sichten mit Versuchsplan | gelaufen | Sieben Sichtungen auf S-Karten mit je 15 Themen (54, 144, 156, 102, 144, 144 und 144 Partien), siehe oben; dazu die Sichtungen 8, 11, 12 und 13 und drei Versuchspläne allein auf der Karte (`tools/eplan.py`). `arena/duel_process.py` zeigt je Thema, was es an Hauptarmee, Garnisonsanteil und Gold ändert. |
 | T14 Vermeidbarer Verlust | teilweise | `tools/cmp.py`, `tools/baits.py`: gleiche Kämpfe, mehrere Spielweisen, Kampf für Kampf. |
 | T15 Ablation des Profils | teilweise | Sichtung 1, 4 und 5 nahmen zusammen 41 der 72 Einträge des alten Profils einzeln oder paarweise heraus. `smallMap` kostet (heraus seit 24.12.), `firstShooter`, `riskCheck`, `courierCare` kosten eher (Test 5); `collectorRing`, `mineWeek`, `homeFirst`, `scouts` tragen. Sichtung 8 nahm 23 weitere in 15 Gruppen heraus: kein Unterschied. Die letzten laufen in Sichtung 9. |
