@@ -44,6 +44,50 @@ double average(const DamageRange & range)
 
 constexpr int MAX_SIM_STEPS = 3000; // (a battle of shooting and stepping aside takes dozens of rounds)
 
+/// The battlefield as numbers: neighbours, distances and the second hex of a wide unit, taken once from the engine's
+/// own functions. Half the time of a play-out went into asking for them again and again.
+struct HexTables
+{
+	std::array<std::array<int16_t, 6>, FIELD_SIZE> next{};
+	std::array<uint8_t, FIELD_SIZE> nextCount{};
+	std::array<std::array<int16_t, FIELD_SIZE>, 2> tail{}; ///< [attacker, defender]: the second hex of a unit two hexes wide
+	std::array<bool, FIELD_SIZE> available{};
+	std::array<std::array<uint8_t, FIELD_SIZE>, FIELD_SIZE> distance{};
+	/// the hexes around a unit: narrow, wide attacker, wide defender
+	std::array<std::array<std::bitset<FIELD_SIZE>, FIELD_SIZE>, 3> around;
+
+	HexTables()
+	{
+		for(int h = 0; h < FIELD_SIZE; ++h)
+		{
+			const BattleHex hex(h);
+			available[h] = hex.isAvailable();
+			for(const auto & n : hex.getNeighbouringTiles())
+				if(n.isValid())
+					next[h][nextCount[h]++] = static_cast<int16_t>(n.toInt());
+			for(int side = 0; side < 2; ++side)
+			{
+				tail[side][h] = -1;
+				for(const auto & part : battle::Unit::getHexes(hex, true, side ? BattleSide::DEFENDER : BattleSide::ATTACKER))
+					if(part.toInt() != h)
+						tail[side][h] = static_cast<int16_t>(part.toInt());
+			}
+			for(int other = 0; other < FIELD_SIZE; ++other)
+				distance[h][other] = BattleHex::getDistance(hex, BattleHex(other));
+			for(int kind = 0; kind < 3; ++kind)
+				for(const auto & n : battle::Unit::getSurroundingHexes(hex, kind > 0, kind == 2 ? BattleSide::DEFENDER : BattleSide::ATTACKER))
+					if(n.isValid())
+						around[kind][h].set(n.toInt());
+		}
+	}
+};
+
+const HexTables & hexes()
+{
+	static const HexTables tables;
+	return tables;
+}
+
 /// Death stare, the game's rule: every creature of the stack kills one creature of the target with
 /// that chance, but never more than the stack's size times the chance, rounded up. The expected
 /// number of kills.
@@ -1071,17 +1115,20 @@ std::vector<BattleHex> SimState::unitHexes(int unit, BattleHex at) const
 
 bool SimState::canStand(int unit, BattleHex at) const
 {
-	if(!at.isAvailable())
+	const auto & field = hexes();
+	const int h = at.toInt();
+	if(h < 0 || h >= FIELD_SIZE || !field.available[h])
 		return false;
-	for(const auto & h : battle::Unit::getHexes(at, units[unit].doubleWide, units[unit].side))
+	const auto free = [this, unit](int hex)
 	{
-		if(!h.isAvailable())
-			return false;
-		int occ = occupant[h.toInt()];
-		if(occ != -1 && occ != unit)
-			return false;
-	}
-	return true;
+		return occupant[hex] == -1 || occupant[hex] == unit;
+	};
+	if(!free(h))
+		return false;
+	if(!units[unit].doubleWide)
+		return true;
+	const int second = field.tail[units[unit].side == BattleSide::DEFENDER ? 1 : 0][h];
+	return second < 0 || (field.available[second] && free(second));
 }
 
 void SimState::reachable(int unit, std::array<int8_t, FIELD_SIZE> & dist) const
@@ -1112,15 +1159,25 @@ void SimState::reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZ
 	if(!u.canMove)
 		return;
 
+	const auto & field = hexes();
+	const auto & second = field.tail[u.side == BattleSide::DEFENDER ? 1 : 0];
+	const bool wide = u.doubleWide;
+	// canStand(), without asking for the unit every time
+	const auto stands = [&](int h)
+	{
+		if(!field.available[h] || (occupant[h] != -1 && occupant[h] != unit))
+			return false;
+		if(!wide || second[h] < 0)
+			return true;
+		const int t = second[h];
+		return field.available[t] && (occupant[t] == -1 || occupant[t] == unit);
+	};
 	if(u.flying)
 	{
+		const auto & away = field.distance[u.pos.toInt()];
 		for(int h = 0; h < FIELD_SIZE; ++h)
-		{
-			BattleHex hex(h);
-			int d = BattleHex::getDistance(u.pos, hex);
-			if(d <= range && canStand(unit, hex))
-				dist[h] = static_cast<int8_t>(d);
-		}
+			if(away[h] <= range && stands(h))
+				dist[h] = static_cast<int8_t>(away[h]);
 		return;
 	}
 
@@ -1138,14 +1195,13 @@ void SimState::reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZ
 		// a walker gets onto a stopping tile and no further (engine: makeBFS)
 		if(anyStoppers && stoppedAt(unit, BattleHex(cur)))
 			continue;
-		for(const auto & next : BattleHex(cur).getNeighbouringTiles())
+		for(int k = 0; k < field.nextCount[cur]; ++k)
 		{
-			if(!next.isValid() || dist[next.toInt()] >= 0)
+			const int next = field.next[cur][k];
+			if(dist[next] >= 0 || !stands(next))
 				continue;
-			if(!canStand(unit, next))
-				continue;
-			dist[next.toInt()] = static_cast<int8_t>(d + 1);
-			queue[tail++] = next.toInt();
+			dist[next] = static_cast<int8_t>(d + 1);
+			queue[tail++] = static_cast<int16_t>(next);
 		}
 	}
 }
@@ -1550,6 +1606,18 @@ SimState::KiteStep SimState::kiteAction(int unit, SimAction & out) const
 bool SimState::adjacent(int a, BattleHex aPos, int b) const
 {
 	const auto & ub = units[b];
+	if(aPos.isValid() && ub.pos.isValid())
+	{
+		const auto & field = hexes();
+		const auto & near = field.around[!ub.doubleWide ? 0 : ub.side == BattleSide::DEFENDER ? 2 : 1][ub.pos.toInt()];
+		const int h = aPos.toInt();
+		if(near.test(h))
+			return true;
+		if(!units[a].doubleWide)
+			return false;
+		const int second = field.tail[units[a].side == BattleSide::DEFENDER ? 1 : 0][h];
+		return second >= 0 && near.test(second);
+	}
 	const auto & around = battle::Unit::getSurroundingHexes(ub.pos, ub.doubleWide, ub.side);
 	for(const auto & h : battle::Unit::getHexes(aPos, units[a].doubleWide, units[a].side))
 		if(around.contains(h))
@@ -2487,12 +2555,33 @@ void SimState::playDefault(int unit)
 
 	BattleHex bestMove = u.pos;
 	int bestRemaining = 1000;
+	// (an enemy off the field - a tower - has no place in the table of distances)
+	std::array<const std::array<uint8_t, FIELD_SIZE> *, 40> from;
+	int enemies = 0;
+	bool inTable = true;
+	for(int i = 0; i < static_cast<int>(units.size()); ++i)
+	{
+		const auto & e = units[i];
+		if(prey >= 0 ? i != prey : !e.alive() || e.side == u.side)
+			continue;
+		if(!e.pos.isValid() || enemies >= static_cast<int>(from.size()))
+		{
+			inTable = false;
+			break;
+		}
+		from[enemies++] = &hexes().distance[e.pos.toInt()];
+	}
 	for(int h = 0; h < FIELD_SIZE; ++h)
 	{
 		if(dist[h] < 0)
 			continue;
 		int closest = 1000;
-		if(prey >= 0)
+		if(inTable)
+		{
+			for(int i = 0; i < enemies; ++i)
+				closest = std::min<int>(closest, (*from[i])[h]);
+		}
+		else if(prey >= 0)
 			closest = BattleHex::getDistance(BattleHex(h), units[prey].pos);
 		else
 		{
