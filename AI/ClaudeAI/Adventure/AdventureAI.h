@@ -347,6 +347,8 @@ private:
 	std::map<ObjectInstanceID, double> townLeftover;         ///< own town -> troop value the main hero left behind on its last visit (not a reason to come back)
 	/// Troops the main hero could pick up in an own town: garrison, a garrison hero's army, creatures for sale
 	double townTroops(const CGTownInstance * town, const CGHeroInstance * hero) const;
+	/// (uniteWeek) army value of what the town grows at the start of the next week, as far as the gold will buy it
+	double nextGrowth(const CGTownInstance * town) const;
 	int today = 0;
 
 	// ---- turn parts
@@ -546,6 +548,9 @@ private:
 		int roundDay = 0;
 		ObjectInstanceID waitTown;               ///< the town of ours it waits in because the road to the main hero is not safe for it: the main hero comes for the troops if its own road is
 		bool waiting = false;                    ///< (rallyMeet) it could not go on towards the main hero today: the main hero comes for it
+		bool direct = false;                     ///< (reunite) an army that is already out: straight to the main hero, only towns within today's march on the way
+		int waitDay = -1;                        ///< (leadSwitch) the last day it waited ...
+		int waitDays = 0;                        ///< ... and how many days in a row
 	};
 	std::optional<Rally> rally;
 	int rallyLog = -1;
@@ -553,8 +558,11 @@ private:
 	int leadClassDay = -1; ///< (leadClass) the day the lead changed by class (once a game)
 	ObjectInstanceID classHeir; ///< (leadClass 3) the hero hired to lead while the leader was away, until the two meet
 	int classHeirDay = -1; ///< (leadClass 3) the day it was hired
+	ObjectInstanceID formerLeader; ///< (leadSwitch) the better hero that gave the lead to the hero with the army
 	int rallyDoneDay = -100; ///< the day the last rally reached the main hero (no new one for a week)
 	void planRally();
+	bool reuniteArmies();                       ///< (reunite) the largest army without the lead goes to the main hero; true: a rally has begun
+	void switchLead();                          ///< (leadSwitch) the lead goes to the hero whose army waits in vain for the main hero
 	void playRally(ObjectInstanceID heroId);
 	double rallyLoad(ObjectInstanceID heroId, const CGTownInstance * town);
 	bool rallyRoadSafe(const CGHeroInstance * hero, const CGPathNode * node, double together = 0) const;
@@ -781,6 +789,9 @@ private:
 	bool refillMode = false; ///< campaign interrupted: the main hero fetches the troops that wait in our towns
 	ObjectInstanceID musterTown; ///< (muster) the town of ours whose troops the main hero is to fetch, however far it is
 	ObjectInstanceID uniteTown;  ///< (unite) the town the main hero goes to for the troops that wait there
+	double uniteAway = 0;        ///< (uniteNear) ... and how many days it was from there this morning
+	double uniteGrowth = 0;      ///< (uniteWeek) ... what will have grown there when it arrives ...
+	int uniteWeekOf = -1;        ///< ... and at the start of which week
 	int uniteDay = -100;         ///< (unite) the last day on which troops enough for it waited ...
 	ObjectInstanceID uniteGoal;  ///< (unite) the town or hero the main hero was last on its way to ...
 	int uniteGoalDay = -100;     ///< ... and the last day on which it had a way there
@@ -1107,6 +1118,9 @@ private:
 	mutable std::map<std::tuple<int, uint64_t, int, int, int>, FightForecast> forecastCache;
 	/// the same for fights against enemy heroes: likely and worst case, by everything that enters the forecast
 	mutable std::map<std::vector<int>, std::pair<FightForecast, FightForecast>> duelForecasts;
+	/// (fieldStrength) the last answer for each hero and all it depends on: bonuses, spell points, spells and army
+	mutable std::map<int, std::pair<std::vector<int>, double>> strengthCache;
+	mutable std::mutex strengthMutex;
 
 	// ---- buildings valued by the public table of their kind (parameter tables)
 	/// what one reward of a table is worth to this hero, in gold; what the building takes is subtracted

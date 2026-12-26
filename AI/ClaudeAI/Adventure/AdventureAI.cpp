@@ -495,6 +495,12 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("supplyUpgrade", supplyUpgrade);
 	read("supplyUpgradeDays", supplyUpgradeDays);
 	read("rallyMid", rallyMid);
+	read("reunite", reunite);
+	read("uniteNear", uniteNear);
+	read("uniteBase", uniteBase);
+	read("uniteWeek", uniteWeek);
+	read("leadSwitch", leadSwitch);
+	read("leadSwitchEdge", leadSwitchEdge);
 	read("awaitTroops", awaitTroops);
 	read("buildPlanner", buildPlanner);
 	read("planDays", planDays);
@@ -510,6 +516,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("planDump", planDump);
 	read("foeSigns", foeSigns);
 	read("foeLevel", foeLevel);
+	read("foeTowns", foeTowns);
 	read("noPingPong", noPingPong);
 	read("breakoutWeek", breakoutWeek);
 	read("worstCaseRatio", worstCaseRatio);
@@ -1611,6 +1618,7 @@ void AdventureAI::playTurn()
 	manageTowns(false);
 	hireHeroes();
 	chooseMainHero();
+	switchLead();
 	updateSecondLeaders();
 	for(const auto * hero : perception.ownHeroes())
 	{
@@ -5057,12 +5065,23 @@ double AdventureAI::fieldStrength(const CGHeroInstance * hero) const
 		return 0;
 	if(!params.heroModel)
 		return static_cast<double>(hero->getTotalStrength());
+	// asked for every goal of every hero, and nearly always about a hero that has not changed since
+	std::vector<int> key = {hero->getTreeVersion(), static_cast<int>(hero->mana), static_cast<int>(hero->hasSpellbook()), static_cast<int>(hero->getSpellsInSpellbook().size())};
+	for(const auto & [slot, stack] : hero->Slots())
+		if(stack && stack->getCreature())
+			key.insert(key.end(), {stack->getCreature()->getId().getNum(), static_cast<int>(stack->getCount())});
+	std::unique_lock lock(strengthMutex);
+	auto & [askedFor, strength] = strengthCache[hero->id.getNum()];
+	if(askedFor == key)
+		return strength;
 	// spell power and knowledge are left out on both sides (see heroFactor); offence and armourer
 	// count as they do for the enemy's hero
 	const double melee = hero->valOfBonuses(Selector::typeSubtype(BonusType::PERCENTAGE_DAMAGE_BOOST, BonusSubtypeID(BonusCustomSubtype::damageTypeMelee))) / 100.0;
 	const double armour = std::clamp(hero->valOfBonuses(BonusType::GENERAL_DAMAGE_REDUCTION) / 100.0, 0.0, 0.7);
-	return static_cast<double>(hero->getArmyStrength()) * hero->getFightingStrength() * std::sqrt((1.0 + std::max(0.0, melee)) / (1.0 - armour))
+	strength = static_cast<double>(hero->getArmyStrength()) * hero->getFightingStrength() * std::sqrt((1.0 + std::max(0.0, melee)) / (1.0 - armour))
 		* (params.magicWorth >= 2 ? ownMagicWorth(hero) : 1.0);
+	askedFor = std::move(key);
+	return strength;
 }
 
 double AdventureAI::ownMagicWorth(const CGHeroInstance * hero) const
@@ -7833,7 +7852,7 @@ void AdventureAI::updateThreats()
 	}
 	// (unite) An army in parts is beaten part by part, and a main hero with less than waits for it at home wins nothing out
 	// there. Couriers bring what they can; what they cannot bring for two days, the main hero fetches.
-	if(const CGHeroInstance * leader = ownHero(mainHero); params.unite && leader && today >= 14 && !musterTown.hasValue())
+	if(const CGHeroInstance * leader = ownHero(mainHero); params.unite && leader && today >= (params.uniteNear > 0 ? 7 : 14) && !musterTown.hasValue())
 	{
 		const double army = std::max(1.0, static_cast<double>(leader->getArmyStrength()));
 		const auto loadAt = [&](const CGTownInstance * town)
@@ -7868,7 +7887,65 @@ void AdventureAI::updateThreats()
 		const double bar = std::max(under ? 7500.0 : 15000.0, params.uniteShare * (weaker ? 0.5 : 1.0) * (under ? 0.5 : 1.0) * army);
 		const ObjectInstanceID before = uniteTown;
 		uniteTown = ObjectInstanceID();
-		if(all >= bar)
+		if(params.uniteNear > 0)
+		{
+			// (uniteNear) What lies near is worth the walk sooner: a day of the main hero's for a sixth more troops
+			const int daysToWeek = 7 - (today - 1) % 7;
+			std::map<const CGTownInstance *, double> growth;
+			if(params.uniteWeek)
+				for(const auto & [load, town] : loads)
+					growth[town] = nextGrowth(town);
+			const double largest = std::accumulate(loads.begin(), loads.end(), 0.0, [&](double most, const auto & entry)
+				{ return std::max(most, entry.first + (params.uniteWeek ? growth[entry.second] : 0.0)); });
+			if(largest >= std::max(3000.0, params.uniteBase * army))
+			{
+				auto way = computePaths(leader, false, 10);
+				const CGTownInstance * chosen = nullptr;
+				double best = 0;
+				double chosenLoad = 0;
+				double chosenDays = 0;
+				double chosenGrowth = 0;
+				for(const auto & [here, town] : loads)
+				{
+					const CGPathNode * node = way->getPathInfo(town->visitablePos());
+					if(!node || !node->reachable())
+						continue;
+					const double days = node->cost;
+					// (uniteWeek) the new week will have begun when it gets there (once on its way it counts on it until then)
+					const bool comes = params.uniteWeek && (days >= daysToWeek - 0.5 || (town->id == before && uniteWeekOf == (today - 1) / 7 + 1));
+					const double load = here + (comes ? growth[town] : 0.0);
+					// (on its way there already: the bar is a third lower, so that it does not turn round for a courier's share)
+					if(load < (town->id == before ? 0.67 : 1.0) * std::max(3000.0, (params.uniteBase + params.uniteNear * days) * army))
+						continue;
+					const double rate = load / (0.5 + days) * (town->id == before ? 1.3 : 1.0);
+					if(rate > best)
+					{
+						best = rate;
+						chosen = town;
+						chosenLoad = load;
+						chosenDays = days;
+						chosenGrowth = comes ? growth[town] : 0.0;
+					}
+				}
+				uniteGrowth = chosenGrowth;
+				uniteWeekOf = chosen && chosenGrowth > 0 ? (today - 1) / 7 + 1 : -1;
+				if(chosen)
+				{
+					musterTown = chosen->id;
+					musterUrgent = true;
+					uniteTown = chosen->id;
+					uniteAway = chosenDays;
+					if(musterTown != before)
+					{
+						logAi->info("FairAI %s day %d: unite - %.0f wait in %s, %.1f days away; the main hero leads %.0f: it fetches them first", me.toString(), today,
+							chosenLoad, chosen->getNameTranslated(), chosenDays, army);
+						if(statsFile)
+							stats[phaseOf(today)]["uniteNear"] += 1;
+					}
+				}
+			}
+		}
+		if(!uniteTown.hasValue() && today >= 14 && all >= bar)
 		{
 			if(uniteDay != today)
 			{
@@ -10681,7 +10758,7 @@ void AdventureAI::planSupplyRun()
 				packForFront(ownHero(courierId), town);
 		}
 	}
-	if(supply || !leader || rally)
+	if(supply || !leader || (rally && !rally->direct))
 		return; // (rally: its hero takes what the towns hold)
 	// A large but blocked garrison can win the stock comparison every day.
 	// Try each other staffed town at most once, retaining the full route
@@ -10766,6 +10843,75 @@ bool AdventureAI::rallyRoadSafe(const CGHeroInstance * hero, const CGPathNode * 
 	return true;
 }
 
+bool AdventureAI::reuniteArmies()
+{
+	const CGHeroInstance * leader = ownHero(mainHero);
+	if(params.reunite <= 0 || !params.rally || !leader || leader->inBoat())
+		return false;
+	const CGHeroInstance * present = rally ? ownHero(rally->hero) : nullptr;
+	const double brought = present ? transferGain(leader, present) : 0.0;
+	const CGHeroInstance * loose = nullptr;
+	double most = std::max({10000.0, params.reunite * static_cast<double>(leader->getArmyStrength()), 1.5 * brought});
+	for(const auto * hero : perception.ownHeroes())
+	{
+		// (a courier is on its way already, a second leader and a warden have work of their own)
+		if(hero == leader || hero == present || leads(hero) || isWarden(hero) || hero->inBoat() || hero->id == classHeir || carriesSupply(hero->id)
+			|| (chainActive && chainLinkOf(hero->id)) || (params.upgradeRun && upgradeErrands.count(hero->id)))
+			continue;
+		// (in a town of ours its troops are the town's stock, which has couriers of its own - unless it is half an army)
+		const double gain = transferGain(leader, hero);
+		if(gain < most || (hero->getVisitedTown() && gain < 0.5 * static_cast<double>(leader->getArmyStrength())))
+			continue;
+		most = gain;
+		loose = hero;
+	}
+	if(!loose)
+		return false;
+	logAi->info("FairAI %s day %d: reunite - %s leads %llu at %s, %.0f of it of use to the main hero, who leads %llu at %s: it goes there%s", me.toString(), today, loose->getNameTranslated(),
+		static_cast<unsigned long long>(loose->getArmyStrength()), loose->visitablePos().toString(), most, static_cast<unsigned long long>(leader->getArmyStrength()), leader->visitablePos().toString(),
+		present ? " in place of the rally's hero" : "");
+	rally = Rally{loose->id, today, false};
+	rally->roundDay = today;
+	rally->peak = static_cast<double>(loose->getArmyStrength());
+	rally->direct = true;
+	if(statsFile)
+		stats[phaseOf(today)]["reunite"] += 1;
+	return true;
+}
+
+void AdventureAI::switchLead()
+{
+	if(params.leadSwitch <= 0 || !rally || rally->called || rally->waitDays < params.leadSwitch || rally->waitDay < today - 1)
+		return;
+	const CGHeroInstance * leader = ownHero(mainHero);
+	const CGHeroInstance * carrier = ownHero(rally->hero);
+	if(!leader || !carrier || leader == carrier || fieldStrength(carrier) < params.leadSwitchEdge * fieldStrength(leader))
+		return;
+	const bool better = heroQuality(leader) > heroQuality(carrier) + params.leaderMargin;
+	logAi->info("FairAI %s day %d: the lead goes from %s (%.0f in the field at %s) to %s (%.0f at %s), whose army has waited %d days for a safe way%s", me.toString(), today,
+		leader->getNameTranslated(), fieldStrength(leader), leader->visitablePos().toString(), carrier->getNameTranslated(), fieldStrength(carrier), carrier->visitablePos().toString(),
+		rally->waitDays, better ? " - the former leader comes to take command there" : "");
+	const ObjectInstanceID former = leader->id;
+	mainHero = carrier->id;
+	veteranMain = carrier->id;
+	veteranUntil = today + 7;
+	if(better)
+	{
+		classHeir = former;
+		classHeirDay = today;
+		formerLeader = former;
+	}
+	rally.reset();
+	rallyDoneDay = today;
+	if(statsFile)
+		stats[phaseOf(today)]["leadSwitch"] += 1;
+	if(const CGTownInstance * town = carrier->getVisitedTown(); town && carrier->isGarrisoned() && !town->getVisitingHero())
+	{
+		if(swapGarrison(town))
+			gateway.waitTillFree();
+	}
+}
+
 void AdventureAI::planRally()
 {
 	// (rally) see Params.h. The towns' troops reach the main hero one town at a time, by a courier,
@@ -10782,11 +10928,16 @@ void AdventureAI::planRally()
 		const char * over = !hero ? "its hero is lost" : !leader ? "no main hero" : hero->id == mainHero ? "its hero leads now"
 			: (!rally->called && rally->peak >= 20000 && static_cast<double>(hero->getArmyStrength()) < 0.25 * rally->peak) ? "the troops have been handed over" : nullptr;
 		if(!over)
+		{
+			reuniteArmies(); // (a much bigger army without the lead takes the place)
 			return;
+		}
 		logAi->info("FairAI %s day %d: rally over (%s)", me.toString(), today, over);
 		rally.reset();
 		rallyDoneDay = today;
 	}
+	if(reuniteArmies())
+		return;
 	// The end of the game: every enemy we know of is down to one town and none is still to be found.
 	bool lastTown = !huntWanted;
 	{
@@ -11113,6 +11264,8 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 				continue;
 			if(deliverable && node->turns > 0 && !(here >= 0.25 * army && node->turns <= 2))
 				continue;
+			if(rally->direct && node->turns > 0)
+				continue;
 			const double rate = here / (1.0 + node->cost);
 			if(rate > bestRate)
 			{
@@ -11303,6 +11456,11 @@ void AdventureAI::playRally(ObjectInstanceID heroId)
 	// (waiting behind our walls: the main hero comes for the troops if its own road is safe - see the muster)
 	rally->waitTown = ObjectInstanceID();
 	rally->waiting = hero && waiting;
+	if(rally->waiting && rally->waitDay != today)
+	{
+		rally->waitDays = rally->waitDay == today - 1 ? rally->waitDays + 1 : 1;
+		rally->waitDay = today;
+	}
 	if(hero && waiting)
 		if(const auto * town = hero->getVisitedTown(); town && town->tempOwner == me)
 			rally->waitTown = town->id;
@@ -11329,6 +11487,8 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 		const CGHeroInstance * carrier = town->getVisitingHero();
 		if(carrier && (carrier->tempOwner != me || carrier->id == mainHero))
 			continue; // the leader itself is here (or a guest): it takes what it needs
+		if(params.uniteNear > 0 && town->id == uniteTown && uniteAway <= 1.5)
+			continue; // (uniteNear) the leader is here tonight or tomorrow: no courier is hired or called for that
 		// (supplyMax) another courier waits here, or is on its way to load here
 		if(!supplyOthers.empty() && ((carrier && carriesSupply(carrier->id))
 			|| std::any_of(supplyOthers.begin(), supplyOthers.end(), [town](const SupplyRun & run) { return run.loading && run.town == town->id; })))
@@ -13925,6 +14085,13 @@ void AdventureAI::playClassHeir(ObjectInstanceID heroId)
 		int3 goal = leader->visitablePos();
 		auto paths = computePaths(heir, false, 30, fieldStrength(heir));
 		const CGPathNode * node = paths->getPathInfo(goal);
+		if((!node || !node->reachable()) && heroId == formerLeader && !heir->getVisitedTown())
+		{
+			// (leadSwitch) no level 1 hero with a handful of troops: out in the open it looks after itself today
+			logAi->info("FairAI %s day %d: %s (the former leader) finds no safe way to %s at %s", me.toString(), today, heir->getNameTranslated(), leader->getNameTranslated(), goal.toString());
+			playHero(heroId);
+			return;
+		}
 		if(!node || !node->reachable())
 		{
 			logAi->info("FairAI %s day %d: %s (hired to lead) waits - no safe way to %s at %s", me.toString(), today, heir->getNameTranslated(), leader->getNameTranslated(), goal.toString());
@@ -14100,6 +14267,37 @@ void AdventureAI::restoreNightWatch()
 			static_cast<double>(inside->getArmyStrength()), outside->getNameTranslated(), static_cast<double>(outside->getArmyStrength()));
 	}
 	nightLoans.clear();
+}
+
+double AdventureAI::nextGrowth(const CGTownInstance * town) const
+{
+	// highest level first, as the town is bought empty; half of the income until then goes into buildings
+	const int days = 7 - (today - 1) % 7;
+	double gold = static_cast<double>(spendable()[GameResID::GOLD]) + 0.5 * economy.weeklyIncome * days / 7.0;
+	double value = 0;
+	for(int level = static_cast<int>(town->creatures.size()) - 1; level >= 0; --level)
+	{
+		const auto & entry = town->creatures[level];
+		if(entry.second.empty())
+			continue;
+		const CCreature * type = entry.second.back().toCreature();
+		const double cost = std::max(1, type->getRecruitCost(GameResID::GOLD));
+		// (what stands in the dwelling already is counted elsewhere, and is paid for first)
+		const double waiting = std::min(static_cast<double>(entry.first), std::max(0.0, gold) / cost);
+		gold -= waiting * cost;
+	}
+	for(int level = static_cast<int>(town->creatures.size()) - 1; level >= 0 && gold > 0; --level)
+	{
+		const auto & entry = town->creatures[level];
+		if(entry.second.empty())
+			continue;
+		const CCreature * type = entry.second.back().toCreature();
+		const double cost = std::max(1, type->getRecruitCost(GameResID::GOLD));
+		const double amount = std::min(static_cast<double>(town->creatureGrowth(level)), gold / cost);
+		gold -= amount * cost;
+		value += amount * type->getAIValue();
+	}
+	return value;
 }
 
 double AdventureAI::townTroops(const CGTownInstance * town, const CGHeroInstance * hero) const
@@ -14791,6 +14989,9 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 				for(const CGHeroInstance * waiting : {town->getVisitingHero(), town->getGarrisonHero()})
 					if(waiting && waiting != hero && waiting->tempOwner == me && carriesSupply(waiting->id))
 						troops += transferGain(hero, waiting);
+			// (uniteWeek) ... and what will have grown there when the main hero arrives
+			if(params.uniteWeek && isMain(hero) && town->id == uniteTown)
+				troops += uniteGrowth;
 			// (relayChain) What grows in a town where a link of the chain stands comes to the main hero:
 			// it does not walk home for it - unless the chain is short of links, or nothing has come
 			// for ten days.
@@ -16795,7 +16996,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		}
 		// (foeLevel) the level where the enemy shows itself is where it lives
 		std::array<double, 2> levelShare = {1.0, 1.0};
-		if(params.foeLevel < 1 && !signs.empty() && cb->getMapSize().z == 2)
+		// (foeTowns) ... and until we hold a few towns ourselves, the free towns are what we look for, and they may lie on either
+		if(params.foeLevel < 1 && !signs.empty() && cb->getMapSize().z == 2 && (static_cast<int>(perception.ownTowns().size()) >= params.foeTowns || today >= 60))
 		{
 			std::array<double, 2> seen = {0.0, 0.0};
 			for(const auto & [pos, weight] : signs)

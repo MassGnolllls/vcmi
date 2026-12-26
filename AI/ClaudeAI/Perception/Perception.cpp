@@ -581,6 +581,7 @@ void Perception::refresh()
 	}
 
 	std::unique_lock lock(mx);
+	KnownObjects::Map & objects = changeObjects();
 	for(auto it = objects.begin(); it != objects.end();)
 	{
 		if(seenNow.count(it->first))
@@ -637,7 +638,7 @@ void Perception::onTilesHidden(const std::set<int3> & tiles)
 {
 	std::unique_lock lock(mx);
 	hiddenAgain.insert(tiles.begin(), tiles.end());
-	for(auto & entry : objects)
+	for(auto & entry : changeObjects())
 	{
 		if(tiles.count(entry.second.visitablePos))
 			entry.second.visibleNow = false;
@@ -656,6 +657,7 @@ void Perception::onObjectRemoved(ObjectInstanceID id)
 {
 	// The client learns about every removal; we only "notice" it if we can see the tile.
 	std::unique_lock lock(mx);
+	KnownObjects::Map & objects = changeObjects();
 	auto it = objects.find(id);
 	if(it != objects.end() && cb->isVisible(it->second.visitablePos))
 		objects.erase(it);
@@ -665,8 +667,8 @@ const CGObjectInstance * Perception::visibleObject(ObjectInstanceID id) const
 {
 	{
 		std::unique_lock lock(mx);
-		auto it = objects.find(id);
-		if(it == objects.end() || (!it->second.visibleNow && it->second.owner != me))
+		auto it = objects->find(id);
+		if(it == objects->end() || (!it->second.visibleNow && it->second.owner != me))
 			return nullptr;
 		// our own mine or dwelling in land that is hidden again (Cover of Darkness): we do not see it either
 		if(!it->second.visibleNow && !cb->isVisible(it->second.visitablePos))
@@ -675,10 +677,17 @@ const CGObjectInstance * Perception::visibleObject(ObjectInstanceID id) const
 	return cb->getObj(id);
 }
 
-std::map<ObjectInstanceID, ObservedObject> Perception::knownObjects() const
+KnownObjects Perception::knownObjects() const
 {
 	std::unique_lock lock(mx);
-	return objects;
+	return KnownObjects(objects);
+}
+
+KnownObjects::Map & Perception::changeObjects()
+{
+	if(objects.use_count() > 1)
+		objects = std::make_shared<KnownObjects::Map>(*objects);
+	return *objects;
 }
 
 std::set<int3> Perception::staleTiles() const
@@ -692,7 +701,7 @@ std::string Perception::summary() const
 	std::unique_lock lock(mx);
 	int visible = 0;
 	int foreignArmies = 0;
-	for(const auto & entry : objects)
+	for(const auto & entry : *objects)
 	{
 		if(entry.second.visibleNow)
 			visible++;
@@ -700,7 +709,7 @@ std::string Perception::summary() const
 			foreignArmies++;
 	}
 	return boost::str(boost::format("known objects: %d (visible now: %d), foreign armies observed: %d, stale tiles: %d")
-		% objects.size() % visible % foreignArmies % hiddenAgain.size());
+		% objects->size() % visible % foreignArmies % hiddenAgain.size());
 }
 
 }

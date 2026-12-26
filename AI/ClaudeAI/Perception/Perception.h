@@ -147,6 +147,25 @@ struct GuildInfo
 	std::map<PlayerColor, int> townPlace;       ///< place in the ranking by number of towns (0 = most; ties share a place)
 };
 
+/// Everything we know of at one moment: reads like a constant map, copies like a pointer
+class KnownObjects
+{
+public:
+	using Map = std::map<ObjectInstanceID, ObservedObject>;
+	explicit KnownObjects(std::shared_ptr<const Map> map) : map(std::move(map)) {}
+
+	Map::const_iterator begin() const { return map->begin(); }
+	Map::const_iterator end() const { return map->end(); }
+	Map::const_iterator find(const ObjectInstanceID & id) const { return map->find(id); }
+	const ObservedObject & at(const ObjectInstanceID & id) const { return map->at(id); }
+	size_t count(const ObjectInstanceID & id) const { return map->count(id); }
+	size_t size() const { return map->size(); }
+	bool empty() const { return map->empty(); }
+
+private:
+	std::shared_ptr<const Map> map;
+};
+
 class Perception
 {
 public:
@@ -165,7 +184,9 @@ public:
 	void onTilesRevealed(const std::set<int3> & tiles);
 	void onObjectRemoved(ObjectInstanceID id);
 
-	std::map<ObjectInstanceID, ObservedObject> knownObjects() const;
+	/// What we know at this moment. Costs nothing: the map is shared and only copied when the memory
+	/// changes while somebody still holds it.
+	KnownObjects knownObjects() const;
 	/// The live object if we can see it right now (or own it), else nullptr
 	const CGObjectInstance * visibleObject(ObjectInstanceID id) const;
 
@@ -191,7 +212,9 @@ private:
 	PlayerColor me;
 
 	mutable std::mutex mx;
-	std::map<ObjectInstanceID, ObservedObject> objects;
+	std::shared_ptr<KnownObjects::Map> objects = std::make_shared<KnownObjects::Map>();
+	/// for changes (with mx held): nobody else holds the map afterwards
+	KnownObjects::Map & changeObjects();
 	std::set<int3> hiddenAgain;
 
 	mutable std::mutex tableMx;
