@@ -58,6 +58,7 @@ public:
 	void heroExchangeStarted(ObjectInstanceID hero1, ObjectInstanceID hero2, QueryID queryID) override;
 
 	// ---- bookkeeping events ----
+	void invalidatePaths() override { ++worldEpoch; }
 	void requestSent(const CPackForServer * pack, int requestID) override;
 	void requestRealized(PackageApplied * pa) override;
 	void heroVisit(const CGHeroInstance * visitor, const CGObjectInstance * visitedObj, bool start) override;
@@ -83,6 +84,11 @@ public:
 	/// (moveWait) wait for the server's notice that a hero's movement is done
 	void setMoveWait(bool on) { moveWait = on; }
 	void playerBlocked(int reason, bool start) override;
+	/// Counts everything that can change the world: as long as it stands still, nothing we asked for is under way or has
+	/// come in, and what was computed from the map holds (AdventureAI::computePaths)
+	uint64_t epoch() const { return worldEpoch.load(); }
+	/// how often land we had not seen has come into view
+	uint64_t discoveries() const { return newLand.load(); }
 	/// Throws if the turn was interrupted (game over, shutdown)
 	void checkInterruption();
 
@@ -93,6 +99,8 @@ private:
 	std::unique_ptr<AdventureAI> adventure; // after perception: destroyed first
 	Status status;
 	std::atomic<bool> moveWait{false};
+	std::atomic<uint64_t> worldEpoch{0};
+	std::atomic<uint64_t> newLand{0};
 	BattleSide battleSide = BattleSide::NONE;
 	uint64_t battleOwnStrength = 0; ///< our army strength when the battle started (loss calibration log)
 	uint64_t battleEnemyStrength = 0;

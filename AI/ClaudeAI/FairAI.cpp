@@ -200,6 +200,7 @@ void FairAIGateway::initGameInterface(std::shared_ptr<Environment> ENV, std::sha
 
 void FairAIGateway::yourTurn(QueryID queryID)
 {
+	++worldEpoch;
 	status.addQuery(queryID, "YourTurn");
 	executeActionAsync("yourTurn", [this, queryID]() { answerQuery(queryID, 0); });
 	const bool hadTurn = status.haveTurn();
@@ -533,12 +534,14 @@ void FairAIGateway::executeActionAsync(const std::string & description, const st
 
 void FairAIGateway::requestSent(const CPackForServer * pack, int requestID)
 {
+	++worldEpoch;
 	if(auto reply = dynamic_cast<const QueryReply *>(pack))
 		status.attemptedAnsweringQuery(reply->qid, requestID);
 }
 
 void FairAIGateway::requestRealized(PackageApplied * pa)
 {
+	++worldEpoch;
 	if(status.haveTurn() && pa->packType == CTypeList::getInstance().getTypeID<EndTurn>(nullptr) && pa->result)
 		status.madeTurn();
 
@@ -557,23 +560,29 @@ void FairAIGateway::playerBlocked(int reason, bool start)
 
 void FairAIGateway::heroVisit(const CGHeroInstance * visitor, const CGObjectInstance * visitedObj, bool start)
 {
+	++worldEpoch;
 	status.heroVisit(visitedObj, start);
 }
 
 void FairAIGateway::tileRevealed(const FowTilesType & pos)
 {
+	++worldEpoch;
+	if(!pos.empty())
+		++newLand;
 	if(perception)
 		perception->onTilesRevealed(pos);
 }
 
 void FairAIGateway::tileHidden(const FowTilesType & pos)
 {
+	++worldEpoch;
 	if(perception)
 		perception->onTilesHidden(pos);
 }
 
 void FairAIGateway::objectRemoved(const CGObjectInstance * obj, const PlayerColor & initiator)
 {
+	++worldEpoch;
 	if(adventure && obj && initiator == playerID)
 		adventure->notePickup(obj); // (weekly report) what our heroes picked up
 	if(perception && obj)

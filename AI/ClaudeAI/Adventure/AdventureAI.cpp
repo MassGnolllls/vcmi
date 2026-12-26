@@ -495,6 +495,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("supplyUpgrade", supplyUpgrade);
 	read("supplyPack", supplyPack);
 	read("artRun", artRun);
+	read("stride", stride);
 	read("supplyUpgradeDays", supplyUpgradeDays);
 	read("rallyMid", rallyMid);
 	read("reunite", reunite);
@@ -1211,6 +1212,30 @@ public:
 
 std::shared_ptr<CPathsInfo> AdventureAI::computePaths(const CGHeroInstance * hero, bool ignoreGuards, int horizon, double avoidAbove) const
 {
+	// (muster) the main hero's ways reach the town whose troops it is to fetch; other targets count as far as before (collectTargets)
+	if(musterTown.hasValue() && hero->id == mainHero)
+		horizon = std::max(horizon, 30);
+	const int turnLimit = std::clamp(std::max(travelHorizon(hero), horizon) + 1, 1, 250);
+	// One planning step asks for the same ways several times over (a third of the time of a turn on medium maps).
+	KnownPaths known;
+	if(avoidAbove < 0)
+	{
+		int64_t wedged = static_cast<int64_t>(wedgedToday.size());
+		for(const int3 & tile : wedgedToday)
+			wedged = wedged * 1000003 + tile.x * 65536 + tile.y * 256 + tile.z;
+		const int3 pos = hero->visitablePos();
+		known.key = {static_cast<int64_t>(gateway.epoch()), today, hero->id.getNum(), ignoreGuards ? 1 : 0, turnLimit,
+			!params.teleportCare || hero->id != mainHero || oneWayOpen() ? 1 : 0, params.teleportCare && hero->id == mainHero && mainWhirlpools() ? 1 : 0,
+			wedged, hero->movementPointsRemaining(), hero->mana, pos.x * 65536 + pos.y * 256 + pos.z, hero->getTreeVersion()};
+		std::unique_lock lock(pathsMutex);
+		for(const KnownPaths & entry : pathsCache)
+			if(entry.key == known.key)
+			{
+				++pathsRemembered;
+				return entry.paths;
+			}
+		++pathsComputed;
+	}
 	auto result = std::make_shared<CPathsInfo>(cb->getMapSize(), hero);
 	auto config = std::make_shared<SingleHeroPathfinderConfig>(*result, *cb, hero);
 	config->options.ignoreGuards = ignoreGuards;
@@ -1230,11 +1255,16 @@ std::shared_ptr<CPathsInfo> AdventureAI::computePaths(const CGHeroInstance * her
 			return threatAt(tile, ObjectInstanceID(), true) > avoidAbove;
 		}));
 	// (horizon: days of march the caller asks about, where that is more than the hero looks ahead by itself)
-	// (muster) the main hero's ways reach the town whose troops it is to fetch; other targets count as far as before (collectTargets)
-	if(musterTown.hasValue() && hero->id == mainHero)
-		horizon = std::max(horizon, 30);
-	config->options.turnLimit = static_cast<uint8_t>(std::clamp(std::max(travelHorizon(hero), horizon) + 1, 1, 250));
+	config->options.turnLimit = static_cast<uint8_t>(turnLimit);
 	cb->calculatePaths(config);
+	if(avoidAbove < 0)
+	{
+		std::unique_lock lock(pathsMutex);
+		if(pathsCache.size() >= 12)
+			pathsCache.erase(pathsCache.begin());
+		known.paths = result;
+		pathsCache.push_back(std::move(known));
+	}
 	return result;
 }
 
@@ -1596,6 +1626,7 @@ void AdventureAI::playTurn()
 			for(const auto & [slot, stack] : leader->Slots())
 				if(stack && stack->getCreature())
 					led += boost::str(boost::format(" %d %s") % stack->getCount() % stack->getCreature()->getJsonKey().substr(stack->getCreature()->getJsonKey().find(':') + 1));
+			logAi->debug("FairAI %s day %d: ways to go: %d computed, %d remembered so far", me.toString(), today, pathsComputed, pathsRemembered);
 			logAi->debug("FairAI %s day %d: troops of the other heroes: %.0f the leader could take, %.0f once upgraded, %.0f it has no use for; the leader:%s;%s", me.toString(), today, usable, plain, foreign, led, holders);
 			{
 				// the artifacts the other heroes hold and the leader could use
@@ -3917,9 +3948,13 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			}
 		}
 		const ResourceSet chest = params.buildPlanner ? cb->getResourceAmount() : ResourceSet();
+		const uint64_t seenBefore = gateway.discoveries();
 		bool sent = hero && stepTowards(hero, best.tile, *paths);
 		if(sent)
+		{
 			gateway.waitTillFree();
+			strideOn(heroId, *paths, best.tile, seenBefore);
+		}
 		if(params.buildPlanner && sent)
 		{
 			// (buildPlanner) what the map gives us - piles, chests, what guards leave behind: the plan learns from it
@@ -13318,6 +13353,38 @@ void AdventureAI::planChain(bool morning)
 	}
 }
 
+int AdventureAI::strideOn(ObjectInstanceID heroId, const CPathsInfo & paths, const int3 & tile, uint64_t seenBefore)
+{
+	CGPath route;
+	if(params.stride <= 1 || !paths.getPath(route, tile) || route.nodes.size() < 5)
+		return 0;
+	int taken = 0;
+	size_t at = route.nodes.size() - 2; // the tile just reached
+	while(taken + 1 < params.stride && at >= 3)
+	{
+		gateway.checkInterruption();
+		const CGHeroInstance * hero = ownHero(heroId);
+		const CGPathNode & here = route.nodes[at];
+		const CGPathNode & next = route.nodes[at - 1];
+		if(!hero || hero->visitablePos() != here.coord || gateway.discoveries() != seenBefore || here.layer != EPathfindingLayer::LAND || next.layer != EPathfindingLayer::LAND
+			|| here.action != EPathNodeAction::NORMAL || next.action != EPathNodeAction::NORMAL || next.turns > 0
+			|| !cb->getGuardingCreatures(next.coord).empty() || threatAt(next.coord, ObjectInstanceID(), true) > 0)
+			break;
+		bool occupied = false;
+		for(const auto * other : perception.ownHeroes())
+			occupied = occupied || (other != hero && !other->isGarrisoned() && other->visitablePos() == next.coord);
+		if(occupied)
+			break;
+		cb->moveHero(hero, hero->convertFromVisitablePos(next.coord), false);
+		gateway.waitTillFree();
+		--at;
+		++taken;
+		if(const CGHeroInstance * now = ownHero(heroId))
+			trail[heroId].insert(now->visitablePos());
+	}
+	return taken;
+}
+
 bool AdventureAI::walkTo(ObjectInstanceID heroId, const int3 & tile)
 {
 	// tile by tile towards `tile`, as far as today's movement points go; true when the hero got somewhere
@@ -13333,9 +13400,13 @@ bool AdventureAI::walkTo(ObjectInstanceID heroId, const int3 & tile)
 		const int points = hero->movementPointsRemaining();
 		const int met = exchanges.load();
 		activeHero = heroId.getNum();
+		const uint64_t seenBefore = gateway.discoveries();
 		const bool sent = stepTowards(hero, tile, *paths);
 		if(sent)
+		{
 			gateway.waitTillFree();
+			strideOn(heroId, *paths, tile, seenBefore);
+		}
 		activeHero = -1;
 		hero = ownHero(heroId);
 		if(!hero || !sent)

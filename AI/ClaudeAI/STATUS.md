@@ -447,6 +447,35 @@ M_3 4 : 0 : 0; das Profil B auf M_2 0 : 2 : 10, auf M_3 4 : 5 : 3). Abgebrochen,
 
 Der Preis: an Tag 36 bis 43 auf M 5 bis 7 Punkte weniger erkundet.
 
+Kleinere Schwellen (`uniteNear 0.08`, `uniteBase 0.12`) bringen noch etwas mehr: Tag 29 +11,1 ± 10,3 %, Tag 43 +8,8 ± 8,5 % gegen die
+Werte oben, alle Truppen gleich. Mit `supplyPack`, `artRun` und `bookMana` dazu führt der Hauptheld auf M an Tag 43 137.000 von 194.000
+Truppen (71 %; Ausgangsstand rund 55 %).
+
+### Weitere Alleinmessungen (12 Paare auf M, 43 Tage)
+
+| Schalter | Ergebnis |
+|---|---|
+| `maxHeroes 5` statt 8 | kein Unterschied bei Truppen, Städten und Erkundung (im Krieg nicht geprüft) |
+| `searchEarly 0.10`; `searchDay 8` mit `breakoutLoss 0.15`; `searchEarly 0.10` mit `searchEarlyWorth 1` | keine frühere zweite Stadt; Heer des Haupthelden in Woche 3 und 4 10 bis 30 % kleiner → bleibt, wie es ist |
+| `neutralTownValue 45000` statt 12.000 | Städte an Tag 43 +0,08 ± 0,18, alle Truppen +3,5 ± 5,2 %. Anlass: Eine bekannte freie Stadt zählte 28.000 bis 42.000, der Weg ins Unbekannte durch `searchFactor 2.5` 100.000 bis 150.000 |
+
+Neue Schalter dazu: `supplyPack` (ein Kurier nimmt nur mit, was der Hauptheld brauchen kann; bis zu einem Drittel aller Truppen lief wochenlang
+als unbrauchbare Fracht herum, und in Partie 1208/1 fiel deshalb die fast leere Hauptstadt), `artRun` (gute Artefakte gehen wie Nachschub zum
+Haupthelden; Schriftrollen zählen nach ihrem Zauber), `townFirst` (eine freie Stadt in der Nähe kommt vor den Truppen zu Hause).
+
+### Massenzauber: feste Gewohnheit gegen eigene Wahl (Duelle, beide Helden gleich, je 48 Kämpfe)
+
+| Immer zuerst … | mit Expertenschule | ohne Schule |
+|---|---|---|
+| Slow | +0,006 ± 0,087 | **−0,141 ± 0,075** |
+| Haste | −0,003 ± 0,084 | **−0,126 ± 0,074** |
+| Bless | +0,029 ± 0,079 | −0,053 ± 0,090 |
+| Shield | **−0,123 ± 0,076** | – |
+| Bloodlust | +0,045 ± 0,072 | – |
+
+Die eigene Wahl (Vorausberechnung und Suche) ist so gut wie jede feste Gewohnheit oder besser. Schwach ist die Magie vor der Schlacht: Buch,
+Punkte, Schulen.
+
 ### Messverfahren
 
 - Zehn Programme auf zwei Kernen ließen die Zeitgrenze je Zug (30 s Wanduhr) greifen: Partien liefen anders. Seither zählt die

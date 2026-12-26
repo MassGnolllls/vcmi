@@ -605,6 +605,7 @@ private:
 	bool relayApproach(const CPathsInfo & paths, const CGHeroInstance * receiver, int3 & via) const;
 	bool relayMeeting(const CGHeroInstance * leader, const CGPathNode * visit, bool occupied) const;
 	std::map<ObjectInstanceID, int> chainTownRun; ///< town: day of its last loading
+	int strideOn(ObjectInstanceID heroId, const CPathsInfo & paths, const int3 & tile, uint64_t seenBefore); ///< (stride) goes on along the way just begun; how many tiles
 	bool walkTo(ObjectInstanceID hero, const int3 & tile);
 	SlotID keeperSlot(const CArmedInstance * source, unsigned leave = 0) const; ///< the stack one creature of which stays with a hero that hands its army on
 	bool keepsKeeper(const CArmedInstance * source) const;
@@ -1003,6 +1004,16 @@ private:
 	bool enemyMainNear(double days) const; ///< (secondArmy 2) an enemy hero worth fearing, seen in the last week within so many days' march of a town of ours
 	void updateSecondLeaders();
 	std::shared_ptr<CPathsInfo> computePaths(const CGHeroInstance * hero, bool ignoreGuards, int horizon = 0, double avoidAbove = -1) const;
+	/// the ways computed last, for the same question while nothing has changed (FairAIGateway::epoch)
+	struct KnownPaths
+	{
+		std::array<int64_t, 12> key{};
+		std::shared_ptr<CPathsInfo> paths;
+	};
+	mutable std::mutex pathsMutex;
+	mutable std::vector<KnownPaths> pathsCache;
+	mutable int pathsComputed = 0;
+	mutable int pathsRemembered = 0;
 	/// (debugging aid) where the ways of `paths` come nearest to `to`, and what stands around that tile
 	std::string stuckAt(const CPathsInfo & paths, const int3 & to, const CPathsInfo * freeWay = nullptr) const;
 
