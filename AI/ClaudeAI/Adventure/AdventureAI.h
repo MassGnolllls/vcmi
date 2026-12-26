@@ -628,6 +628,7 @@ private:
 	void planSupplyRun();
 	void trySupplyTown(const CGHeroInstance * leader, std::set<ObjectInstanceID> & rejected);
 	void packForFront(const CGHeroInstance * courier, const CGTownInstance * town);
+	void packLoad(ObjectInstanceID courierId, const CGTownInstance * town); ///< (supplyPack) what the main hero has no use for stays in the town
 	double supplyRoadThreat(const CGPathNode * node, bool handoff = false) const;
 	const CGPathNode * supplyStop(const CGPathNode * node, double cargo, bool nearGate = false) const;
 	const CGPathNode * alternativeStage(const CPathsInfo & paths, const CGHeroInstance * leader, double cargo) const;

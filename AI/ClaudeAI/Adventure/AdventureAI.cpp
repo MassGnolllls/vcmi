@@ -493,6 +493,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("courierSwap", courierSwap);
 	read("courierSwapGold", courierSwapGold);
 	read("supplyUpgrade", supplyUpgrade);
+	read("supplyPack", supplyPack);
 	read("supplyUpgradeDays", supplyUpgradeDays);
 	read("rallyMid", rallyMid);
 	read("reunite", reunite);
@@ -10754,6 +10755,7 @@ void AdventureAI::planSupplyRun()
 			recruitInTown(town, courier, economy.rho > 1.5 ? 0 : 1000);
 			if(const auto * now = ownHero(courierId))
 				pickBestCreatures(now, town);
+			packLoad(courierId, town);
 			if(params.frontSupply >= 9 && supply && supply->fortified)
 				packForFront(ownHero(courierId), town);
 		}
@@ -11850,6 +11852,7 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 	if(!carrier)
 		return;
 	pickBestCreatures(carrier, bestTown);
+	packLoad(carrierId, bestTown);
 	carrier = ownHero(carrierId);
 	if(!carrier)
 		return;
@@ -11882,6 +11885,79 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 		const auto fromCarrier = computePaths(carrier, false, params.supplyDays + 2);
 		sendForUpgrade(carrier, leader, *fromCarrier);
 	}
+}
+
+void AdventureAI::packLoad(ObjectInstanceID courierId, const CGTownInstance * town)
+{
+	const CGHeroInstance * leader = ownHero(mainHero);
+	const CGHeroInstance * courier = ownHero(courierId);
+	if(!params.supplyPack || !leader || !courier || leader == courier || !town || town->tempOwner != me || town->getVisitingHero() != courier
+		|| town->getGarrisonHero() || courier->stacksCount() < 2 || upgradeErrands.count(courierId))
+		return;
+	const double gross = static_cast<double>(courier->getArmyStrength());
+	const double gain = transferGain(leader, courier, LoadContext::SUPPLY);
+	if(gain >= 0.95 * gross)
+		return;
+	// what the leader has already joins its stack; plain creatures it has upgraded do after an upgrade on the way (supplyUpgrade)
+	unsigned removable = 0;
+	for(const auto & [slot, stack] : courier->Slots())
+	{
+		if(!stack || !stack->getCreature() || !slot.validSlot())
+			return;
+		bool joins = false;
+		for(const auto & [other, own] : leader->Slots())
+			joins = joins || (own && own->getCreature() && (own->getCreatureID() == stack->getCreatureID()
+				|| (params.supplyUpgrade && stack->getCreature()->upgrades.count(own->getCreatureID()))));
+		if(!joins)
+			removable |= 1u << slot.getNum();
+	}
+	// at most seven stacks: every choice of what stays, the lightest load that brings the leader as much
+	unsigned choice = 0;
+	double lightest = gross;
+	for(unsigned leave = removable; leave; leave = (leave - 1) & removable)
+	{
+		double load = gross;
+		int space = GameConstants::ARMY_SIZE - town->stacksCount();
+		int stays = 0;
+		for(const auto & [slot, stack] : courier->Slots())
+			if(leave & (1u << slot.getNum()))
+			{
+				++stays;
+				load -= stackValue(stack.get());
+				const auto target = town->getSlotFor(stack->getCreatureID());
+				if(!target.validSlot() || !town->hasStackAtSlot(target))
+					--space;
+			}
+		if(space < 0 || stays >= courier->stacksCount() || load >= lightest || transferGain(leader, courier, LoadContext::SUPPLY, leave) < gain - 0.01 * gross)
+			continue;
+		choice = leave;
+		lightest = load;
+	}
+	if(!choice)
+		return;
+	for(int i = 0; i < GameConstants::ARMY_SIZE; ++i)
+	{
+		if(!(choice & (1u << i)))
+			continue;
+		gateway.checkInterruption();
+		courier = ownHero(courierId);
+		const SlotID slot(i);
+		if(!courier || town->getVisitingHero() != courier || courier->stacksCount() <= 1 || !courier->hasStackAtSlot(slot))
+			return;
+		const auto target = town->getSlotFor(courier->getStackPtr(slot)->getCreatureID());
+		if(!target.validSlot())
+			return;
+		cb->mergeOrSwapStacks(courier, town, slot, target);
+	}
+	gateway.waitTillFree();
+	courier = ownHero(courierId);
+	leader = ownHero(mainHero);
+	if(courier && leader)
+		logAi->info("FairAI %s day %d: %s leaves %.0f in %s that the main hero has no use for and takes %llu, %.0f of it of use", me.toString(), today, courier->getNameTranslated(),
+			gross - static_cast<double>(courier->getArmyStrength()), town->getNameTranslated(), static_cast<unsigned long long>(courier->getArmyStrength()),
+			transferGain(leader, courier, LoadContext::SUPPLY));
+	if(statsFile)
+		stats[phaseOf(today)]["supplyPack"] += 1;
 }
 
 void AdventureAI::packForFront(const CGHeroInstance * courier, const CGTownInstance * town)
@@ -13636,6 +13712,7 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 		recruitInTown(town, hero, economy.rho > 1.5 ? 0 : 1000);
 		if(const auto * now = ownHero(heroId))
 			pickBestCreatures(now, town);
+		packLoad(heroId, town);
 		hero = ownHero(heroId);
 		leader = ownHero(mainHero);
 		if(!hero)

@@ -403,11 +403,49 @@ Einheit bekommt eine eigene Regel) −0,0104 ± 0,0051; beide zusammen nicht bes
 | `awaitTroops` | eine teure Wache (über 4 % des Heeres) wartet, wenn binnen drei Tagen ein Viertel mehr Truppen kommt |
 | `breakoutTowns`, `breakoutLossLate` | mit drei Städten kostet ein Durchgang höchstens 8 % (in drei Partien kosteten 20–49 Erzteufel 42.000 bis 44.000 für einen von mehreren Wegen) |
 | `tavernArmies 2`, `tavernArmyMin` | der Tavernenheld mit den brauchbarsten Truppen statt des ersten im Angebot (oft ein Nachrücker mit einem einzigen Wesen) |
+| `unite`, `uniteShare` | was in unseren Städten und bei wartenden Kurieren so viel wert ist wie das Heer des Haupthelden, holt er selbst ab; ist der Weg versperrt, bleibt er drei Tage in der Nähe |
+| `uniteNear`, `uniteBase`, `uniteWeek` | er holt auch weniger, wenn er nahe ist (0,15 seines Heeres und 0,15 je Tag Weg), und bricht so auf, dass er am ersten Tag der Woche bei den neuen Wesen ist |
+| `reunite` | ein Heer ohne Führung geht als „Sammelzug“ geradewegs zum Haupthelden, der ihm entgegenkommt; die Städte schicken weiter Kuriere |
+| `leadSwitch`, `leadSwitchEdge` | wartet das gesammelte Heer drei Tage auf einen sicheren Weg und ist im Feld 1,5-mal so stark wie der Hauptheld, führt ab jetzt sein Träger; der bisherige Hauptheld kommt nach und übernimmt am Treffpunkt |
+| `foeLevel`, `foeTowns` | auf zwei Ebenen zählt die Suche auf der Ebene ohne Spuren des Gegners weniger – mit `foeTowns 3` erst, wenn wir drei Städte halten |
+| `bookMana` | das Zauberbuch zählt umso mehr, je mehr der Hauptheld damit wirken könnte |
 
 **Fehler behoben (`surrender 2`):** Kaufte sich der Hauptheld frei, wurde in der einen Runde bis zu seiner Rückkehr ein anderer
 Hauptheld – in einer Partie eine Sammlerin der Stufe 5 –, und das freigekaufte Heer von 303.000 ging an sie.
 
 `breakoutPause 0`, allein auf M: erkundet an Tag 43 +11,9 ± 3,6 Punkte (31 → 43 %), Städte +0,38 ± 0,35.
+
+### Große Schlachten zwischen den Spielern (378 in 162 Partien, `tools/caught.py`)
+
+| Wer greift an | S: wir gewinnen | M: wir gewinnen | dort unser Heer / ihres (bei Niederlagen) | alle Truppen / alle |
+|---|---|---|---|---|
+| wir | 205 von 207 | 79 von 89 | – | – |
+| FairAI | 1 von 33 | 16 von 49 | 0,55 bis 0,62 | 0,7 bis 1,8 |
+
+Wer angreift, gewinnt, weil er es sich aussucht. Verloren geht, wer mit einem Teil seiner Truppen gestellt wird.
+
+### Tests 22 und 23 (abgebrochen, kein Testergebnis)
+
+Paket F auf S 11 : 0 : 1, auf M 6 : 0 : 0; Paket G (F + `unite`, `foeLevel 0.15`) auf S 11 : 0 : 1, auf M 8 : 2 : 2 (M_1 1 : 2 : 1, M_2 3 : 0 : 1,
+M_3 4 : 0 : 0; das Profil B auf M_2 0 : 2 : 10, auf M_3 4 : 5 : 3). Abgebrochen, weil die verlorenen Partien Fehler zeigten:
+
+- 1207/1 (M_1, blau): Hauptheld mit 49.000 geschlagen, sieben Tage von 172.000 entfernt; danach freigekauft und wieder Anführer, während die
+  172.000 bei einem anderen Helden 38 Tage lang Haufen sammelten, bis der Gegner sie stellte. → `reunite`, `leadSwitch`.
+- 1208/1 (M_1, blau): in den Wochen 2 und 3 mit 9.000 bis 14.000 im Land des Gegners, der Rest zu Hause; später fiel die Hauptstadt, der
+  Hauptheld fünf Tage entfernt. → `uniteNear`, `uniteWeek`, `foeTowns`.
+- 1207/0 (M_1, rot, offen): `campaignEdge 3` verlangt die dreifache Stärke für den Feldzug; wir gewinnen aber schon bei gleicher Stärke, wenn
+  wir angreifen. → `campaignEdge 1.3` mit `campaignPrior 1` im Test.
+
+### Näher holen (`uniteNear 0.15`, `uniteWeek 1`), allein auf der Karte, 12 Paare
+
+| | Tag 15 | Tag 18 | Tag 22 | Tag 29 | Tag 36 | Tag 43 |
+|---|---|---|---|---|---|---|
+| M: Heer des Haupthelden | +17,6 ± 24,1 % | **+14,9 ± 14,9 %** | **+26,3 ± 18,6 %** | **+18,1 ± 17,3 %** | **+22,0 ± 14,6 %** | +16,3 ± 25,3 % |
+| M: alle Truppen | +0,3 ± 4,2 % | +3,7 ± 2,7 % | +5,9 ± 7,0 % | +3,3 ± 11,2 % | −0,2 ± 10,8 % | −2,7 ± 11,2 % |
+| S: Heer des Haupthelden | **+11,0 ± 10,5 %** | +12,4 ± 12,8 % | **+45,5 ± 26,7 %** | – | – | – |
+| S: alle Truppen | +2,2 ± 2,6 % | +3,4 ± 4,9 % | +8,8 ± 9,2 % | – | – | – |
+
+Der Preis: an Tag 36 bis 43 auf M 5 bis 7 Punkte weniger erkundet.
 
 ### Messverfahren
 
