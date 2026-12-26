@@ -536,6 +536,8 @@ private:
 	std::optional<SupplyRun> supply;
 	std::vector<SupplyRun> supplyOthers;                        ///< (supplyMax) further runs under way: `supply` is the one being looked at
 	bool carriesSupply(ObjectInstanceID id) const;              ///< is this hero the courier of a run?
+	bool courierCan(const CGTownInstance * town, const CGPathNode * node, double load, double army) const; ///< (uniteCourier) can somebody else bring what waits there to the main hero?
+	int uniteCourierLog = -1;                                   ///< (uniteCourier) the day it was last logged
 	bool bringsSupply(ObjectInstanceID id) const;               ///< ... and still on its way to the main hero?
 	bool supplyComesFrom(ObjectInstanceID town) const;          ///< is a run from this town on the road?
 	bool supplyUnderWay() const;                                ///< is any run on the road?
@@ -1118,6 +1120,7 @@ private:
 	double expValue(const CGHeroInstance * hero) const;
 
 	double observedDanger(const ObservedObject & object) const;
+	double troopsOf(const ObservedObject & object) const;
 	double guardDanger(const int3 & tile) const;
 	/// Expected losses in gold equivalents, or a negative value if the fight is too risky
 	double expectedLoss(const CGHeroInstance * hero, double danger, bool desperate = false, bool versusHero = false) const;

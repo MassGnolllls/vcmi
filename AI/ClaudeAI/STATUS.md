@@ -23,6 +23,14 @@ offenen statt 40 : 20 bei 84 offenen, gepaart +0,094 ± 0,036; siehe „Warum Pa
 `battleSettle 0` (behobener Fehler T1; 102 ganze und 18 kürzere Partien ohne Stillstand). Geprüft: Das Profil spielt 84 Tage
 auf beiden Sitzen genau wie diese Einstellungen als Parameter.
 
+**Seit 26.12.2026 18:45** (Gruppe 5 des Profils): das Paket „K10" – 66 Einträge aus der Nacht und dem Tag, zusammen
+geprüft in Test 24 (vor der ersten Partie festgelegt, gegen FairAI V170): S 34 gewonnen, 0 verloren, 2 offen (0,972),
+gepaart gegen das Profil davor +0,153 ± 0,109; M 24 : 6 : 6 (0,750) gegen 0,583 für das beste Paket bis dahin, +0,167 ± 0,126.
+Geändert sind dabei auch vier ältere Einträge: `skillOrder 2`, `tradeRule 3`, `siegeSearch 7`, `leadClass 3`. Geprüft: Das
+eingebaute Profil spielt zwei Partien des Tests Zug für Zug genauso wie das Paket als Parameter. Nicht gespielt ist der
+angekündigte Vergleich mit dem Paket vom Mittag (H10) auf denselben M-Startwerten: Beim Durchsehen der Testpartien fanden
+sich Fehler, deren Behebung Vorrang hatte (Abschnitt „Nach Test 24").
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -515,6 +523,29 @@ liegt ab Tag 29 brach (20.000 bis 45.000 bei beiden Seiten): Das Wachstum ist di
 | ab 1,25 | 233 von 233 | – |
 
 Bei gleichen Heeren gewinnt fast immer, wer angreift. `heroEdge 1.15` lässt etwa eine solche Schlacht je Partie aus.
+
+### Test 24 (vorab festgelegt 26.12. 16:20) und was danach in den Protokollen stand
+
+Paket K10 gegen FairAI V170, S-Startwerte 1810–1815 und M-Startwerte 1209–1214, je 36 Partien, Protokolle aufgehoben.
+Zwei Partien brachen mit einem Absturz ab (endlose Schleife: ein Kurier wurde für dieselbe Aufrüstung immer wieder in die
+Stadt geschickt, in der er stand; behoben) und wurden mit demselben Paket nachgespielt.
+
+| | gewonnen | verloren | offen | Punktzahl | Bedingung |
+|---|---|---|---|---|---|
+| S | 34 | 0 | 2 | 0,972 | gepaart gegen Profil +0,153 ± 0,109 – erfüllt |
+| M | 24 | 6 | 6 | 0,750 | gegen 0,583: +0,167 ± 0,126 – erfüllt |
+| davon SH_M_1 / 2 / 3 | 10 / 8 / 6 | 2 / 1 / 3 | 0 / 3 / 3 | | |
+
+Gefunden beim Durchsehen der nicht gewonnenen Partien (alles aus, bis ein neuer Test es trägt):
+
+- **`gateMark`** – Fehler, auch in FairAI V170 (dort unangetastet): Sprang ein Held auf dem Weg zu einem Tor durch irgendeinen
+  Monolithen, galt das Tor als erkundet. In 2 von 146 Partien mit Protokoll war damit die andere Ebene für immer
+  abgehakt: Der Hauptheld lief achtzig Tage mit dem Siebenfachen der gegnerischen Truppen auf der eigenen Ebene umher.
+- **`baseHuntPull`** – Fehler in unserer Jagd auf die Heimat des Gegners: An 79 von 375 Jagdtagen trat der Hauptheld auf der
+  Stelle, ein Schritt vor, einer zurück. Auf langsamem Boden schien jeder Schritt vom Ziel wegzuführen.
+- **`foeShare`** – Wir überschätzen gegnerische Heere: Das Spiel zeigt nur Spannen („50 bis 99"), wir nahmen 0,575 der
+  Spanne an, die Zahlen liegen nach Wert bei 0,33 bis 0,52 (1.900 Heere). Das Heer des Gegners war um 11 bis 19 % zu hoch geschätzt,
+  seine Kampfkraft um 9 bis 13 %; ein Angriff „ab 1,15" hieß in Wahrheit ab 1,28.
 
 ### Massenzauber: feste Gewohnheit gegen eigene Wahl (Duelle, beide Helden gleich, je 48 Kämpfe)
 
