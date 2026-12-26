@@ -501,6 +501,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("uniteNear", uniteNear);
 	read("uniteBase", uniteBase);
 	read("uniteWeek", uniteWeek);
+	read("townFirst", townFirst);
 	read("leadSwitch", leadSwitch);
 	read("leadSwitchEdge", leadSwitchEdge);
 	read("awaitTroops", awaitTroops);
@@ -2644,8 +2645,34 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		// Retreat and flight as ever.
 		if(musterUrgent && musterTown.hasValue() && heroId == mainHero)
 		{
-			const bool onTheList = std::any_of(targets.begin(), targets.end(), [this](const Target & t) { return t.object == musterTown; });
-			if(onTheList)
+			const auto called = std::find_if(targets.begin(), targets.end(), [this](const Target & t) { return t.object == musterTown; });
+			const bool onTheList = called != targets.end();
+			// (townFirst) a town to be had on the way counts before the troops at home
+			ObjectInstanceID townAhead;
+			if(params.townFirst > 0)
+			{
+				const double armyGold = static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
+				double nearest = std::min(params.townFirst, onTheList ? called->travel : params.townFirst);
+				for(const Target & t : targets)
+				{
+					const auto * town = t.object.hasValue() ? dynamic_cast<const CGTownInstance *>(perception.visibleObject(t.object)) : nullptr;
+					if(town && town->tempOwner != me && t.travel <= nearest && t.value > t.loss && t.loss <= 0.1 * armyGold)
+					{
+						nearest = t.travel;
+						townAhead = t.object;
+					}
+				}
+			}
+			if(townAhead.hasValue())
+			{
+				vstd::erase_if(targets, [&](const Target & t)
+				{
+					const std::string & d = t.description;
+					const bool safety = d == "retreat" || d == "flee" || d == "home" || d == "aside" || d == "way out" || d == "fortress" || d == "evacuate" || d == "relocate";
+					return t.object != townAhead && (t.travel > 0.5 || t.object == musterTown) && !safety;
+				});
+			}
+			else if(onTheList)
 			{
 				vstd::erase_if(targets, [this](const Target & t)
 				{
