@@ -1105,6 +1105,8 @@ private:
 	/// same for whatever guards a tile
 	double guardLoss(const CGHeroInstance * hero, const int3 & tile) const;
 	mutable std::map<std::tuple<int, uint64_t, int, int, int>, FightForecast> forecastCache;
+	/// the same for fights against enemy heroes: likely and worst case, by everything that enters the forecast
+	mutable std::map<std::vector<int>, std::pair<FightForecast, FightForecast>> duelForecasts;
 
 	// ---- buildings valued by the public table of their kind (parameter tables)
 	/// what one reward of a table is worth to this hero, in gold; what the building takes is subtracted

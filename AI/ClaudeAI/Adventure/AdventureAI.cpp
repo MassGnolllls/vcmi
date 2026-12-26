@@ -486,6 +486,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("searchEarlyWorth", searchEarlyWorth);
 	read("breakoutPause", breakoutPause);
 	read("bookValue", bookValue);
+	read("bookMana", bookMana);
 	read("courierHolds", courierHolds);
 	read("supplyMax", supplyMax);
 	read("courierReach", courierReach);
@@ -8342,8 +8343,25 @@ double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObj
 		}
 		return result;
 	};
-	const FightForecast likely = simulate(false);
-	const FightForecast worst = simulate(true);
+	// same question, same answer: neither army changes between two steps of a turn
+	const uint64_t signature = fightSignature(hero);
+	std::vector<int> key = {hero->id.getNum(), static_cast<int>(signature >> 32), static_cast<int>(signature & 0xffffffffu), static_cast<int>(hero->mana), attack, defence,
+		enemySpells ? enemySpec.power : -1, enemySpells ? enemySpec.mana : -1};
+	for(const auto & unit : enemy.army->units)
+		key.insert(key.end(), {unit.creature.getNum(), unit.minCount, unit.maxCount});
+	if(enemySpells)
+		for(const auto & [spell, level] : enemySpec.spells)
+			key.insert(key.end(), {spell.getNum(), static_cast<int>(level)});
+	auto known = duelForecasts.find(key);
+	if(known == duelForecasts.end())
+	{
+		if(duelForecasts.size() > 4000)
+			duelForecasts.clear();
+		const FightForecast first = simulate(false);
+		known = duelForecasts.emplace(std::move(key), std::make_pair(first, simulate(true))).first;
+	}
+	const FightForecast likely = known->second.first;
+	const FightForecast worst = known->second.second;
 	if(!likely.win || !worst.win)
 	{
 		if(shareOut)
@@ -14794,7 +14812,16 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 			{
 				// (bookValue) a leader without a book of spells: worth a way home while home is near
 				if(params.bookValue > 0 && leads(hero) && spendable()[GameResID::GOLD] >= GameConstants::SPELLBOOK_GOLD_COST + 500)
-					value += params.bookValue + 0.06 * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
+				{
+					double casts = 1;
+					if(params.bookMana)
+					{
+						casts += hero->manaLimit() / 25.0;
+						for(const SecondarySkill & school : {SecondarySkill(SecondarySkill::AIR_MAGIC), SecondarySkill(SecondarySkill::EARTH_MAGIC), SecondarySkill(SecondarySkill::FIRE_MAGIC), SecondarySkill(SecondarySkill::WATER_MAGIC)})
+							casts += hero->getSecSkillLevel(school) >= 2 ? 0.5 : 0.0;
+					}
+					value += params.bookValue + 0.06 * casts * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
+				}
 				else
 					value += 300;
 			}
