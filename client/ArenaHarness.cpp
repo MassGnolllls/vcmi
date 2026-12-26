@@ -387,7 +387,8 @@ void onNewTurn(CClient & client)
 		// key figures per day, compact: [army, towns, heroes, income, mines, explored %, best hero level, gold, dwellings, guard fights, guard losses,
 		// army of the strongest hero, army standing in town garrisons (without a hero),
 		// that hero's attack, defence, spell power, knowledge, artifacts worn, fighting strength factor in per cent,
-		// its melee damage bonus in per cent (Offence), its damage reduction in per cent (Armorer), spells in its book, spell points it can hold]
+		// its melee damage bonus in per cent (Offence), its damage reduction in per cent (Armorer), spells in its book, spell points it can hold,
+		// towns of the enemy and towns without an owner on land the player has uncovered]
 		JsonNode day;
 		day["day"].Integer() = gs.getDate(Date::DAY);
 		for(const auto & player : gs.players)
@@ -433,12 +434,24 @@ void onNewTurn(CClient & client)
 			for(const auto * town : player.second.getTowns())
 				if(!town->getGarrisonHero())
 					garrisons += static_cast<int64_t>(town->getArmyStrength());
+			// how far the search for the enemy has come: towns of the enemy and towns without an owner on land this player has uncovered
+			int64_t enemyTownsSeen = 0;
+			int64_t neutralTownsSeen = 0;
+			for(const auto * town : gs.getMap().getObjects<CGTownInstance>())
+			{
+				if(!town || town->tempOwner == player.first || !gs.isVisibleFor(town->visitablePos(), player.first))
+					continue;
+				if(!town->tempOwner.isValidPlayer())
+					++neutralTownsSeen;
+				else if(gs.getPlayerRelations(player.first, town->tempOwner) == PlayerRelations::ENEMIES)
+					++enemyTownsSeen;
+			}
 			JsonNode & row = day["players"][player.first.toString()];
 			for(int64_t value : {static_cast<int64_t>(e.armyStrength), static_cast<int64_t>(e.numberTowns), static_cast<int64_t>(e.numberHeroes), static_cast<int64_t>(e.income),
 				static_cast<int64_t>(mines), static_cast<int64_t>(std::lround(e.mapExploredRatio * 100)), static_cast<int64_t>(e.maxHeroLevel),
 				static_cast<int64_t>(player.second.resources[EGameResID::GOLD]), static_cast<int64_t>(e.numberDwellings),
 				static_cast<int64_t>(tally.guardFights), tally.guardLosses, mainArmy, garrisons,
-				mainSkills[0], mainSkills[1], mainSkills[2], mainSkills[3], mainWorn, mainFactor, mainMelee, mainArmour, mainSpells, mainMana})
+				mainSkills[0], mainSkills[1], mainSkills[2], mainSkills[3], mainWorn, mainFactor, mainMelee, mainArmour, mainSpells, mainMana, enemyTownsSeen, neutralTownsSeen})
 			{
 				row.Vector().emplace_back(value);
 			}

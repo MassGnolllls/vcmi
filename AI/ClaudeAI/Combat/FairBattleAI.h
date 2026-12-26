@@ -184,6 +184,10 @@ private:
 	bool walled(const CBattleInfoEssentials & battle) const;
 	Combat::SimSwitches simSwitches; ///< what this player's simulator knows beyond plain damage (simMultiHex, simAfterHit, wholeCreatures) - its own, not the process's
 	int planSamples = 0;      ///< against map guards: play-outs with rolled damage per action and plan
+	int guardSearch = 0;      ///< against map guards: every unit of ours gets a rule of its own after the best actions (Params.h)
+	int guardSearchTop = 5;
+	int guardSamples = 0;
+	int guardSearchBudget = 800;
 	int duelSearch = 0;       ///< against the army of a hero: the rules of all units are searched (DuelSearch.h)
 	int duelRules = 0;
 	int duelRounds = 1;

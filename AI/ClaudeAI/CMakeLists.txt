@@ -9,6 +9,7 @@ set(claudeAI_SRCS
 		Combat/Puppet.cpp
 		Adventure/AdventureAI.cpp
 		Adventure/Itinerary.cpp
+		Adventure/TownPlan.cpp
 )
 
 # Components of VCMI's BattleAI reused by the combat module (hero spells, special units,
@@ -39,6 +40,7 @@ set(claudeAI_HEADERS
 		Combat/FairBattleAI.h
 		Combat/Puppet.h
 		Adventure/AdventureAI.h
+		Adventure/BuildPlan.h
 		Adventure/Itinerary.h
 		Adventure/GoblinPlan.h
 		Adventure/GoblinWeights.h

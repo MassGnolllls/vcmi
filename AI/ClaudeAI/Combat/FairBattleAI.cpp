@@ -214,6 +214,7 @@ struct Candidate
 	std::optional<AttackOutcome> outcome; ///< engine-evaluated result for attacks
 	double score = 0;
 	double runnerUp = -std::numeric_limits<double>::max(); ///< second best continuation for the same opening action
+	uint8_t plan = 0; ///< (guardSearch) the plan for all our units (Stance) that is best after this action
 	const BattleAttackInfo * profile = nullptr; ///< owned by PotentialTargets for the duration of this decision
 	std::vector<double> supportLines; ///< same order of friendly stances for both opening choices
 };
@@ -1227,6 +1228,10 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeSearch = params.siegeSearch;
 	siegeDefence = params.siegeDefence;
 	planSamples = std::clamp(params.planSamples, 0, 16);
+	guardSearch = params.guardSearch;
+	guardSearchTop = params.guardSearchTop;
+	guardSamples = params.guardSamples;
+	guardSearchBudget = params.guardSearchBudget;
 	duelSearch = params.duelSearch;
 	duelRules = params.duelRules;
 	duelRounds = params.duelRounds;
@@ -3975,11 +3980,67 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 				if(breathCare >= 9 && supportHex.isValid())
 					c.supportLines.push_back(worst);
 				c.runnerUp = std::max(c.runnerUp, std::min(bestPlan, worst));
+				if(worst > bestPlan)
+					c.plan = static_cast<uint8_t>(ownStance);
 				bestPlan = std::max(bestPlan, worst);
 			}
 			c.score = bestPlan;
 			if(!best || c.score > best->score + 1e-6)
 				best = &c;
+		}
+		// (guardSearch, Claude AI) The comparison above gives all our troops one plan: all hold, all advance, all lie
+		// in wait. Here every unit gets a rule of its own after the best actions - the shooters hold while the
+		// wolves lie in wait and the thunderbirds strike late - starting from the best plan for all (DuelSearch.h).
+		if((guardSearch & 1) && enemyOwner == PlayerColor::NEUTRAL && best && candidates.size() > 1)
+		{
+			DuelOptions options;
+			options.side = side;
+			options.lastRound = base.round;
+			options.rounds = planEnd - base.round;
+			options.endOnly = true;
+			options.guardTurns = modelGuards ? guardTurns : 0;
+			options.enemyStance = Stance::STALK;
+			options.top = std::max(1, guardSearchTop);
+			options.sweeps = (guardSearch & 2) ? 2 : 1;
+			options.samples = std::clamp(guardSamples, 0, 16);
+			options.budget = std::max(50, guardSearchBudget);
+			options.diceSeed = 0x9E3779B97F4A7C15ULL ^ (static_cast<uint64_t>(base.round + 1) << 32) ^ static_cast<uint64_t>(stack->unitId());
+			for(Stance plan : ownPlans)
+				if(plan != Stance::CHARGE)
+					options.rules.push_back(plan);
+			if(guardSearch & 4)
+				for(Stance extra : {Stance::LATE, Stance::LATE_ONCE})
+					if(std::find(options.rules.begin(), options.rules.end(), extra) == options.rules.end())
+						options.rules.push_back(extra);
+			std::vector<SimState> after;
+			std::vector<uint8_t> plans;
+			std::vector<double> values;
+			after.reserve(candidates.size());
+			for(auto & c : candidates)
+			{
+				SimState sim = base;
+				if(c.outcome && config.engineOutcome)
+					sim.applyOutcome(me, *c.outcome);
+				else
+					sim.apply(me, c.sim);
+				after.push_back(std::move(sim));
+				plans.push_back(c.plan);
+				values.push_back(c.score);
+			}
+			DuelSearch search(options);
+			search.judgePlans(after, plans, values);
+			Candidate * const before = best;
+			best = nullptr;
+			for(size_t i = 0; i < candidates.size(); ++i)
+			{
+				candidates[i].score = values[i];
+				if(!best || values[i] > best->score + 1e-6)
+					best = &candidates[i];
+			}
+			logAi->debug("FairBattleAI: %s guard search %s %s (%.0f) over %s, %d play-outs, %d rules changed", stack->getDescription(), best != before ? "takes" : "confirms",
+				best->description, best->score, before->description, search.playouts, search.changes);
+			if(guardSearch & 8)
+				return finishGuard({best->real, best->score, best->description + " [guard search]"});
 		}
 		// (deepSearch, Claude AI) The comparison above lets the unit choose and leaves everything after to
 		// one plan for all our troops. Here the best actions are searched on over our next decisions

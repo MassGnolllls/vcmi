@@ -428,6 +428,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("heroLossPause", heroLossPause);
 	read("evacuateRatio", evacuateRatio);
 	read("secondArmyEdge", secondArmyEdge);
+	read("secondArmyMin", secondArmyMin);
+	read("secondArmyDays", secondArmyDays);
 	read("freshHeroes", freshHeroes);
 	read("trappedHome", trappedHome);
 	read("townHop", townHop);
@@ -476,6 +478,19 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("breakoutSlack", breakoutSlack);
 	read("breakoutSlackDays", breakoutSlackDays);
 	read("breakoutReady", breakoutReady);
+	read("searchDay", searchDay);
+	read("searchFactor", searchFactor);
+	read("breakoutPause", breakoutPause);
+	read("buildPlanner", buildPlanner);
+	read("planDays", planDays);
+	read("planRipe", planRipe);
+	read("planLeast", planLeast);
+	read("planTries", planTries);
+	read("planFirst", planFirst);
+	read("planFindWood", planFindWood);
+	read("planFindGold", planFindGold);
+	read("planExtra", planExtra);
+	read("foeSigns", foeSigns);
 	read("worstCaseRatio", worstCaseRatio);
 	read("boatGuards", boatGuards);
 	read("breakoutLoss", breakoutLoss);
@@ -565,6 +580,10 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("kiteReview", kiteReview);
 	read("battleNextPct", battleNextPct);
 	read("planSamples", planSamples);
+	read("guardSearch", guardSearch);
+	read("guardSearchTop", guardSearchTop);
+	read("guardSamples", guardSamples);
+	read("guardSearchBudget", guardSearchBudget);
 	read("duelSearch", duelSearch);
 	read("duelRules", duelRules);
 	read("duelRounds", duelRounds);
@@ -617,6 +636,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("richGateValue", richGateValue);
 	read("richGateLoss", richGateLoss);
 	read("tradeRule", tradeRule);
+	read("tradeGrowthWeeks", tradeGrowthWeeks);
 	read("tradeWoodOre", tradeWoodOre);
 	read("tradeRare", tradeRare);
 	read("tradeGoldWeeks", tradeGoldWeeks);
@@ -798,6 +818,12 @@ ResourceSet AdventureAI::spendable(bool useUpgradeFund, bool useBuildingFund) co
 		// (saveFor) what a town saves for its best building is not there for anything else
 		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 			stock[res] = std::max<TResource>(0, stock[res] - savings[res]);
+	}
+	if(params.buildPlanner && !useBuildingFund && today - planHeldDay <= 1)
+	{
+		// (buildPlanner) what the plan keeps back for the buildings of the next days
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			stock[res] = std::max<TResource>(0, stock[res] - planHeld[res]);
 	}
 	if(params.rehireLeader && leaderWaitsInTavern())
 		stock[EGameResID::GOLD] = std::max<TResource>(0, stock[EGameResID::GOLD] - GameConstants::HERO_GOLD_COST); // (rehireLeader) its price first
@@ -1034,9 +1060,36 @@ double AdventureAI::secondArmyBar() const
 	// What a second army must be able to beat on its own: the strongest enemy hero seen in the last
 	// three weeks, in the measure of the hero model. Only while we know the enemies' best heroes -
 	// an army that beats the scouts we happened to see is no match for the one we did not.
+	if(params.secondArmy >= 2 && params.heroModel)
+	{
+		// (secondArmy 2) troops that wait at home are used: whoever leads secondArmyMin beats most guards of
+		// the first weeks. Where the strongest enemy hero seen lately could be met within a few days the old
+		// bar counts.
+		if(!oppositionKnown || oppositionHeroes <= 0 || !enemyMainNear(params.secondArmyDays))
+			return params.secondArmyMin;
+		return std::max({params.secondArmyEdge * oppositionHeroes, params.heavyPartValue, params.secondArmyMin});
+	}
 	if(!params.secondArmy || !params.heroModel || !oppositionKnown || oppositionHeroes <= 0)
 		return -1;
 	return std::max(params.secondArmyEdge * oppositionHeroes, params.heavyPartValue);
+}
+
+bool AdventureAI::enemyMainNear(double days) const
+{
+	// (secondArmy 2) has an enemy hero that could beat secondArmyMin been seen in the last week no further from
+	// one of our towns than it marches in so many days?
+	for(const auto & [id, object] : perception.knownObjects())
+	{
+		if(object.type != Obj::HERO || !isEnemy(object.owner) || today - object.lastSeenDay > 7)
+			continue;
+		if(observedDanger(object) * heroFactor(object) < 0.8 * params.secondArmyMin)
+			continue;
+		const double reach = 16.0 * (days + today - object.lastSeenDay);
+		for(const auto * town : perception.ownTowns())
+			if(town->visitablePos().z == object.visitablePos.z && town->visitablePos().dist2d(object.visitablePos) <= reach)
+				return true;
+	}
+	return false;
 }
 
 void AdventureAI::updateSecondLeaders()
@@ -1407,6 +1460,8 @@ void AdventureAI::playTurn()
 
 	resourceNeedLast = resourceNeed; // (tradeRule) what to trade for before today's buildings are looked at
 	resourceNeed.clear();
+	blockedBuildingsLast = blockedBuildings;
+	blockedBuildings.clear();
 	if(params.teleportCare)
 	{
 		// (teleportCare) a scout that came through a one-way monolith: is there a way back - to a town of ours, or to
@@ -3854,7 +3909,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			// change in priorities. Preserve any pause already in force.
 			const bool recordOnly = (params.gateSearch & 256) && changedLevel && hero->visitablePos().dist2d(posBefore) <= 2.5;
 			if(!recordOnly && params.breakout >= 4 && atEntrance && best.object.hasValue() && breakoutExits.count(best.object) && !usedTeleporters.count(best.object))
-				breakoutPauseUntil = today + 3; // (breakout 4) through a door: look at what lies behind it
+				breakoutPauseUntil = today + params.breakoutPause; // (breakout 4) through a door: look at what lies behind it
 			if(atEntrance && best.object.hasValue())
 				usedTeleporters.insert(best.object);
 			for(const auto * obj : cb->getVisitableObjs(hero->visitablePos(), false))
@@ -16167,6 +16222,38 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		const std::set<int3> * gaveUp = nullptr;
 		if(auto it = abandonedToday.find(hero->id); it != abandonedToday.end() && params.antiOscillation)
 			gaveUp = &it->second;
+		// (foeSigns) While no town of the enemy is known: where its mines and dwellings lie and where its heroes were
+		// first met each day, its base is not far. Unseen land near such signs counts up to 1 + foeSigns times.
+		std::vector<std::pair<int3, double>> signs;
+		if(params.foeSigns > 0 && !enemyTownKnown && (leads(hero) || scoutsToday.count(hero->id)))
+		{
+			for(const auto & [id, object] : known)
+			{
+				if(!isEnemy(object.owner))
+					continue;
+				if(object.type == Obj::HERO)
+				{
+					if(object.visibleNow)
+						foeSightings.insert({{today, id.getNum()}, object.visitablePos});
+				}
+				else if(object.type == Obj::MINE || object.type == Obj::CREATURE_GENERATOR1 || object.type == Obj::CREATURE_GENERATOR4
+					|| object.type == Obj::LIGHTHOUSE || object.type == Obj::SHIPYARD || object.type == Obj::GARRISON)
+					signs.push_back({object.visitablePos, 1.0});
+			}
+			for(const auto & [when, pos] : foeSightings)
+				if(today - when.first <= 21)
+					signs.push_back({pos, 0.5});
+		}
+		auto foeBoost = [&](const int3 & tile)
+		{
+			if(signs.empty())
+				return 1.0;
+			double sum = 0;
+			for(const auto & [pos, weight] : signs)
+				if(pos.z == tile.z)
+					sum += weight * std::exp(-pos.dist2dSQ(tile) / 288.0); // (twelve tiles away 0.6, twenty 0.25)
+			return 1.0 + params.foeSigns * std::min(1.0, sum);
+		};
 		double decay = enemyTownKnown ? std::max(0.25, 1.0 - today / 56.0) : std::max(0.6, 1.0 - today / 56.0);
 		if(campaign(hero))
 			decay = std::max(0.6, 1.0 - today / 56.0) * params.huntFactor * (huntWanted ? 3.0 : 1.5); // looking for the enemy's towns
@@ -16191,7 +16278,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		// mine, was "shut in" again three days later. From the third week on the search simply is
 		// on: ways out (guards with unseen land behind, doors) count what a town is worth, by how
 		// much of the map around the land behind them is unseen.
-		const double searchWorth = params.enemyTownValue * (1.0 + std::min(today, 140) / 28.0);
+		const double searchWorth = params.enemyTownValue * (1.0 + std::min(today, 140) / 28.0) * params.searchFactor;
 		// On campaign - the leader far stronger than the strongest enemy hero seen lately - the search
 		// is on whatever towns are among the targets: the towns within reach are then mostly our own,
 		// lost behind our back, and the enemy's base lies in land we never looked at. (A leader of
@@ -16200,7 +16287,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		// open pass south of the centre, in the third of the map we had not seen by day 200. The
 		// enemy's main hero grew from 80,000 to 550,000 meanwhile, and the game was lost.)
 		const bool onCampaign = campaign(hero);
-		bool searching = params.breakout >= 4 && leads(hero) && (!foreignTownTargeted || onCampaign) && today >= 14 && unseenShare >= 0.1;
+		bool searching = params.breakout >= 4 && leads(hero) && (!foreignTownTargeted || onCampaign) && today >= params.searchDay && unseenShare >= 0.1;
 		// a way out just opened (its guard beaten, or a door gone through): look at what lies behind
 		// it; on campaign open land that runs on into unseen regions counts on any day
 		bool lookingBehind = params.breakout >= 4 && leads(hero) && ((!foreignTownTargeted && today < breakoutPauseUntil) || (onCampaign && unseenShare >= 0.1));
@@ -16279,6 +16366,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		std::map<ObjectInstanceID, double> fogBehind; // most tiles one step behind the guard would reveal
 		std::map<ObjectInstanceID, double> openEnd; // (passage) the land we know behind the guard ends in land we have not seen: how much of the map around there is unseen
 		std::map<ObjectInstanceID, double> wayOut; // (breakout) unseen land behind this guard: the largest share of the map around a place there that is unseen
+		std::map<ObjectInstanceID, double> wayOutBoost; // (foeSigns) and how close that place is to signs of the enemy
 		for(int z = 0; z < size.z; ++z)
 		{
 			for(int x = 0; x < size.x; ++x)
@@ -16319,6 +16407,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					if(reveal < 4)
 						continue;
 					double value = reveal * tileValue;
+					if(!signs.empty() && !leads(hero))
+						value *= foeBoost(tile);
 					// an enemy town we know of but have no way to: uncovering the land around it is how the way is found
 					for(const auto & a : approach)
 					{
@@ -16357,7 +16447,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 							const double part = std::clamp(grid.boxShare(tile, 12) / 0.3, 0.0, 1.0);
 							if(part >= 0.2 && reveal >= 10)
 							{
-								const double open = searchWorth * part * std::clamp(reveal / 40.0, 0.25, 1.0);
+								const double open = searchWorth * part * std::clamp(reveal / 40.0, 0.25, 1.0) * foeBoost(tile);
 								value += open;
 								bestOpenEnd = std::max(bestOpenEnd, open);
 							}
@@ -16415,6 +16505,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 						{
 							if(params.breakout)
 								wayOut[g.guard] = std::max(wayOut[g.guard], grid.boxShare(tile, 12));
+							if(!signs.empty())
+								wayOutBoost[g.guard] = std::max(wayOutBoost[g.guard], foeBoost(tile));
 							if(watched && !params.passage)
 								continue; // (breakout 3) a way out, nothing else
 							behindGuard[g.guard] = std::max(behindGuard[g.guard], value * unlockShare(g, free));
@@ -16504,7 +16596,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			{
 				if(!known.count(id))
 				{
-					breakoutPauseUntil = today + 3;
+					breakoutPauseUntil = today + params.breakoutPause;
 					logAi->info("FairAI %s day %d: a way out is open - no further ways out are forced before day %d", me.toString(), today, breakoutPauseUntil);
 					if(statsFile)
 						stats[phaseOf(today)]["wayOut"] += 1;
@@ -16560,8 +16652,9 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 						continue;
 					}
 				}
-				unlockValue[guard] += worth * part;
-				strategicUnlock[guard] += worth * part;
+				const double towards = wayOutBoost.count(guard) ? std::max(1.0, wayOutBoost[guard]) : 1.0;
+				unlockValue[guard] += worth * part * towards;
+				strategicUnlock[guard] += worth * part * towards;
 				breakoutExits.insert(guard);
 				++exits;
 			}
@@ -16618,7 +16711,10 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					if(doorPart < 0.2)
 						continue;
 				}
-				addTarget(it->second.visitablePos, door, worth * doorPart, 0, days, "door");
+				// (foeSigns: a gate comes out below or above itself more often than not)
+				const int3 & gate = it->second.visitablePos;
+				const double towards = signs.empty() || it->second.type != Obj::SUBTERRANEAN_GATE ? 1.0 : foeBoost(int3(gate.x, gate.y, 1 - gate.z));
+				addTarget(it->second.visitablePos, door, worth * doorPart * towards, 0, days, "door");
 				breakoutExits.insert(door);
 				++exits;
 			}
@@ -20688,6 +20784,17 @@ double AdventureAI::buildingValue(const CGTownInstance * town, BuildingID id) co
 		return total;
 	};
 
+	// (resourcePlan 2) what a silo brings is worth what our towns will lack of it - and idle gold does not make
+	// wood and ore cheap: the income weight below is for gold alone
+	auto resourceWorth = [this](const ResourceSet & set)
+	{
+		double total = 0;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			if(res != GameResID::GOLD)
+				total += set[res] * resourceValue(res) * scarcity(res);
+		return total;
+	};
+
 	// gold-bound economy: only part of new growth can be bought
 	const double affordability = std::clamp(economy.rho, 0.3, 1.0);
 	const double armyWeight = economy.armyPremium * affordability;
@@ -20718,7 +20825,10 @@ double AdventureAI::buildingValue(const CGTownInstance * town, BuildingID id) co
 			}
 			incomeWeight = std::max(goldWeight, std::clamp(1.0 - (today - until) / fade, 0.0, 1.0));
 		}
-		value += std::max(0.0, worth(produce)) * params.incomeHorizonDays * incomeWeight;
+		if(params.resourcePlan >= 2)
+			value += (std::max(0, static_cast<int>(produce[GameResID::GOLD])) * incomeWeight + std::max(0.0, resourceWorth(produce))) * params.incomeHorizonDays;
+		else
+			value += std::max(0.0, worth(produce)) * params.incomeHorizonDays * incomeWeight;
 	}
 
 	auto creatureAt = [info](int level, int upgrade) -> const CCreature *
@@ -21115,6 +21225,9 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 			logAi->debug("FairAI %s day %d: %s is in danger - the savings for a building are released", me.toString(), today, town->getNameTranslated());
 		savingsDay = -100;
 	}
+	// (buildPlanner) the plan for all our towns has spoken; a town in danger is left to the rules below
+	if(params.buildPlanner && !danger && !townInDanger(town) && buildByPlan(town))
+		return;
 	const ResourceSet have = spendable();
 	// When creatures, not gold, are the bottleneck, gold is cheap: income is worth less and gold
 	// costs hurt less, while dwellings are worth more. Rare resources keep their value.
@@ -21129,7 +21242,7 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 		{
 			double c = it->second->resources[res];
-			total += res == GameResID::GOLD ? c * goldWeight : c * resourceValue(res);
+			total += res == GameResID::GOLD ? c * goldWeight : c * resourceValue(res) * (params.resourcePlan >= 2 ? scarcity(res) : 1.0);
 		}
 		return total;
 	};
@@ -21264,9 +21377,12 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 	if((params.hallFirst || params.cityHallFirst) && (params.hallFirst >= 2 || !capitalTown.hasValue() || town->id == capitalTown))
 	{
 		const bool capital = !capitalTown.hasValue() || town->id == capitalTown;
-		const BuildingID goal = params.cityHallFirst && capital && !town->hasBuilt(BuildingID::CITY_HALL) && !town->hasBuilt(BuildingID::CAPITOL)
-			? BuildingID::CITY_HALL : BuildingID::TOWN_HALL;
-		if(!town->hasBuilt(goal) && !town->hasBuilt(BuildingID::CITY_HALL) && !town->hasBuilt(BuildingID::CAPITOL) && info->buildings.count(goal))
+		// (cityHallFirst 2) ... and once the City Hall stands the way to the Capitol, the Citadel and the Castle it needs included
+		const bool capitol = params.cityHallFirst >= 2 && capital && town->hasBuilt(BuildingID::CITY_HALL) && !town->hasBuilt(BuildingID::CAPITOL)
+			&& cb->canBuildStructure(town, BuildingID::CAPITOL) != EBuildingState::HAVE_CAPITAL && cb->canBuildStructure(town, BuildingID::CAPITOL) != EBuildingState::FORBIDDEN;
+		const BuildingID goal = capitol ? BuildingID::CAPITOL
+			: params.cityHallFirst && capital && !town->hasBuilt(BuildingID::CITY_HALL) && !town->hasBuilt(BuildingID::CAPITOL) ? BuildingID::CITY_HALL : BuildingID::TOWN_HALL;
+		if(!town->hasBuilt(goal) && (capitol || !town->hasBuilt(BuildingID::CITY_HALL)) && !town->hasBuilt(BuildingID::CAPITOL) && info->buildings.count(goal))
 		{
 			const auto [step, steps] = nextStepTo(town, goal);
 			const EBuildingState state = cb->canBuildStructure(town, step);
@@ -21594,6 +21710,7 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 			if(option.state != EBuildingState::NO_RESOURCES)
 				continue;
 			const ResourceSet & cost = info->buildings.at(option.build)->resources;
+			blockedBuildings[{town->id.getNum(), option.build.getNum()}] = option.score;
 			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 			{
 				if(res == GameResID::GOLD)
@@ -21757,6 +21874,14 @@ void AdventureAI::buildInTown(const CGTownInstance * town)
 				for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 					if(res != GameResID::GOLD)
 						keepToo[res] = std::max(keepToo[res], price[res]);
+				if(params.tradeRule >= 3)
+				{
+					// (tradeRule 3) 18 wood for 684 gold brought the Capitol a day sooner; bought back they cost 30,000
+					const ResourceSet wanted = resourcesStillNeeded();
+					for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+						if(res != GameResID::GOLD)
+							keepToo[res] = std::max(keepToo[res], wanted[res]);
+				}
 				// (only when that pays for the building today: a sale that leaves it a day away gains nothing)
 				if(sellForGold(missing, keepToo, true) > 0)
 				{
@@ -21921,10 +22046,54 @@ double AdventureAI::weeklyCreatureGold() const
 	return gold;
 }
 
+ResourceSet AdventureAI::resourcesStillNeeded() const
+{
+	// (tradeRule 3) What our towns can still use of wood, ore and the rare resources: every building not
+	// built yet - mage guilds above the first level in the capital only (one good guild serves the main
+	// hero; mercury for three guilds is no reason to leave the Behemoth Crag without crystals) - and two
+	// weeks of creatures in their best form.
+	ResourceSet need;
+	for(const auto * town : perception.ownTowns())
+	{
+		const CTown * info = town->getTown();
+		const bool first = !capitalTown.hasValue() || town->id == capitalTown;
+		for(const auto & [id, building] : info->buildings)
+		{
+			if(town->hasBuilt(id) || id == BuildingID::GRAIL || id == BuildingID::SHIP || building->mode != CBuilding::BUILD_NORMAL)
+				continue;
+			if(!first && id >= BuildingID::MAGES_GUILD_2 && id <= BuildingID::MAGES_GUILD_5)
+				continue;
+			const EBuildingState state = cb->canBuildStructure(town, id);
+			if(state == EBuildingState::ALLOWED || state == EBuildingState::NO_RESOURCES || state == EBuildingState::PREREQUIRES)
+				need += building->resources;
+		}
+		for(size_t level = 0; level < town->creatures.size(); ++level)
+		{
+			if(town->creatures[level].second.empty())
+				continue;
+			const CCreature * creature = town->creatures[level].second.back().toCreature();
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+				if(res != GameResID::GOLD)
+					need[res] += 2 * town->creatureGrowth(static_cast<int>(level)) * creature->getRecruitCost(res);
+		}
+	}
+	need[GameResID::GOLD] = 0;
+	return need;
+}
+
 int64_t AdventureAI::tradableGold() const
 {
 	// (tradeRule) gold goes to the market only beyond what pays tradeGoldWeeks times every creature of a week
 	const int64_t gold = cb->getResourceAmount()[GameResID::GOLD];
+	if(params.tradeRule >= 3)
+	{
+		// (tradeRule 3) kept: what the creatures waiting for sale and those of the next growth day cost, less
+		// what comes in on the mornings up to that day
+		const int dawns = 7 - (today - 1) % 7;
+		const double growth = params.tradeGrowthWeeks * weeklyCreatureGold() - dawns * economy.weeklyIncome / 7.0;
+		const int64_t unbound = spendable()[GameResID::GOLD]; // (what is put aside for a hall stays put aside)
+		return std::max<int64_t>(0, std::min(gold, unbound) - static_cast<int64_t>(waitingTroopGold + std::max(0.0, growth)));
+	}
 	return std::max<int64_t>(0, gold - static_cast<int64_t>(params.tradeGoldWeeks * weeklyCreatureGold()));
 }
 
@@ -22006,11 +22175,26 @@ void AdventureAI::tradeSurplus()
 		cb->trade(market->getObjInstanceID(), EMarketMode::RESOURCE_RESOURCE, from, to, amount);
 		gateway.waitTillFree();
 	};
+	const ResourceSet stillNeeded = params.tradeRule >= 3 ? resourcesStillNeeded() : ResourceSet();
+	if(logAi->isDebugEnabled())
+	{
+		std::string line;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			line += boost::str(boost::format(" %s %d") % res.toResource()->getJsonKey() % stock[res]);
+		std::string lacking;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			if(res != GameResID::GOLD && lack[res] > 0)
+				lacking += boost::str(boost::format(" %d %s") % lack[res] % res.toResource()->getJsonKey());
+		logAi->debug("FairAI %s day %d: stock:%s; lacking:%s; gold free for the market %lld", me.toString(), today, line, lacking.empty() ? " nothing" : lacking,
+			static_cast<long long>(tradableGold()));
+	}
 	for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
 	{
 		if(res == GameResID::GOLD)
 			continue;
-		const int kept = static_cast<int>(((res == GameResID::WOOD || res == GameResID::ORE) ? params.tradeWoodOre : params.tradeRare) * towns);
+		int kept = static_cast<int>(((res == GameResID::WOOD || res == GameResID::ORE) ? params.tradeWoodOre : params.tradeRare) * towns);
+		if(params.tradeRule >= 3)
+			kept = stillNeeded[res]; // (a town of ours wants 130 wood and 130 ore in all: none of it goes for 25 gold)
 		// (what is put aside for a building stays where it is)
 		int surplus = static_cast<int>(stock[res]) - std::max(kept, static_cast<int>(stock[res] - unbound[res]));
 		if(surplus <= 0)
@@ -22056,6 +22240,11 @@ void AdventureAI::tradeSurplus()
 	}
 	// gold for what is still lacking - only what lies beyond the weeks of creatures
 	int64_t spare = tradableGold();
+	if(params.tradeRule >= 3)
+	{
+		tradeGoldForBlocked(market, spare);
+		return;
+	}
 	std::set<GameResID> tried;
 	for(int round = 0; round < 8 && spare > 0; ++round)
 	{
@@ -22078,6 +22267,139 @@ void AdventureAI::tradeSurplus()
 		deal(GameResID(GameResID::GOLD), want, static_cast<int>(lots * give));
 		spare -= lots * give;
 		lack[want] -= static_cast<TResource>(lots * get);
+	}
+}
+
+void AdventureAI::tradeGoldForBlocked(const IMarket * market, int64_t spare)
+{
+	// (tradeRule 3) What waits for resources only: the best buildings of our towns (yesterday's look) and
+	// creatures for sale (Ancient Behemoths want a crystal each). In the order of what they are worth per
+	// gold piece - the price and what the market asks for the missing resources; what can be completed
+	// today is, and what is left goes into the best of the rest, piece by piece.
+	struct Wish
+	{
+		std::string name;
+		ResourceSet cost;      ///< all of it
+		double worth = 0;
+		int64_t market = 0;    ///< gold for the missing resources
+	};
+	auto offer = [&](GameResID res) -> std::pair<int, int>
+	{
+		int give = 0;
+		int get = 0;
+		if(!market->getOffer(GameResID::GOLD, res, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0)
+			return {0, 0};
+		return {give, get};
+	};
+	auto missingGold = [&](const ResourceSet & cost, const ResourceSet & have) -> int64_t
+	{
+		int64_t total = 0;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+		{
+			const int missing = res == GameResID::GOLD ? 0 : cost[res] - have[res];
+			if(missing <= 0)
+				continue;
+			const auto [give, get] = offer(res);
+			if(give <= 0)
+				return -1;
+			total += static_cast<int64_t>((missing + get - 1) / get) * give;
+		}
+		return total;
+	};
+	std::vector<Wish> wishes;
+	for(const auto & [key, score] : blockedBuildingsLast)
+	{
+		const auto * town = ownTownById(ObjectInstanceID(key.first));
+		const BuildingID id(key.second);
+		if(!town || town->hasBuilt(id) || !town->getTown()->buildings.count(id))
+			continue;
+		const EBuildingState state = cb->canBuildStructure(town, id);
+		if(state != EBuildingState::ALLOWED && state != EBuildingState::NO_RESOURCES)
+			continue;
+		Wish wish;
+		wish.name = town->getTown()->buildings.at(id)->getNameTranslated() + " in " + town->getNameTranslated();
+		wish.cost = town->getTown()->buildings.at(id)->resources;
+		// (the score is worth per cost with a step for the day's build: back to the worth)
+		double cost = 1000.0;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			cost += res == GameResID::GOLD ? wish.cost[res] * economy.goldWeight : wish.cost[res] * resourceValue(res);
+		wish.worth = score * cost;
+		wishes.push_back(wish);
+	}
+	for(const auto * town : perception.ownTowns())
+	{
+		for(const auto & entry : town->creatures)
+		{
+			if(entry.first == 0 || entry.second.empty())
+				continue;
+			const CCreature * creature = entry.second.back().toCreature();
+			Wish wish;
+			bool special = false;
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			{
+				wish.cost[res] = static_cast<int>(entry.first) * creature->getRecruitCost(res);
+				special = special || (res != GameResID::GOLD && wish.cost[res] > 0);
+			}
+			if(!special)
+				continue;
+			wish.name = std::to_string(entry.first) + " " + creature->getJsonKey() + " in " + town->getNameTranslated();
+			wish.worth = static_cast<double>(entry.first) * creature->getAIValue() * params.goldPerArmyValue * std::sqrt(economy.armyPremium);
+			spare += wish.cost[GameResID::GOLD]; // (their gold is part of the reserve: not counted twice)
+			wishes.push_back(wish);
+		}
+	}
+	const ResourceSet have = spendable();
+	for(Wish & wish : wishes)
+		wish.market = missingGold(wish.cost, have);
+	wishes.erase(std::remove_if(wishes.begin(), wishes.end(), [](const Wish & wish) { return wish.market <= 0; }), wishes.end());
+	std::sort(wishes.begin(), wishes.end(), [](const Wish & a, const Wish & b)
+	{
+		return a.worth / (a.market + a.cost[GameResID::GOLD] + 1.0) > b.worth / (b.market + b.cost[GameResID::GOLD] + 1.0);
+	});
+	ResourceSet left = have;
+	bool partly = false;
+	for(const Wish & wish : wishes)
+	{
+		// (what an earlier wish took is gone)
+		const int64_t market_ = missingGold(wish.cost, left);
+		if(market_ < 0)
+			continue;
+		const bool whole = market_ + wish.cost[GameResID::GOLD] <= spare;
+		if(!whole && (partly || spare <= 0))
+			continue;
+		int64_t paid = 0;
+		std::string bought;
+		for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+		{
+			const int missing = res == GameResID::GOLD ? 0 : wish.cost[res] - left[res];
+			if(missing <= 0)
+				continue;
+			const auto [give, get] = offer(res);
+			if(give <= 0)
+				continue;
+			int64_t lots = (missing + get - 1) / get;
+			if(!whole)
+				lots = std::min<int64_t>(lots, (spare - paid) / give);
+			if(lots <= 0)
+				continue;
+			cb->trade(market->getObjInstanceID(), EMarketMode::RESOURCE_RESOURCE, GameResID(GameResID::GOLD), res, static_cast<int>(lots * give));
+			gateway.waitTillFree();
+			paid += lots * give;
+			left[res] += static_cast<TResource>(lots * get);
+			bought += boost::str(boost::format(" %d %s") % (lots * get) % res.toResource()->getJsonKey());
+		}
+		if(paid > 0)
+			logAi->info("FairAI %s day %d: buying%s for %lld gold (%s: %s; %lld gold were free)", me.toString(), today, bought, static_cast<long long>(paid),
+				wish.name, whole ? "complete" : "a part", static_cast<long long>(spare));
+		spare -= paid;
+		if(whole)
+		{
+			spare -= wish.cost[GameResID::GOLD];
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+				left[res] -= wish.cost[res];
+		}
+		else
+			partly = true;
 	}
 }
 
@@ -23139,6 +23461,14 @@ void AdventureAI::manageTowns(bool endOfTurn)
 	{
 		// (capitalRule) secondary towns come after the capital
 		std::stable_partition(buildOrder.begin(), buildOrder.end(), [this](const CGTownInstance * town) { return town->id == capitalTown; });
+	}
+	if(params.buildPlanner)
+	{
+		// (buildPlanner) every town builds before troops are bought anywhere: the plan has counted the gold for both
+		updateBuildPlan();
+		for(const auto & id : planTowns)
+			if(const auto * town = ownTownById(id); town && !townInDanger(town))
+				buildByPlan(town);
 	}
 	for(const auto * town : buildOrder)
 	{

@@ -157,6 +157,44 @@ public:
 			values[order[k]] = std::min(values[order[k]], lowest - 1.0);
 	}
 
+	/// Against map guards (guardSearch). The battle plan has judged every action by the best plan for all our units at
+	/// once (\p seeds); here every unit gets a rule of its own for the best actions, starting from that plan. What
+	/// counts is the state at the end of the plan (endOnly), the guards played by their model (guardTurns).
+	void judgePlans(const std::vector<SimState> & after, const std::vector<uint8_t> & seeds, std::vector<double> & values)
+	{
+		const int n = static_cast<int>(after.size());
+		std::vector<int> order(n);
+		for(int i = 0; i < n; ++i)
+			order[i] = i;
+		std::stable_sort(order.begin(), order.end(), [&values](int a, int b) { return values[a] > values[b]; });
+		const int top = std::min(std::max(1, o.top), n);
+		double lowest = std::numeric_limits<double>::max();
+		for(int k = 0; k < top; ++k)
+		{
+			const int i = order[k];
+			Rules rules(after[i].units.size(), static_cast<uint8_t>(o.enemyStance));
+			for(size_t u = 0; u < rules.size(); ++u)
+				if(after[i].units[u].side == o.side)
+					rules[u] = seeds[i];
+			double value = improve(after[i], rules, play(after[i], rules), o.side);
+			if(o.samples > 0)
+			{
+				double sum = 0;
+				for(int r = 0; r < o.samples; ++r)
+				{
+					dice = diceOf(r);
+					sum += run(after[i], rules.data());
+				}
+				dice = 0;
+				value = sum / o.samples;
+			}
+			values[i] = value;
+			lowest = std::min(lowest, value);
+		}
+		for(int k = top; k < n; ++k)
+			values[order[k]] = std::min(values[order[k]], lowest - 1.0);
+	}
+
 	int playouts = 0;
 	int thoughts = 0; ///< play-outs of units that search for themselves
 	int changes = 0; ///< rules changed on the way
@@ -166,6 +204,7 @@ private:
 	DuelOptions o;
 	BattleSide enemy = BattleSide::DEFENDER;
 	bool thinking = false; ///< the rules are being improved against units that search for themselves
+	uint64_t dice = 0;     ///< (judgePlans) the dice of a play-out with rolled damage
 
 	double run(const SimState & start, const uint8_t * rules)
 	{
@@ -174,6 +213,8 @@ private:
 		sim.rules = rules;
 		sim.rulesRound = o.lastRound;
 		sim.earlyBonus = o.early;
+		if(dice)
+			sim.noiseState = dice;
 		sim.guardModel[enemy == BattleSide::ATTACKER ? 0 : 1] = o.guardTurns;
 		if(o.endOnly)
 		{

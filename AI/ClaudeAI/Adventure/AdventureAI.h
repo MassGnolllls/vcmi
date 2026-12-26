@@ -28,6 +28,7 @@
 #pragma once
 
 #include "Params.h"
+#include "BuildPlan.h"
 #include <array>
 #include "../../../lib/ResourceSet.h"
 
@@ -859,7 +860,23 @@ private:
 	/// (tradeRule) what a trade of gold may spend now: beyond tradeGoldWeeks of the week's creatures
 	int64_t tradableGold() const;
 	int surplusTradeDay = -1;
+	std::map<std::pair<int, int>, int3> foeSightings; ///< (foeSigns) day, enemy hero -> where we first saw it on that day
 	std::map<int, int> resourceNeedLast; ///< resourceNeed of the day before (tradeRule: what to trade for, before today's buildings are looked at)
+	std::map<std::pair<int, int>, double> blockedBuildings;     ///< (tradeRule 3) town, building -> its score: our best buildings that lacked resources at today's look
+	std::map<std::pair<int, int>, double> blockedBuildingsLast; ///< (tradeRule 3) those of the day before
+	// ---- (buildPlanner) the build orders of all our towns as one problem, see BuildPlan.h and TownPlan.cpp
+	void updateBuildPlan();                                     ///< fills the planner with what we know and looks for the best orders
+	bool buildByPlan(const CGTownInstance * town);              ///< builds what the plan says for this town today; false: it has nothing to say
+	plan::Planner townPlanner;
+	std::map<ObjectInstanceID, std::vector<std::pair<int, int>>> planItems; ///< by town: the buildings still missing, best first, and whether their price is kept back
+	std::vector<ObjectInstanceID> planTowns;                    ///< which town chooses first
+	std::map<ObjectInstanceID, BuildingID> planToday;           ///< what goes up today
+	ResourceSet planHeld;                                       ///< what is kept back for the buildings of the next days
+	int planHeldDay = -100;
+	int planLogDay = -1;
+	int planThoroughDay = -1;
+	void tradeGoldForBlocked(const IMarket * market, int64_t spare); ///< (tradeRule 3) gold for the resources that our best blocked buildings and creatures lack
+	ResourceSet resourcesStillNeeded() const;                   ///< (tradeRule 3) what the buildings missing in our towns and two weeks of creatures cost, without gold
 	// ---- (skillArtifacts) owner's rule of 6.12.2026 01:51
 	/// what the hero's own skills give that an artifact for all sides takes (morale, luck, magic resistance), as a negative value
 	double skillLoss(const CGHeroInstance * hero, const Bonus & bonus, double perPercent, double livingShare) const;
@@ -946,6 +963,7 @@ private:
 	bool heavy(const CGHeroInstance * hero) const;
 	/// (secondArmy) the field strength a second leader needs; below zero: no second army now
 	double secondArmyBar() const;
+	bool enemyMainNear(double days) const; ///< (secondArmy 2) an enemy hero worth fearing, seen in the last week within so many days' march of a town of ours
 	void updateSecondLeaders();
 	std::shared_ptr<CPathsInfo> computePaths(const CGHeroInstance * hero, bool ignoreGuards, int horizon = 0, double avoidAbove = -1) const;
 	/// (debugging aid) where the ways of `paths` come nearest to `to`, and what stands around that tile
