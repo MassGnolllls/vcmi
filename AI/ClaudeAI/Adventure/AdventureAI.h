@@ -436,6 +436,7 @@ private:
 	double offerGain(const CGHeroInstance * hero, const std::vector<Component> & components) const; ///< (payEval) what the rest of the components give this hero, in gold
 	double treeWorth(const CGHeroInstance * hero, const ObservedObject & object) const; ///< (expPlaces/payEval) a Tree of Knowledge for this hero, its price taken off
 	double artifactsFor(const CGHeroInstance * leader, const CGHeroInstance * carrier) const; ///< (artCarry) what the carrier's artifacts would add to the leader
+	double pieceGain(const CGHeroInstance * leader, const CArtifactInstance * art) const; ///< (artRun) one artifact of another hero, scrolls by their spell
 	double equipGain(const CGHeroInstance * hero, const CArtifactInstance * art, bool fighter) const;
 	double usableOffer(const CGHeroInstance * leader, const CGHeroInstance * carrier) const;
 	double primaryPointValue(const CGHeroInstance * hero, int which, bool leader) const; ///< gold a point of attack (0), defence (1), power (2) or knowledge (3) is worth to this hero
@@ -526,6 +527,7 @@ private:
 		int holdDay = -1;     ///< (courierHolds) the last day it stayed on the road because there was no way ...
 		int holds = 0;        ///< ... and how many days in a row
 		bool upgrading = false; ///< (supplyUpgrade) `town` is where its troops are upgraded; it goes there once in a run
+		bool arts = false;    ///< (artRun) it brings artifacts
 	};
 	std::optional<SupplyRun> supply;
 	std::vector<SupplyRun> supplyOthers;                        ///< (supplyMax) further runs under way: `supply` is the one being looked at
@@ -535,6 +537,7 @@ private:
 	bool supplyUnderWay() const;                                ///< is any run on the road?
 	void focusSupply(ObjectInstanceID courier);                 ///< makes the run of this courier the one being looked at
 	void planSupplyRuns();
+	void planArtifactRun();                                     ///< (artRun) the hero with the best artifacts for the main hero sets out to it
 	/// (rally) one hero collects what waits in our towns and brings all of it to the main hero
 	struct Rally
 	{

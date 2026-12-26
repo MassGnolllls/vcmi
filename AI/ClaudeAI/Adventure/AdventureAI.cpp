@@ -494,6 +494,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("courierSwapGold", courierSwapGold);
 	read("supplyUpgrade", supplyUpgrade);
 	read("supplyPack", supplyPack);
+	read("artRun", artRun);
 	read("supplyUpgradeDays", supplyUpgradeDays);
 	read("rallyMid", rallyMid);
 	read("reunite", reunite);
@@ -1595,6 +1596,39 @@ void AdventureAI::playTurn()
 				if(stack && stack->getCreature())
 					led += boost::str(boost::format(" %d %s") % stack->getCount() % stack->getCreature()->getJsonKey().substr(stack->getCreature()->getJsonKey().find(':') + 1));
 			logAi->debug("FairAI %s day %d: troops of the other heroes: %.0f the leader could take, %.0f once upgraded, %.0f it has no use for; the leader:%s;%s", me.toString(), today, usable, plain, foreign, led, holders);
+			{
+				// the artifacts the other heroes hold and the leader could use
+				const auto count = [](const CGHeroInstance * hero)
+				{
+					int number = static_cast<int>(hero->artifactsInBackpack.size());
+					for(const auto & [slot, worn] : hero->artifactsWorn)
+						number += slot != ArtifactPosition::SPELLBOOK && !(slot >= ArtifactPosition::MACH1 && slot <= ArtifactPosition::MACH4) && !worn.locked ? 1 : 0;
+					return number;
+				};
+				std::string arts;
+				double worth = 0;
+				int elsewhere = 0;
+				for(const auto * hero : perception.ownHeroes())
+				{
+					if(hero == leader || count(hero) == 0)
+						continue;
+					const double gain = artifactsFor(leader, hero);
+					elsewhere += count(hero);
+					worth += gain;
+					arts += boost::str(boost::format(" %s %d (%.0f) at %s") % hero->getNameTranslated() % count(hero) % gain % hero->visitablePos().toString());
+					const auto name = [&](const ArtSlotInfo & held)
+					{
+						if(const CArtifactInstance * art = held.getArt(); art && !held.locked)
+							arts += boost::str(boost::format(" %s=%.0f") % (art->getTypeId() == ArtifactID::SPELL_SCROLL ? art->getScrollSpellID().toSpell()->getJsonKey() : art->getType()->getJsonKey().substr(art->getType()->getJsonKey().find(':') + 1)) % pieceGain(leader, art));
+					};
+					for(const auto & [slot, worn] : hero->artifactsWorn)
+						if(slot != ArtifactPosition::SPELLBOOK && !(slot >= ArtifactPosition::MACH1 && slot <= ArtifactPosition::MACH4))
+							name(worn);
+					for(const auto & packed : hero->artifactsInBackpack)
+						name(packed);
+				}
+				logAi->debug("FairAI %s day %d: artifacts: the leader has %d, the others %d, worth %.0f to the leader:%s", me.toString(), today, count(leader), elsewhere, worth, arts);
+			}
 			logAi->debug("FairAI %s day %d: troops: main army %llu, in our towns %.0f for the main hero to take, garrisons %.0f, heroes in towns %.0f, other heroes in the field %.0f, wardens %d with %.0f", me.toString(), today,
 				static_cast<unsigned long long>(leader->getArmyStrength()), useful, garrisons, others, field, static_cast<int>(wardenHeroes.size()), wardenArmy);
 		}
@@ -7167,12 +7201,21 @@ double AdventureAI::artifactsFor(const CGHeroInstance * leader, const CGHeroInst
 		if(slot == ArtifactPosition::SPELLBOOK || (slot >= ArtifactPosition::MACH1 && slot <= ArtifactPosition::MACH4) || worn.locked)
 			continue;
 		if(const CArtifactInstance * art = carrier->getArt(slot, false))
-			gain += artifactGain(leader, art->getTypeId());
+			gain += pieceGain(leader, art);
 	}
 	for(const auto & packed : carrier->artifactsInBackpack)
 		if(const CArtifactInstance * art = packed.getArt())
-			gain += artifactGain(leader, art->getTypeId());
+			gain += pieceGain(leader, art);
 	return gain;
+}
+
+double AdventureAI::pieceGain(const CGHeroInstance * leader, const CArtifactInstance * art) const
+{
+	// (artRun) a scroll counts by its spell, as far as there is a place for it
+	const double gain = artifactGain(leader, art->getTypeId());
+	if(params.artRun <= 0 || !params.scrollValue || art->getTypeId() != ArtifactID::SPELL_SCROLL)
+		return gain;
+	return gain > 0 ? scrollSpellValue(leader, art->getScrollSpellID(), true) : 0.0;
 }
 
 bool AdventureAI::confirmVisit(const std::vector<Component> & components, const std::string & text)
@@ -10666,8 +10709,51 @@ void AdventureAI::focusSupply(ObjectInstanceID courier)
 	supplyOthers.erase(std::remove_if(supplyOthers.begin(), supplyOthers.end(), [](const SupplyRun & run) { return !run.courier.hasValue(); }), supplyOthers.end());
 }
 
+void AdventureAI::planArtifactRun()
+{
+	const CGHeroInstance * leader = ownHero(mainHero);
+	if(params.artRun <= 0 || !params.supplyRuns || params.supplyMax <= 1 || !leader || leader->inBoat())
+		return;
+	if((supply && supply->arts) || std::any_of(supplyOthers.begin(), supplyOthers.end(), [](const SupplyRun & run) { return run.arts; }))
+		return;
+	const CGHeroInstance * carrier = nullptr;
+	double best = 0;
+	double way = 0;
+	for(const auto * hero : perception.ownHeroes())
+	{
+		if(hero == leader || leads(hero) || isWarden(hero) || hero->inBoat() || hero->isGarrisoned() || hero->id == classHeir || carriesSupply(hero->id)
+			|| (rally && rally->hero == hero->id) || (chainActive && chainLinkOf(hero->id)))
+			continue;
+		const double gain = artifactsFor(leader, hero);
+		if(gain < params.artRun || gain <= best)
+			continue;
+		const auto paths = computePaths(hero, false, 14);
+		const CGPathNode * node = paths->getPathInfo(leader->visitablePos());
+		if(!node || !node->reachable() || !node->theNodeBefore || gain < params.artRun * (1.0 + 0.5 * std::max(0.0, node->cost - 2.0)))
+			continue;
+		best = gain;
+		carrier = hero;
+		way = node->cost;
+	}
+	if(!carrier)
+		return;
+	const CGTownInstance * home = nullptr;
+	for(const auto * town : perception.ownTowns())
+		if(!home || town->visitablePos().dist2dSQ(carrier->visitablePos()) < home->visitablePos().dist2dSQ(carrier->visitablePos()))
+			home = town;
+	if(!home)
+		return;
+	SupplyRun run{carrier->id, home->id, today, false};
+	run.arts = true;
+	supplyOthers.push_back(run);
+	logAi->info("FairAI %s day %d: %s takes artifacts worth %.0f to %s, %.1f days away", me.toString(), today, carrier->getNameTranslated(), best, leader->getNameTranslated(), way);
+	if(statsFile)
+		stats[phaseOf(today)]["artRun"] += 1;
+}
+
 void AdventureAI::planSupplyRuns()
 {
+	planArtifactRun();
 	if(params.supplyMax <= 1)
 	{
 		planSupplyRun();
@@ -10691,7 +10777,7 @@ void AdventureAI::planSupplyRuns()
 		if(supply)
 			kept.push_back(*supply);
 	}
-	while(static_cast<int>(kept.size()) < params.supplyMax)
+	while(std::count_if(kept.begin(), kept.end(), [](const SupplyRun & run) { return !run.arts; }) < params.supplyMax)
 	{
 		supply.reset();
 		supplyOthers = kept;
@@ -13731,6 +13817,8 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 		const ObjectInstanceID heroId = hero->id;
 		const auto beforeDelivery = leader->getArmyStrength();
 		pickBestCreatures(leader, hero);
+		if(supply->arts && ownHero(mainHero) && ownHero(heroId))
+			exchangeArtifacts(ownHero(mainHero), ownHero(heroId));
 		hero = ownHero(heroId);
 		leader = ownHero(mainHero);
 		if(leader && leader->getArmyStrength() > beforeDelivery)
@@ -13743,7 +13831,7 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 	}
 	// A courier carrying only the leader's own plain shooters back for
 	// upgrades is done delivering. Do not follow the leader with that load.
-	const double deliverable = leader ? transferGain(leader, hero, LoadContext::SUPPLY) : 0;
+	const double deliverable = leader ? transferGain(leader, hero, LoadContext::SUPPLY) + (supply->arts ? artifactsFor(leader, hero) : 0.0) : 0;
 	if(leader && !supply->returning && params.upgradeRun && upgradeErrands.count(hero->id) && logAi->isDebugEnabled())
 		logAi->debug("FairAI %s day %d: supply cargo for %d, gross %.0f, deliverable %.0f",
 			me.toString(), today, hero->id.getNum(), transferGain(leader, hero, LoadContext::UNRESERVED), deliverable);
