@@ -463,6 +463,59 @@ Neue Schalter dazu: `supplyPack` (ein Kurier nimmt nur mit, was der Hauptheld br
 als unbrauchbare Fracht herum, und in Partie 1208/1 fiel deshalb die fast leere Hauptstadt), `artRun` (gute Artefakte gehen wie Nachschub zum
 Haupthelden; Schriftrollen zählen nach ihrem Zauber), `townFirst` (eine freie Stadt in der Nähe kommt vor den Truppen zu Hause).
 
+### Warum unsere Hauptstadt fällt (acht Nachspiele, 26.12. nachmittags)
+
+Jede Niederlage auf M hing am Fall unserer Hauptstadt. In allen acht nachgespielten Fällen stand der gegnerische Hauptheld in der
+Woche davor jeden Tag in Sicht, ein bis zwei Tage vor der Stadt (Protokollzeile `watch over …`):
+
+| Partie | was geschah | neue Schalter (aus) |
+|---|---|---|
+| 1208/0, 1208/1, 1208/4 | ein Kurier nahm 22.000 von 30.000, 155.000 von 167.000 und 30.000 von 47.000 Truppen aus der Stadt; mit ihnen hätte sie in zwei der drei Fälle gehalten | `keepHome` |
+| 1208/1 | eine neue Wache sperrte den einzigen Weg; zu Hause wuchsen 28.000 auf 146.000, der Hauptheld lief mit 44.000 draußen herum | `openRoad`, `massLead` |
+| vier von sechs | der Hauptheld war 1,2- bis 1,6-mal so stark wie der gegnerische, ein bis fünf Tage entfernt, und erkundete | `meetFoe`, `meetHome`, `meetReach`, `meetEnough` |
+
+`meetFoe` ohne Grenze lief dem gegnerischen Haupthelden auf SH_M_3 an 17 von 60 Tagen ohne Kampf nach (ein schwächerer Held hält sich außer
+Reichweite); deshalb `meetReach 1.5` und höchstens drei Tage am Stück.
+
+### Die Heimat des Gegners erraten (`baseHunt`, `guessBase()`)
+
+Partien, in denen wir eine Stadt des Gegners bis Tag 36 sehen, waren um Tag 60 gewonnen, die übrigen um Tag 105 oder gar nicht
+(`tools/firstseen.py`). Gerechnet wird mit dem, was ein Spieler sieht: wo gegnerische Helden aus ungesehenem Land treten oder darin
+verschwinden, und Minen mit ihrer Flagge. Jedes Zeichen verteilt sein Gewicht nach der Länge des Wegs über das ungesehene Land; die
+dichteste Stelle ist die Vermutung. An Nachspielen geprüft (`tools/bgeval.py`): auf SH_M_1 vier Felder neben der Hauptstadt des Gegners ab
+Tag 14 (rot) und Tag 35 (blau), auf SH_M_3 zehn bis dreizehn Felder ab Tag 24 bis 28; auf SH_M_2 bis Tag 60 kein Kontakt, also keine Zeichen.
+Ist der Hauptheld 1,2-mal so stark wie der stärkste gesehene Held, geht er geradewegs dorthin; mit `baseHuntTowns` ebenso zu einer
+bekannten Stadt, zu der noch kein Weg offen ist. In Partie 1208/0 nahm er so an Tag 30 die Hauptstadt des Gegners (vorher: Stadt verloren an Tag 33).
+
+### Endphase
+
+Nach der entscheidenden Schlacht dauerte es bis zu 30 Tage bis zum Sieg: einzelne Helden mit 2.000 bis 9.000 Truppen nahmen leere Städte
+zurück, und der Hauptheld lief jedem Späher nach. → `lateGuard` (doppelt so stark: 3 % des Heeres bleiben in jeder Stadt), `duelMin` (ein Held
+mit weniger als 5 % unseres Heeres unterbricht keinen Feldzug), `uniteEnough` (doppelt so stark: nicht mehr für Truppen heimgehen).
+
+### Allein auf M, ohne Gewinn (je 12 Paare, 36 bzw. 57 Tage)
+
+| Schalter | Ergebnis |
+|---|---|
+| `regionValue 20000` statt 8000 | zweite Stadt nicht früher, Heer des Haupthelden −7 bis −39 % |
+| `lookBehind` (Land hinter einem geöffneten Durchgang zuerst ansehen) | Städte +0,1, Heer des Haupthelden −8 bis −28 % |
+| `earlyLeash` (die ersten drei Wochen nahe der Hauptstadt, 6 Paare) | keine frühere zweite Stadt |
+| `relayChain 1` (Heldenkette aus FairAI) | Heer des Haupthelden −4 bis −17 %, erkundet −10 Punkte |
+
+Die zweite Stadt kommt auf SH_M_1 an Tag 25 bis 66 und auf SH_M_3 an Tag 19 bis 50, auf SH_M_2, wo eine offen liegt, an Tag 6 bis 9. Gold
+liegt ab Tag 29 brach (20.000 bis 45.000 bei beiden Seiten): Das Wachstum ist die Grenze, also die Zahl der Städte.
+
+### Bei welcher Stärke wir Schlachten gewinnen (`tools/ratio.py`, beide Heere ab 15.000, beide mit Held)
+
+| Unser Heer / ihres | wir greifen im Feld an | sie greifen im Feld an |
+|---|---|---|
+| 0,5 bis 0,8 | – | 1 von 27 gewonnen |
+| 0,8 bis 1,0 | 5 von 6 | 1 von 10 |
+| 1,0 bis 1,25 | 18 von 19 | 1 von 3 |
+| ab 1,25 | 233 von 233 | – |
+
+Bei gleichen Heeren gewinnt fast immer, wer angreift. `heroEdge 1.15` lässt etwa eine solche Schlacht je Partie aus.
+
 ### Massenzauber: feste Gewohnheit gegen eigene Wahl (Duelle, beide Helden gleich, je 48 Kämpfe)
 
 | Immer zuerst … | mit Expertenschule | ohne Schule |

@@ -869,6 +869,7 @@ private:
 	/// (courierCare) owner's rule 3 of 5.12.2026: a courier keeps out of a stronger enemy's reach
 	void courierCareFor(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, bool & stay, const int3 & lastWalkFrom);
 	/// (upgradeRun) owner's rule 2 of 5.12.2026: plain shooters to have upgraded and brought back
+	std::set<std::tuple<int, int, int>> upgradedHere; ///< (supplyUpgrade) day, courier, town: sent for an upgrade in the town it stands in
 	bool sendForUpgrade(const CGHeroInstance * courier, const CGHeroInstance * leader, const CPathsInfo & paths); ///< (supplyUpgrade) the run goes by a town that upgrades its load; true: it does
 	double upgradeWorth(const CGHeroInstance * leader, const CArmedInstance * load, const CGTownInstance * town, ResourceSet * bill = nullptr) const; ///< (supplyUpgrade) what the leader could use of a load once it is upgraded there
 	const CGHeroInstance * upgradeErrandHere(const CGHeroInstance * hero, const CGTownInstance * town, const std::set<CreatureID> & plain);

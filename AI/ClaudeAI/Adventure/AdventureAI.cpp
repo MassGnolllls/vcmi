@@ -500,6 +500,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("massLeadDays", massLeadDays);
 	read("meetFoe", meetFoe);
 	read("duelMin", duelMin);
+	read("townGrab", townGrab);
+	read("uniteFar", uniteFar);
 	read("lateGuard", lateGuard);
 	read("lookBehind", lookBehind);
 	read("lookBehindTiles", lookBehindTiles);
@@ -2851,6 +2853,28 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 					targets.push_back(t);
 					break;
 				}
+			}
+		}
+		if(params.townGrab > 0 && heroId == mainHero)
+		{
+			// (townGrab) a town next door that costs next to nothing
+			const double armyGold = static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
+			const Target * grab = nullptr;
+			for(const Target & t : targets)
+			{
+				const auto * town = t.object.hasValue() ? dynamic_cast<const CGTownInstance *>(perception.visibleObject(t.object)) : nullptr;
+				if(town && town->tempOwner != me && !isAlly(town->tempOwner) && t.travel <= params.townGrab && t.value > t.loss && t.loss <= 0.05 * armyGold && (!grab || t.travel < grab->travel))
+					grab = &t;
+			}
+			if(grab)
+			{
+				const ObjectInstanceID wanted = grab->object;
+				vstd::erase_if(targets, [&](const Target & t)
+				{
+					const std::string & d = t.description;
+					const bool safety = d == "retreat" || d == "flee" || d == "home" || d == "aside" || d == "way out" || d == "fortress" || d == "evacuate" || d == "relocate" || d == "duel";
+					return t.object != wanted && !safety;
+				});
 			}
 		}
 		if(params.baseHunt > 0 && heroId == mainHero && (huntWanted || params.baseHuntTowns) && today >= 10 && !musterUrgent && !meetEnemy.hasValue()
@@ -8124,6 +8148,7 @@ void AdventureAI::updateThreats()
 		const bool weaker = oppositionHeroes > fieldStrength(leader);
 		// (uniteEnough) strong enough for anything we have seen: the war is not left for more troops
 		const bool enough = params.uniteEnough > 0 && oppositionHeroes > 0 && fieldStrength(leader) >= params.uniteEnough * oppositionHeroes;
+		const bool enoughFar = enough || (params.uniteFar > 0 && oppositionHeroes > 0 && fieldStrength(leader) >= params.uniteFar * oppositionHeroes);
 		const bool under = uniteTown.hasValue() && uniteDays >= 2 && uniteDay >= today - 1; // (already on its way: down to half the bar)
 		const double bar = std::max(under ? 7500.0 : 15000.0, params.uniteShare * (weaker ? 0.5 : 1.0) * (under ? 0.5 : 1.0) * army);
 		const ObjectInstanceID before = uniteTown;
@@ -8152,7 +8177,7 @@ void AdventureAI::updateThreats()
 					if(!node || !node->reachable())
 						continue;
 					const double days = node->cost;
-					if(enough && days > 1.5)
+					if((enough && days > 1.5) || (enoughFar && days > 3.0))
 						continue;
 					// (uniteWeek) the new week will have begun when it gets there (once on its way it counts on it until then)
 					const bool comes = params.uniteWeek && (days >= daysToWeek - 0.5 || (town->id == before && uniteWeekOf == (today - 1) / 7 + 1));
@@ -8204,7 +8229,7 @@ void AdventureAI::updateThreats()
 				for(const auto & [load, town] : loads)
 				{
 					const CGPathNode * node = way->getPathInfo(town->visitablePos());
-					if(load < 0.25 * all || !node || !node->reachable() || (enough && node->cost > 1.5))
+					if(load < 0.25 * all || !node || !node->reachable() || (enough && node->cost > 1.5) || (enoughFar && node->cost > 3.0))
 						continue;
 					const double rate = load / (2.0 + node->cost) * (town->id == before ? 1.3 : 1.0);
 					if(rate > best)
@@ -8214,7 +8239,7 @@ void AdventureAI::updateThreats()
 						chosenLoad = load;
 					}
 				}
-				if(!chosen && !enough && before.hasValue() && uniteGoal == before && today - uniteGoalDay <= 3)
+				if(!chosen && !enoughFar && before.hasValue() && uniteGoal == before && today - uniteGoalDay <= 3)
 				{
 					// no way there today - an enemy hero in the gate, a hero of ours in a gap: it stays the goal for three days
 					for(const auto & [load, town] : loads)
@@ -8940,6 +8965,10 @@ bool AdventureAI::sendForUpgrade(const CGHeroInstance * courier, const CGHeroIns
 	{
 		if((town->getVisitingHero() && town->getVisitingHero() != courier) || threatAt(town->visitablePos(), ObjectInstanceID(), true) > army)
 			continue;
+		// (here already, and what could be upgraded here today has been: with supplyPack leaving the rest in the town the
+		// courier was "delivered" and sent for the same upgrade again, without end - the stack ran over; test game t24m 1211/2)
+		if(courier->getVisitedTown() == town && upgradedHere.count({today, courier->id.getNum(), town->id.getNum()}))
+			continue;
 		ResourceSet bill;
 		const double gain = upgradeWorth(leader, courier, town, &bill);
 		if(gain < std::max(3000.0, 0.04 * static_cast<double>(leader->getArmyStrength())) || !spendable().canAfford(bill))
@@ -8972,6 +9001,8 @@ bool AdventureAI::sendForUpgrade(const CGHeroInstance * courier, const CGHeroIns
 		return false;
 	logAi->info("FairAI %s day %d: supply run - %s (army %.0f, %.0f of it for the leader as it stands) goes by %s: %.0f more once upgraded there (%.1f days in all, %.1f straight to the leader)", me.toString(), today,
 		courier->getNameTranslated(), army, direct, best->getNameTranslated(), bestGain, bestWay, straightCost);
+	if(courier->getVisitedTown() == best)
+		upgradedHere.insert({today, courier->id.getNum(), best->id.getNum()});
 	supply = SupplyRun{courier->id, best->id, today, false, false, true};
 	supply->upgrading = true;
 	if(statsFile)
