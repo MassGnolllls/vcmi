@@ -33,6 +33,7 @@ namespace CAI
 void AdventureAI::updateBuildPlan()
 {
 	planToday.clear();
+	planSold.clear();
 	planHeld = ResourceSet();
 	planHeldDay = -100;
 	if(!params.buildPlanner || perception.ownTowns().empty())
@@ -47,16 +48,25 @@ void AdventureAI::updateBuildPlan()
 	// without a building while troops wait to be paid
 	const bool war = params.warPlan > 0 && atWar();
 	const bool small = smallMapNow();
-	planner.days = war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
+	const bool smallWar = war && small && params.smallWar > 0;
+	planner.days = smallWar ? params.smallAhead : war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
 	planner.ripeDay = war ? 1 : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
-	planner.endWeight = war ? 2 : 7;
-	planner.mayWait = war;
+	planner.endWeight = smallWar ? params.smallEnd : war ? 2 : 7;
+	planner.mayWait = war || params.planWait > 0;
+	planner.maySell = params.planSell >= 2 || (params.planSell > 0 && small);
 	planner.least = params.planLeast;
 	plan::State state;
 	state.day = today;
 	const ResourceSet have = spendable();
 	for(int r = 0; r < plan::RESOURCES; ++r)
 		state.have[r] = static_cast<float>(have[GameResID(r)]);
+	if(params.planFindWeeks > 0 && today == 1 && static_cast<int>(perception.ownHeroes().size()) < 3)
+	{
+		// (planFindWeeks) the plan of the first day is made before the first heroes are hired: their price is as good as spent
+		const auto ours = perception.ownTowns();
+		if(std::any_of(ours.begin(), ours.end(), [](const auto * town) { return town->hasBuilt(BuildingID::TAVERN); }))
+			state.have[plan::GOLD] = std::max(std::min(state.have[plan::GOLD], 5000.0f), state.have[plan::GOLD] - GameConstants::HERO_GOLD_COST * static_cast<float>(3 - perception.ownHeroes().size()));
+	}
 
 	// ---- our mines, and what lies about on the map: less from the fifth week on (the planner halves it)
 	for(const auto & [id, object] : perception.knownObjects())
@@ -94,7 +104,38 @@ void AdventureAI::updateBuildPlan()
 	}
 	for(int r = 0; r < plan::RESOURCES; ++r)
 		state.finds[r] = static_cast<float>(r == GameResID::GOLD ? params.planFindGold : (r == GameResID::WOOD || r == GameResID::ORE) ? params.planFindWood : params.planFindRare);
-	if(params.planLearn)
+	if(params.planFindWeeks > 0)
+	{
+		// (planFindWeeks) what lies about near home is taken in the first week, after that the map gives little: both as measured
+		// in logged games, by the size of the map, each corrected by what the days of its own time brought
+		struct Gifts { float gold, wood, rare; };
+		const Gifts first = small ? Gifts{390, 2.7f, 0.38f} : Gifts{620, 4.5f, 0.3f};
+		const Gifts later = small ? Gifts{140, 0.2f, 0.11f} : Gifts{580, 1.2f, 0.33f};
+		auto fill = [](plan::Res & out, const Gifts & gifts)
+		{
+			for(int r = 0; r < plan::RESOURCES; ++r)
+				out[r] = r == GameResID::GOLD ? gifts.gold : (r == GameResID::WOOD || r == GameResID::ORE) ? gifts.wood : gifts.rare;
+		};
+		fill(state.finds, today <= 7 ? first : later);
+		plan::Res sum{};
+		float days = 0;
+		for(int day = std::max(today <= 7 ? 1 : 8, today - 14); day < today; ++day)
+		{
+			if(auto found = findsByDay.find(day); found != findsByDay.end())
+				for(int r = 0; r < plan::RESOURCES; ++r)
+					sum[r] += found->second[r];
+			days += 1.0f;
+		}
+		for(int r = 0; r < plan::RESOURCES; ++r)
+			state.finds[r] = (7.0f * state.finds[r] + sum[r]) / (7.0f + days);
+		if(today <= 7)
+		{
+			fill(state.findsLater, later);
+			state.findsDay = 8;
+		}
+		state.fadeDay = 1000;
+	}
+	else if(params.planLearn)
 	{
 		// (planLearn) ... corrected by what they did bring in the last two weeks: the settings count like seven days of it
 		plan::Res sum{};
@@ -289,6 +330,16 @@ void AdventureAI::updateBuildPlan()
 	// ---- what a building is worth besides growth and income (a guild for our leader, a smith): the old measure, in army value
 	// (planTavern) the first tavern: two heroes with their troops on the first day instead of the third or fourth
 	const auto ours = perception.ownTowns();
+	if(params.planForeign > 0 && params.planForeign < 1 && small)
+	{
+		// (planForeign) the troops of another faction find no stack of their kind with the main hero: they fill places or stay at home
+		const FactionID home = armyFaction();
+		for(const auto & [factionId, f] : factionOf)
+			if(home.hasValue() && factionId != home)
+				for(size_t level = 0; level < plan::LEVELS; ++level)
+					for(auto & kind : planner.factions[f].kinds[level])
+						kind.value *= static_cast<float>(level < 4 ? params.planForeign : 0.5 * (1.0 + params.planForeign));
+	}
 	const bool tavern = params.planTavern <= 0 || today > 14 || perception.ownHeroes().size() >= 3 || state.have[plan::GOLD] < GameConstants::HERO_GOLD_COST + 500
 		|| std::any_of(ours.begin(), ours.end(), [](const auto * town) { return town->hasBuilt(BuildingID::TAVERN); });
 	for(size_t t = 0; t < towns.size(); ++t)
@@ -440,17 +491,50 @@ void AdventureAI::updateBuildPlan()
 			if(std::find(sequence.begin(), sequence.end(), static_cast<uint8_t>(t)) == sequence.end())
 				sequence.push_back(static_cast<uint8_t>(t));
 		order.towns = sequence;
+		if(planner.maySell && planKeepDay > 0 && today - planKeepDay <= 2)
+			order.keep = planKeep;
 		starts.push_back(order);
 	}
 	starts.push_back(orderOf([&](size_t t) { return t == first; }));
 	starts.push_back(orderOf([](size_t) { return true; }));
 	starts.push_back(orderOf([](size_t) { return false; }));
-	if(war)
+	if(planner.mayWait)
 		for(const uint8_t days : {uint8_t(2), uint8_t(6)})
 		{
 			starts.push_back(orderOf([](size_t) { return false; }));
 			starts.back().wait.assign(towns.size(), days);
 		}
+
+	if(planner.maySell)
+	{
+		// (planSell) the same orders with the marketplace among the first buildings of the town furthest on, and with what lies
+		// about for sale: the search does not find both steps by itself
+		const plan::Faction & faction = planner.factions[state.towns[first].faction];
+		size_t market = faction.buildings.size();
+		bool stands = false;
+		for(size_t b = 0; b < faction.buildings.size(); ++b)
+			if(faction.buildings[b].market)
+				market = b;
+		for(const auto & town : state.towns)
+			for(size_t b = 0; b < planner.factions[town.faction].buildings.size(); ++b)
+				stands = stands || (planner.factions[town.faction].buildings[b].market && (town.built & (1ull << b)));
+		const size_t plain = starts.size();
+		for(size_t i = planItems.empty() ? 0 : 1; i < plain; ++i)
+			starts[i].keep = {{20, 3, 15, 3, 3, 3}};
+		if(!stands && market < faction.buildings.size() && !(state.towns[first].closed & (1ull << market)))
+			for(size_t i = 0; i < plain; ++i)
+				for(const size_t at : {size_t(0), size_t(2)})
+				{
+					plan::Order order = starts[i];
+					auto & items = order.items[first];
+					items.erase(std::remove(items.begin(), items.end(), static_cast<uint8_t>(market)), items.end());
+					items.insert(items.begin() + std::min(at, items.size()), static_cast<uint8_t>(market));
+					order.hold[first] |= 1ull << market;
+					order.keep = {{static_cast<uint8_t>(at ? 20 : 10), 0, static_cast<uint8_t>(at ? 15 : 5), 0, 0, 0}};
+					order.wait.assign(towns.size(), 0);
+					starts.push_back(order);
+				}
+	}
 
 	// (thorough when a town has joined us and on the first day of a week - once a day)
 	const bool thorough = (fresh || today % 7 == 1) && planThoroughDay != today;
@@ -480,6 +564,12 @@ void AdventureAI::updateBuildPlan()
 			planHeld[GameResID(r)] = static_cast<int>(std::ceil(outcome.today.held[r]));
 		planHeldDay = today;
 	}
+	// ---- (planSell) wood, ore and the like that nothing in the plan needs, for the gold the troops and buildings lack today
+	planKeep = best.keep;
+	planKeepDay = today;
+	for(int r = 0; r < plan::GOLD; ++r)
+		if(const int amount = static_cast<int>(std::floor(outcome.today.sold[r] + 0.01f)); amount > 0)
+			planSold[GameResID(r)] = amount;
 	// ---- wood, ore and the like that today's buildings lack and the plan pays for in gold
 	planBought.clear();
 	for(int r = 0; r < plan::GOLD; ++r)
@@ -505,6 +595,57 @@ void AdventureAI::updateBuildPlan()
 			state.income[GameResID::WOOD], state.income[GameResID::ORE], state.income[GameResID::GOLD],
 			state.finds[GameResID::WOOD], state.finds[GameResID::ORE], state.finds[GameResID::CRYSTAL], state.finds[GameResID::GOLD]);
 	}
+}
+
+/// the faction most of the main hero's army comes from, by army value (without a main hero: that of most of our towns)
+FactionID AdventureAI::armyFaction() const
+{
+	const CGHeroInstance * leader = ownHero(mainHero);
+	std::map<FactionID, double> worth;
+	if(leader)
+		for(const auto & [slot, stack] : leader->Slots())
+			if(stack && stack->getCreature())
+				worth[stack->getCreature()->getFactionID()] += static_cast<double>(stack->getCount()) * stack->getCreature()->getAIValue();
+	FactionID best = FactionID::NONE;
+	double most = 0;
+	for(const auto & [faction, value] : worth)
+		if(value > most)
+		{
+			// (only a faction we have a town of: the plan is about our towns)
+			const auto towns = perception.ownTowns();
+			if(std::any_of(towns.begin(), towns.end(), [f = faction](const auto * town) { return town->getFactionID() == f; }))
+			{
+				most = value;
+				best = faction;
+			}
+		}
+	return best.hasValue() ? best : ownFaction(leader);
+}
+
+/// (planSell) sells what the plan of today sells: the resources that none of its buildings needs
+void AdventureAI::sellByPlan()
+{
+	if(planSold.empty())
+		return;
+	const IMarket * market = resourceMarket();
+	if(!market)
+		return; // (the marketplace is not up yet: tomorrow's plan)
+	for(const auto & [res, amount] : planSold)
+	{
+		int give = 0;
+		int get = 0;
+		if(!market->getOffer(res, GameResID::GOLD, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0)
+			continue;
+		const int lots = std::min<int>(amount, spendable()[res]) / give;
+		if(lots <= 0)
+			continue;
+		logAi->info("FairAI %s day %d: selling %d %s for %d gold (the plan needs none of it)", me.toString(), today, lots * give, res.toResource()->getJsonKey(), lots * get);
+		cb->trade(market->getObjInstanceID(), EMarketMode::RESOURCE_RESOURCE, res, GameResID(GameResID::GOLD), lots * give);
+		gateway.waitTillFree();
+		if(statsFile)
+			stats[phaseOf(today)]["soldByPlan"] += static_cast<double>(lots * get);
+	}
+	planSold.clear();
 }
 
 /// (buildPlanner) builds what the plan says for this town today; false: the plan has nothing to say, the old rules decide

@@ -567,6 +567,12 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 		s.doubleWide = u->doubleWide();
 		// (a unit held by roots has no movement left but still strikes what stands next to it)
 		s.canMove = !u->hasBonusOfType(BonusType::SIEGE_WEAPON);
+		s.machine = u->hasBonusOfType(BonusType::SIEGE_WEAPON);
+		if(switches.towerMen && u->creatureId() == CreatureID::CATAPULT)
+		{
+			s.shooter = false;
+			s.shots = 0;
+		}
 		s.freeShooting = u->canShootBlocked();
 		s.meleeAttacks = std::max(1, u->getTotalAttacks(false));
 		s.rangedAttacks = std::max(1, u->getTotalAttacks(true));
@@ -1170,6 +1176,8 @@ void SimState::towersShoot()
 	for(int i = 0; i < static_cast<int>(units.size()); ++i)
 		if(const auto & u = units[i]; u.alive() && u.side == BattleSide::ATTACKER && u.maxHP > 0 && u.pos.isValid())
 			foes.push_back(i);
+	if(switches.towerMen && std::any_of(foes.begin(), foes.end(), [this](int i) { return !units[i].machine; }))
+		std::erase_if(foes, [this](int i) { return units[i].machine; });
 	std::vector<int8_t> ready(units.size(), -1);
 	for(const float shot : {switches.towerKeep, switches.towerSide[0], switches.towerSide[1]})
 	{

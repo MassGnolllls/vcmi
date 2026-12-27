@@ -25,6 +25,8 @@
 #pragma once
 
 #include "CombatSim.h"
+#include <cstdio>
+#include <cstdlib>
 
 namespace CAI::Combat
 {
@@ -210,6 +212,26 @@ private:
 	bool thinking = false; ///< the rules are being improved against units that search for themselves
 	uint64_t dice = 0;     ///< (judgePlans) the dice of a play-out with rolled damage
 
+	/// (test) CAI_DUEL_TRACE=FILE: every line of the second look step by step into a file
+	static std::FILE * traced()
+	{
+		static std::FILE * const out = std::getenv("CAI_DUEL_TRACE") ? std::fopen(std::getenv("CAI_DUEL_TRACE"), "a") : nullptr;
+		return out;
+	}
+	void tell(const SimState & sim, const char * what, int unit, double value) const
+	{
+		std::fprintf(traced(), "duel|%s|round %d", what, sim.round);
+		if(unit >= 0)
+			std::fprintf(traced(), "|unit %d side %d x%d @%d|type %d target %d hex %d", unit, static_cast<int>(sim.units[unit].side), sim.units[unit].count, sim.units[unit].pos.toInt(),
+				static_cast<int>(sim.lastAction.type), sim.lastAction.target, sim.lastAction.hex.toInt());
+		std::fprintf(traced(), "|value %.0f|", value);
+		for(const auto & u : sim.units)
+			if(u.alive())
+				std::fprintf(traced(), " %d:%dx%d@%d", static_cast<int>(u.side), static_cast<int>(&u - sim.units.data()), u.count, u.pos.toInt());
+		std::fprintf(traced(), "\n");
+		std::fflush(traced());
+	}
+
 	/// (siegeFinish) Towers shoot until the last defender is dead: what a round of waiting costs shows only when the battle is played to its end
 	double finished(const SimState & sim, double value) const
 	{
@@ -230,6 +252,8 @@ private:
 		}
 		if(!rest.battleOver())
 			rest.playout(std::max(last, o.lastRound + o.breachIn - 1) + o.finish);
+		if(traced())
+			tell(rest, "finished", -1, rest.evaluate(o.side));
 		return (1 - o.finishShare) * value + o.finishShare * rest.evaluate(o.side);
 	}
 
@@ -392,6 +416,8 @@ private:
 	double thinkingRun(const SimState & start, const Rules & rules, uint64_t dice)
 	{
 		SimState sim = start;
+		if(traced())
+			tell(sim, "LINE", -1, sim.evaluate(o.side));
 		sim.noiseState = dice;
 		sim.rules = rules.data();
 		sim.rulesRound = o.lastRound;
@@ -413,11 +439,15 @@ private:
 						sim.apply(unit, thought(sim, unit));
 					else
 						sim.playDefault(unit);
+					if(traced())
+						tell(sim, "step", unit, sim.evaluate(o.side));
 				}
 			}
 			else
 				sim.playout(o.lastRound + r);
 			const double value = sim.evaluate(o.side);
+			if(traced())
+				tell(sim, "after round", -1, value);
 			if(sim.battleOver())
 			{
 				for(int k = r; k <= o.rounds; ++k)

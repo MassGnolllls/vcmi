@@ -558,6 +558,28 @@ void FairBattleAI::watchDeadlock(const BattleID & battleID)
 			walls += std::max(0, static_cast<int>(battle->battleGetWallState(static_cast<EWallPart>(part))));
 		(side == BattleSide::DEFENDER ? own : enemy) += walls;
 	}
+	if(siegeStall > 0 && side == BattleSide::ATTACKER && walled(*battle))
+	{
+		// (siegeStall) by what the troops are worth, two rounds back
+		SiegeRound now;
+		for(const auto * unit : battle->battleGetAllStacks(false))
+			if(unit->alive() && !unit->hasBonusOfType(BonusType::SIEGE_WEAPON) && !unit->isTurret())
+				(unit->unitSide() == side ? now.own : now.foe) += static_cast<double>(unit->getCount()) * unit->unitType()->getAIValue();
+		siegeRoundsSeen.push_back(now);
+		if(siegeStorming && now.own < now.foe)
+			siegeStorming = false;
+		else if(!siegeStorming && siegeRoundsSeen.size() >= 3)
+		{
+			const SiegeRound & then = siegeRoundsSeen[siegeRoundsSeen.size() - 3];
+			const double lost = then.own - now.own;
+			const double won = then.foe - now.foe;
+			if(now.own >= 1.2 * now.foe && lost > 0.02 * then.own && lost > siegeStall * won)
+			{
+				siegeStorming = true;
+				logAi->info("FairAI %s battle: the siege costs us %.0f in two rounds and them %.0f - our %.0f go in against %.0f (round %d)", playerID.toString(), lost, won, now.own, now.foe, round);
+			}
+		}
+	}
 	if(first || own < leastOwnHealth)
 	{
 		leastOwnHealth = own;
@@ -1176,6 +1198,7 @@ bool FairBattleAI::walled(const CBattleInfoEssentials & battle) const
 
 void FairBattleAI::readSiegeFire(const BattleID & battleID)
 {
+	simSwitches.towerMen = siegeFire >= 2;
 	simSwitches.towerKeep = 0;
 	simSwitches.towerSide = {0.0f, 0.0f};
 	simSwitches.moatDamage = 0;
@@ -1275,6 +1298,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeApproach = params.siegeApproach;
 	siegePath = params.siegePath;
 	siegeStorm = params.siegeStorm;
+	siegeStall = params.siegeStall;
 	siegeFinish = params.siegeFinish;
 	siegeFinishPct = params.siegeFinishPct;
 	siegeRounds = params.siegeRounds;
@@ -1337,6 +1361,8 @@ void FairBattleAI::battleStart(const BattleID & battleID, const CCreatureSet * a
 	Puppet::battleBegins();
 	quietDecisions = 0;
 	seenRound = -1;
+	siegeRoundsSeen.clear();
+	siegeStorming = false;
 	deadlockStaged = false;
 	lastChangeRound = 0;
 	lastGainRound = 0;
@@ -2872,6 +2898,8 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 			closeInLogged = true;
 			urgency = 2;
 		}
+		if(siegeStorming && !canShoot && urgency < 2)
+			urgency = 2; // (siegeStall; the walkers get here once there is a way in: siegeWalkerAction)
 		if(siegeCommit > 0 && side == BattleSide::ATTACKER && urgency < 2 && walled(*cb->getBattle(battleID)))
 		{
 			// (siegeCommit) the towers shoot at us as long as it lasts: once a wall or the gate is down (siegeWalkerAction

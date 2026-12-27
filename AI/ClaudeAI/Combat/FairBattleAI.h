@@ -108,6 +108,14 @@ private:
 	int lastFireRound = -1;
 	int deadlockSince = -1;       ///< the round in which the battle was found to stand still (-1: it moves)
 	bool deadlockStaged = false;  ///< (test, FAI_TEST_DEADLOCK) the battle counts as standing still for good
+	/// (siegeStall) what either side was worth as the rounds of a siege we lead began, and whether our troops go in for good
+	struct SiegeRound
+	{
+		double own = 0;
+		double foe = 0;
+	};
+	std::vector<SiegeRound> siegeRoundsSeen;
+	bool siegeStorming = false;
 	void watchDeadlock(const BattleID & battleID);
 	bool deadlockLost(const BattleID & battleID) const; ///< standing still, and attacking has not helped: give the battle up
 	bool forecastLogged = false;
@@ -184,6 +192,7 @@ private:
 	int siegeApproach = 0;    ///< a siege we lead: before there is a way in our walkers go up to the moat (see Params.h)
 	int siegePath = 0;        ///< a siege we lead: our walkers go round the walls, in the simulator and among the moves we look at (see Params.h)
 	int siegeStorm = 0;       ///< a siege we lead: go in now or stay out one more round, by playing both to the end (see Params.h)
+	double siegeStall = 0;    ///< a siege we lead: when the towers wear us down faster than we the defenders, our troops go in (see Params.h)
 	int siegeFinish = 0;      ///< a siege we lead: the duel search plays every line on for so many rounds (see Params.h)
 	int siegeFinishPct = 100; ///< see siegeFinish
 	int siegeCommit = 0;      ///< a siege we lead: once there is a way in nobody hangs back (see Params.h)

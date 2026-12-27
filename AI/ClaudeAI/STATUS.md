@@ -1,6 +1,6 @@
 # Claude AI – Stand je Vorschlag
 
-Stand: 27.12.2026, 09:45. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
+Stand: 27.12.2026, 12:45. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
 `claude/evaluierung-fairai-stronghold-2026-12-23.md`). Die Kürzel (K1, A4, T3 …) stammen von dort.
 
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
@@ -40,6 +40,10 @@ fällt er durch, kommt Gruppe 6 wieder heraus.
 **Seit 27.12.2026 09:45** (Gruppe 7 des Profils): das Paket „K40" – die Lehren aus der Partie des Nutzers vom 27.12.
 (Sieg an Tag 18 auf einer S-Zufallskarte gegen K26). Gegen genau diese Fassung gewann sein Vorgänger K33 31 von 46 Partien auf
 Zufallskarten, wie der Nutzer sie spielt; siehe Abschnitt „27.12.2026 – Lehren aus der Partie des Nutzers".
+
+**Seit 27.12.2026 12:45** (ebenfalls Gruppe 7): das Paket „K42" – Bauplan mit den wahren Funden, Truppen zuerst auf kleinen Karten,
+Verkauf brachliegender Rohstoffe, Belagerungen ab 1,15. Bestätigt gegen K40 auf unberührten Karten mit 31 : 17 (48 Partien); siehe Abschnitt
+„27.12.2026 mittags – Wirtschaft und Tempo auf kleinen Karten".
 
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
@@ -661,6 +665,51 @@ kahlen Startstädten und ist wieder heraus.
 - 199 Duelle mit fremden Helden: Verlust = 0,46 × Vorhersage + 0,62 × Quadratgesetz; bei 0,8- bis 1,0-facher Stärke 7 von 16
   gewonnen, ab 1,0 dann 27 von 30 (`duelLaw`, `duelCap`, im Test).
 - Ohne Gewinn, aus: `siegeStorm` 1 und 2, `siegeCommit`, `strikeUnknown`/`strikeMeet`, `raceBind`, `siegeDefence` mit `siegeFire`.
+
+## 27.12.2026 mittags – Wirtschaft und Tempo auf kleinen Karten (Paket K42)
+
+**Der Hauptfehler der Wirtschaft:** Der Bauplaner rechnete mit 1.800 Gold am Tag, die die Helden von der Karte mitbringen – eine Zahl
+aus Partien ohne Gegner. Auf Zufallskarten 36×36, wie der Nutzer sie spielt, sind es 390 am Tag in Woche 1 und 140 in Woche 2
+(184 Plätze, `arena/finds.py`; am Kassenbuch einer Partie auf 2 Gold genau geprüft). Der Plan gab deshalb bis Tag 4 3.500 Gold für die
+Voraussetzungen des City Hall aus und konnte es selbst oft erst an Tag 14 bezahlen. Dazu kam: Wer das stärkere Heer hatte, fiel vom
+Kriegsplan (zehn Tage voraus) in den Friedensplan (fünf Wochen voraus) zurück und baute, während der Gegner Truppen kaufte.
+
+| Was | Partien | Ergebnis |
+|---|---|---|
+| **K42 gegen K40 (die Fassung von 09:39), direkt, frischer Satz rt4 (85000–85023), Kriterium vorab: über 0,55** | 48 | **31 : 17 (0,646 ± 0,125; besser auf 9 Karten, schlechter auf 2; gewonnene Partien im Mittel 9 Tage früher)** |
+| K42 gegen FairAI V170 auf SH_S (Startwert 1816) / SH_M (1215), Kriterium: höchstens je eine Niederlage | 6 / 6 | 6 : 0 : 0 / 6 : 0 : 0 |
+| Vorstufe B1 (Kriegsplan ohne Ende, ohne die Marschregeln) gegen K40, unberührter Satz rt2 | 48 | 30 : 14 : 4 (0,667 ± 0,105; besser auf 10 Karten, schlechter auf 2) |
+| B1 gegen FairAI V170 auf SH_S: **durchgefallen**, deshalb endet der Kriegsplan nach drei Wochen (`smallWarUntil 21`) | 6 | 3 : 2 : 1 |
+| B1 gegen K41 (K40 + `leaveTown 1,25` + `siegeFire 2`), rt3 | 46 | 29 : 17 (0,630 ± 0,154) |
+| davon Wahrheit über die Funde + Kriegsplan ab Tag 1 (`planFindWeeks`, `smallWar`), rt3 | 46 | 26 : 20 (0,565) |
+| `leaveTown 1,25` gegen K40, rt3 | 46 | 26 : 19 : 1 (0,576 ± 0,072) |
+| Ende des Kriegsplans und Friedensplan über vier Wochen (B7) gegen B1, rt3 | 46 | 22 : 24 (0,478) |
+| Marschregeln (`planForeign`, `handOver`, `uniteDetour`, `warFocus`) gegen B7, rt3 | 46 | 23 : 22 : 1 (0,511 ± 0,125) |
+| ohne Gewinn, aus: `homeSafety 4`; `foePriorTable 1` mit `darkGate 8`; `duelLaw`/`duelCap` | 46 / 32 / 36 | 23 : 23 / 16 : 16 / 16 : 20 |
+
+**Was neu im Profil ist** (Anlass und Messung jeweils in `Params.h`):
+- `planFindWeeks 1` – der Bauplan rechnet mit dem, was die Karte wirklich hergibt (S und größere Karten getrennt).
+- `smallWar 1`, `smallWarUntil 21` – auf kleinen Karten gilt drei Wochen lang der Kriegsplan: Truppen zuerst, 14 Tage voraus,
+  Bautage dürfen ausfallen. Danach plant er 28 Tage voraus (`smallDays`, `smallRipe`, `planWait`), außer ein starker Gegner ist nah.
+- `planSell 1` – der Plan verkauft Rohstoffe, die kein Gebäude braucht. Von Tag 4 bis 22 lagen im Mittel 3.400 Gold an Holz, Erz und
+  seltenen Rohstoffen herum, während Truppen ungekauft blieben.
+- `hirePlan 1` – neue Helden nur mit Gold, das der nächste Wachstumstag nicht braucht.
+- `siegeEdge 1,15` statt 1,5 – Städte, die bei 1,15 bis 1,5 stehen gelassen wurden, waren wenige Tage später stärker, nicht schwächer.
+- `siegeFire 2` – im Belagerungs-Simulator schossen die Türme aufs Katapult statt auf wartende Truppen; Warten schien nichts zu kosten.
+- `leaveTown 1,25` – abends verlässt der Hauptheld eine Stadt, die nicht halten wird.
+- `planForeign 0,35`, `handOver 0,05`, `uniteDetour 0,15`, `warFocus 0,25` – das Heer bleibt beisammen: Gold in die Truppen, die der
+  Hauptheld führen kann; Nebenhelden bringen ihm ihre Truppen; ruft ihn eine Stadt, geht er geradewegs hin. Kein gesicherter Gewinn
+  in Partien (0,511), aber sie beheben klare Fehler (siehe unten) und senken die Verluste gegen Wachen bis Tag 14 von 3.140 auf 2.480.
+
+**Befunde:**
+- Truppen im Ganzen an Tag 9 / 12 / 16 mit B1: 23.600 / 25.600 / 35.000 gegen 15.500 / 18.600 / 27.400 bei K41 (der Nutzer hatte in
+  seiner Partie an Tag 16 36.700). Beim Haupthelden standen davon nur 62 bis 66 %.
+- Der Hauptheld war an Tag 8 in 25 % der Partien zu Hause, in 49 % bis Tag 10 gar nicht. In allen 21 Fällen hatten ihn die Truppen dort
+  gerufen; erlaubt blieb alles bis zu einem halben Tag daneben, und eine Kette kleiner Schritte führte tagelang weg (`uniteDetour`).
+- Nebenhelden trugen an Tag 11 bis 22 1.900 bis 3.100 brauchbare Truppen spazieren (`handOver`).
+- Wer die Startstadt des Gegners zuerst nimmt, gewinnt 77 % der Partien, im Mittel 8 bis 16 Tage später (112 von 138 Partien).
+- Verweigerte Belagerungen: 270 Plätze; bei 1,15- bis 1,5-facher Stärke gewann die Seite am Ende 71 bis 78 %, das Verhältnis fiel in zwei
+  bis fünf Tagen auf 1,05 bis 1,11. Gestellte und protokollierte Belagerungen an dieser Schwelle wurden zu 73 bis 94 % gewonnen.
 
 ## Warum Partien offen bleiben (24.12.2026 abends)
 

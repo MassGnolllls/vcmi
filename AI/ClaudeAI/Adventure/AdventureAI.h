@@ -999,6 +999,11 @@ private:
 	std::map<GameResID, int> planBought;                        ///< wood, ore ... that today's buildings lack and the plan pays for in gold
 	int planLogDay = -1;
 	int planThoroughDay = -1;
+	FactionID armyFaction() const;                               ///< the faction most of the main hero's army comes from
+	void sellByPlan();                                           ///< (planSell) sells what the plan of today sells
+	std::map<GameResID, int> planSold;                          ///< (planSell) what the plan sells today
+	std::array<uint8_t, plan::GOLD> planKeep{};                 ///< (planSell) what the plan of the last look keeps of each resource
+	int planKeepDay = -1;                                       ///< (planSell) the day of that look
 	std::map<int, plan::Res> findsByDay;                        ///< by day: what our heroes brought home from the map
 	std::map<int, float> findOpenByDay;                         ///< (planReach) by day: the share of the finds our army could get at
 	void tradeGoldForBlocked(const IMarket * market, int64_t spare); ///< (tradeRule 3) gold for the resources that our best blocked buildings and creatures lack

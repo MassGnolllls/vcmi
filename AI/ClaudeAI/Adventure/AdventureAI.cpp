@@ -569,6 +569,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("buildPlanner", buildPlanner);
 	read("planDays", planDays);
 	read("planRipe", planRipe);
+	read("planFindWeeks", planFindWeeks);
 	read("smallDays", smallDays);
 	read("smallRipe", smallRipe);
 	read("planLeast", planLeast);
@@ -870,8 +871,22 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("planTavern", planTavern);
 	read("warDays", warDays);
 	read("warAhead", warAhead);
+	read("smallWar", smallWar);
+	read("planSell", planSell);
+	read("hirePlan", hirePlan);
+	read("planForeign", planForeign);
+	read("uniteDetour", uniteDetour);
+	read("warFocus", warFocus);
+	read("handOver", handOver);
+	read("warFocusDay", warFocusDay);
+	read("smallAhead", smallAhead);
+	read("smallWarUntil", smallWarUntil);
+	read("planWait", planWait);
+	read("smallEnd", smallEnd);
 	read("baseHuntDay", baseHuntDay);
 	read("foePrior", foePrior);
+	read("foePriorTable", foePriorTable);
+	read("darkGate", darkGate);
 	read("strike", strike);
 	read("strikeKeep", strikeKeep);
 	read("strikeDays", strikeDays);
@@ -918,6 +933,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("siegeApproach", siegeApproach);
 	read("siegePath", siegePath);
 	read("siegeStorm", siegeStorm);
+	read("siegeStall", siegeStall);
 	read("siegeFinish", siegeFinish);
 	read("siegeFinishPct", siegeFinishPct);
 	read("siegeCommit", siegeCommit);
@@ -2805,6 +2821,35 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			}
 			return;
 		}
+		// (handOver) troops the main hero could use walk about with a hero that is no courier: it brings them there first
+		if(params.handOver > 0 && heroId != mainHero && !carriesSupply(heroId) && !(rally && rally->hero == heroId) && !wardenHeroes.count(heroId) && !hero->inBoat())
+			if(const CGHeroInstance * leader = ownHero(mainHero); leader && !leader->inBoat())
+			{
+				const double gain = transferGain(leader, hero, LoadContext::UNRESERVED);
+				const CGPathNode * node = gain >= std::max(1000.0, params.handOver * static_cast<double>(leader->getArmyStrength())) ? paths->getPathInfo(leader->visitablePos()) : nullptr;
+				if(node && node->reachable() && node->turns <= 2 && !failedToday.count({heroId.getNum(), node->coord})
+					&& supplyRoadThreat(node) <= static_cast<double>(hero->getArmyStrength()))
+				{
+					Target t;
+					t.tile = leader->visitablePos();
+					t.object = leader->id;
+					t.value = 10.0 * gain * params.goldPerArmyValue;
+					t.travel = node->cost;
+					t.score = t.value / (t.travel + params.travelOffset);
+					t.description = "hand over";
+					targets.push_back(t);
+					if(raceLogged.insert({today, -300000 - heroId.getNum()}).second)
+						logAi->info("FairAI %s day %d: %s brings %.0f to the main hero, %.1f days away", me.toString(), today, hero->getNameTranslated(), gain, static_cast<double>(node->cost));
+				}
+			}
+		// (warFocus) on a small map at war, with a town of the enemy known: unknown land and guards are worth less to the main hero
+		if(params.warFocus > 0 && heroId == mainHero && today >= params.warFocusDay && !ambushTowns.empty() && smallMapNow() && atWar())
+			for(Target & t : targets)
+				if(t.score > 0 && (t.description == "monster" || t.description == "explore" || t.description == "door" || t.description == "towards"))
+				{
+					t.score *= params.warFocus;
+					t.value *= params.warFocus;
+				}
 		// (muster) More waits in the town than the main hero leads: while that town is among its
 		// targets, nothing else is worth more than half a day - a town next door that changed hands
 		// every other day kept a leader of 130,000 from the 380,000 waiting four days away.
@@ -2840,11 +2885,24 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			}
 			else if(onTheList)
 			{
-				vstd::erase_if(targets, [this](const Target & t)
+				// (uniteDetour) half a day at a time leads away from home for days: only what lies on the way, a battle or a town
+				const int3 goal = called->tile;
+				const int3 at = hero->visitablePos();
+				const double left = at.z == goal.z ? at.dist2d(goal) : 1e9;
+				const auto known = perception.knownObjects();
+				vstd::erase_if(targets, [&](const Target & t)
 				{
 					const std::string & d = t.description;
 					const bool safety = d == "retreat" || d == "flee" || d == "home" || d == "aside" || d == "way out" || d == "fortress" || d == "evacuate" || d == "relocate";
-					return t.object != musterTown && t.travel > 0.5 && !safety;
+					if(t.object == musterTown || safety)
+						return false;
+					if(t.travel > 0.5)
+						return true;
+					if(params.uniteDetour <= 0 || d == "duel")
+						return false;
+					if(const auto it = t.object.hasValue() ? known.find(t.object) : known.end(); it != known.end() && it->second.type == Obj::TOWN && it->second.owner != me)
+						return false;
+					return t.travel > params.uniteDetour || (t.tile.z == goal.z ? t.tile.dist2d(goal) : 1e9) > left + 1.5;
 				});
 			}
 		}
@@ -8069,8 +8127,12 @@ void AdventureAI::updateThreats()
 	{
 		// (foePrior) Somewhere the enemy's main army grows, seen or not. Until we have seen it (a hero with at least half
 		// of what such an army has by now, within the last four days) it counts as large as it usually is.
-		static const std::array<std::pair<int, double>, 11> usual = {{{5, 6900}, {8, 10100}, {10, 11500}, {12, 12000}, {14, 12800}, {16, 15500},
+		static const std::array<std::pair<int, double>, 11> bare = {{{5, 6900}, {8, 10100}, {10, 11500}, {12, 12000}, {14, 12800}, {16, 15500},
 			{18, 19500}, {20, 21000}, {22, 25500}, {25, 36800}, {35, 60000}}};
+		// (foePriorTable) the same from start towns with their tavern and dwellings and 15,000 gold
+		static const std::array<std::pair<int, double>, 11> rich = {{{5, 12200}, {8, 13000}, {10, 15900}, {12, 18100}, {14, 19400}, {16, 22100},
+			{18, 23900}, {21, 28400}, {25, 36600}, {28, 38200}, {35, 47000}}};
+		const auto & usual = params.foePriorTable ? rich : bare;
 		double army = usual.front().second;
 		for(size_t i = 1; i < usual.size(); ++i)
 			if(today >= usual[i - 1].first)
@@ -10722,6 +10784,12 @@ double AdventureAI::enemyDistance(ObjectInstanceID enemy, const int3 & from, dou
 		computeReach(reach, from, strength, std::max(maxTiles, reach.day == today ? reach.maxTiles : 0.0));
 	const int3 size = cb->getMapSize();
 	const float d = reach.tiles[(static_cast<size_t>(tile.z) * size.y + tile.y) * size.x + tile.x];
+	if(d < 0 && params.darkGate > 0 && tile.z != from.z)
+	{
+		// (darkGate) on the other level, and we know no passage between the two: there may be one we have not seen
+		const double beside = std::sqrt(static_cast<double>((tile.x - from.x) * (tile.x - from.x) + (tile.y - from.y) * (tile.y - from.y))) + params.darkGate;
+		return beside > maxTiles ? std::numeric_limits<double>::infinity() : beside;
+	}
 	return d < 0 || d > maxTiles ? std::numeric_limits<double>::infinity() : d;
 }
 
@@ -25673,6 +25741,8 @@ bool AdventureAI::townInDanger(const CGTownInstance * town) const
 
 bool AdventureAI::atWar() const
 {
+	if(params.smallWar > 0 && today >= params.smallWar && today <= params.smallWarUntil && smallMapNow())
+		return true; // (smallWar) on a small map the war begins with the game
 	if(params.warPlan <= 0)
 		return false;
 	if(warDay == today)
@@ -26728,9 +26798,26 @@ void AdventureAI::manageTowns(bool endOfTurn)
 	{
 		// (buildPlanner) every town builds before troops are bought anywhere: the plan has counted the gold for both
 		updateBuildPlan();
+		sellByPlan(); // (today's building may need the gold; without a market yet: once more after the building)
 		for(const auto & id : planTowns)
-			if(const auto * town = ownTownById(id); town && !townInDanger(town))
+			if(const auto * town = ownTownById(id); town && (!townInDanger(town) || (params.smallWar > 0 && atWar())))
 				buildByPlan(town);
+		sellByPlan();
+	}
+	int64_t homeGold = 0; // (planForeign) what the troops of the main army's own kind will cost until the next growth day, less the income
+	const FactionID homeFaction = params.planForeign > 0 && smallMapNow() ? armyFaction() : FactionID(FactionID::NONE);
+	if(homeFaction.hasValue())
+	{
+		std::stable_partition(buildOrder.begin(), buildOrder.end(), [&](const CGTownInstance * town) { return town->getFactionID() == homeFaction; });
+		updateEconomy();
+		double need = 0;
+		for(const auto * town : buildOrder)
+			if(town->getFactionID() == homeFaction)
+				for(size_t level = 0; level < town->creatures.size(); ++level)
+					if(!town->creatures[level].second.empty())
+						need += (static_cast<double>(town->creatures[level].first) + town->creatureGrowth(static_cast<int>(level)))
+							* town->creatures[level].second.back().toCreature()->getRecruitCost(GameResID::GOLD);
+		homeGold = std::max<int64_t>(0, static_cast<int64_t>(need - economy.weeklyIncome / 7.0 * (7 - (today - 1) % 7)));
 	}
 	for(const auto * town : buildOrder)
 	{
@@ -26739,6 +26826,8 @@ void AdventureAI::manageTowns(bool endOfTurn)
 		buildInTown(town);
 		// troops in the garrison defend the town and wait for the main hero
 		int64_t reserve = economy.rho > 1.5 ? 0 : 1000;
+		if(homeFaction.hasValue() && town->getFactionID() != homeFaction)
+			reserve = std::max(reserve, homeGold);
 		if(const int plan = threatPlan(town); plan > 0)
 		{
 			// (threatSpend) the enemy is coming: every gold piece into the troops that wait here, and
@@ -27008,7 +27097,15 @@ void AdventureAI::hireHeroes()
 	const int sideWanted = params.sideHeroes ? 1 + std::min(4, std::max(0, static_cast<int>(perception.ownTowns().size()) - 1)) : 0;
 	wanted = std::max(wanted, sideWanted);
 	wanted = std::min(wanted, params.maxHeroes);
-	const int64_t reserve = today <= 2 ? 0 : params.heroGoldReserve;
+	int64_t reserve = today <= 2 ? 0 : params.heroGoldReserve;
+	if(params.hirePlan > 0 && today > 2 && perception.ownHeroes().size() >= 2)
+	{
+		// (hirePlan) the gold of the days before the week turns is spoken for: what waits to be bought and what grows then,
+		// less the income until that morning
+		updateEconomy();
+		const int days = 7 - (today - 1) % 7;
+		reserve = std::max(reserve, static_cast<int64_t>(waitingTroopGold + economy.weeklyRecruitCost - economy.weeklyIncome / 7.0 * days));
+	}
 	// a hero of ours that surrendered waits in the tavern with its whole army - until the week ends
 	const int waiting = rehireHero.load();
 	const bool rehire = waiting >= 0 && today - rehireDay.load() < 7 && (today - 1) / 7 == (rehireDay.load() - 1) / 7;

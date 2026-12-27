@@ -66,6 +66,7 @@ struct SimUnit
 	bool flying = false;
 	bool doubleWide = false;
 	bool canMove = true;
+	bool machine = false; ///< a war machine
 	bool active = true; ///< false while blinded, paralysed or petrified: skips its turns until attacked
 	bool activeNext = true; ///< ... and in the next round: the effect may run out before
 	bool noDistancePenalty = false;
@@ -226,6 +227,8 @@ struct SimSwitches
 	/// damage of a shot, 0: no such tower stands), and what a step into the moat costs a stack
 	float towerKeep = 0;
 	std::array<float, 2> towerSide{0.0f, 0.0f};
+	/// (siegeFire 2) ... at our troops: at a war machine only when nothing else is left (the engine's rule), and a catapult shoots at walls only
+	bool towerMen = false;
 	float moatDamage = 0;
 	/// (siegePath) a siege we lead: our walkers with nobody in reach go the way round the walls to the enemy, not as the crow flies
 	bool siegePath = false;

@@ -281,12 +281,37 @@
 	//        - sieges: what towers and moat cost counts before the attack, no coin flips before a Citadel or a Castle; in the
 	//          battle the simulator knows the towers' fire and the moat and leads our troops round the walls through the
 	//          breach; a hero of level 4 or more leaves a siege that is lost
+	//          (siegeEdge 1.15 since package K42: towns refused between 1.15 and 1.5 times what they ask for were stronger, not
+	//          weaker, a few days later, and sieges at that edge are won four times out of five; siegeFire 2: the towers shoot at
+	//          the troops that wait outside, not at the catapult)
 	"siegeModel" : 2,
 	"siegeSlow" : 1.5,
-	"siegeEdge" : 1.5,
-	"siegeFire" : 1,
+	"siegeEdge" : 1.15,
+	"siegeFire" : 2,
 	"siegePath" : 1,
 	"siegeFlee" : 0.6,
+	//        - in the evening the main hero leaves a town that will not hold, for a safe tile
+	"leaveTown" : 1.25,
+	//        - (package K42) the economy of a small map: the build plan knows what the map really gives (planFindWeeks), puts the
+	//          troops first from day 1 on and looks two weeks ahead (smallWar), sells what no building needs (planSell), and heroes
+	//          are hired only with gold the next growth day does not need (hirePlan)
+	//          after three weeks the plan looks four weeks ahead again, unless the enemy's main army is near (smallWarUntil,
+	//          smallDays, smallRipe): without an end to the war the economy of long games stood still
+	"planFindWeeks" : 1,
+	"smallWar" : 1,
+	"smallWarUntil" : 21,
+	"smallDays" : 28,
+	"smallRipe" : 21,
+	"planWait" : 1,
+	"planSell" : 1,
+	"hirePlan" : 1,
+	//        - the army stays together: the gold goes into the kinds the main hero can carry (planForeign), a secondary hero with
+	//          useful troops brings them (handOver), and when troops call the main hero home it goes straight there (uniteDetour);
+	//          at war map guards and unknown land count less for it (warFocus)
+	"planForeign" : 0.35,
+	"handOver" : 0.05,
+	"uniteDetour" : 0.15,
+	"warFocus" : 0.25,
 
 	// --- 8. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town

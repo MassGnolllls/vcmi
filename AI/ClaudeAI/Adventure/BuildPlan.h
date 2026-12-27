@@ -96,6 +96,8 @@ struct State
 	Res later{};                        ///< a day, from laterDay on: mines we do not hold yet but count on
 	int laterDay = 0;
 	int fadeDay = 28;                   ///< after this day of the game the map gives half of `finds`
+	Res findsLater{};                   ///< a day, from findsDay on instead of `finds`: a small map is picked clean in a week
+	int findsDay = 1000;
 	std::vector<float> guards;          ///< the army value the guards around our towns ask for, rising: `finds` come in full once half of them can be beaten ...
 	float findLeast = 1;                ///< ... and at this share while none can
 	std::vector<Town> towns;
@@ -110,6 +112,7 @@ struct Order
 	std::vector<uint64_t> buy;               ///< by town: buildings for which gold may buy the wood, ore ... that is missing
 	std::vector<uint8_t> towns;              ///< which town chooses first
 	std::vector<uint8_t> wait;               ///< (warPlan) by town: so many days nothing is built there, the gold goes into troops
+	std::array<uint8_t, GOLD> keep{{255, 255, 255, 255, 255, 255}}; ///< (planSell) units of each resource that are not sold; 255: none of it is
 };
 
 struct Step
@@ -117,6 +120,7 @@ struct Step
 	std::vector<int> build;  ///< by town: index of the building that goes up today, -1 none
 	Res held{};              ///< kept back at the end of the day
 	Res bought{};            ///< to be bought on the market for today's buildings
+	Res sold{};              ///< (planSell) to be sold today for the gold that troops or a building lack
 };
 
 struct Outcome
@@ -141,6 +145,7 @@ public:
 	double least = 8000;      ///< army value below which a day is measured against this instead of the first order's army
 	double upgradeRate = 0.2; ///< share of the plain creatures that pass an upgraded dwelling a day
 	bool mayWait = false;     ///< (warPlan) an order may also leave a day without a building, for the troops that wait
+	bool maySell = false;     ///< (planSell) wood, ore and the rest beyond what the order keeps are sold when gold is all that troops or a building lack
 	double heatFrom = 3.0;    ///< the search accepts a worse order the more easily the hotter it is: from this ...
 	double heatTo = 0.02;     ///< ... to this, in points of the score
 
@@ -275,14 +280,52 @@ public:
 			if(d > 0)
 			{
 				const float fade = (day <= state.fadeDay ? 1.0f : 0.5f) * openShare(army);
+				const Res & finds = day >= state.findsDay ? state.findsLater : state.finds;
 				for(int r = 0; r < RESOURCES; ++r)
-					have[r] += halls[r] + state.income[r] + state.finds[r] * fade + (day >= state.laterDay ? state.later[r] : 0.0f);
+					have[r] += halls[r] + state.income[r] + finds[r] * fade + (day >= state.laterDay ? state.later[r] : 0.0f);
 				if(day % 7 == 1)
 					for(size_t t = 0; t < towns; ++t)
 						grow(t, built[t], walls[t], pool[t]);
 			}
-			// ---- buildings
+			// ---- (planSell) the market takes what the order does not keep
 			Res held{};
+			auto sell = [&](double wanted, const Res * cost, bool all)
+			{
+				if(!maySell || markets <= 0 || wanted <= 0)
+					return 0.0;
+				const double rate = std::min(0.05 * (markets + 1), 0.5);
+				auto spare = [&](int r)
+				{
+					if(order.keep[r] == 255)
+						return 0.0;
+					return std::floor(std::max(0.0, static_cast<double>(have[r]) - held[r] - order.keep[r] - (cost ? (*cost)[r] : 0.0f)));
+				};
+				if(all)
+				{
+					double sum = 0;
+					for(int r = 0; r < GOLD; ++r)
+						sum += spare(r) * price[r] * rate;
+					if(sum < wanted)
+						return 0.0;
+				}
+				double got = 0;
+				static const std::array<int, 6> turn{{1, 3, 5, 4, 2, 0}}; // the rare ones first, wood last
+				for(int r : turn)
+				{
+					const double units = std::min(spare(r), std::ceil((wanted - got) / (price[r] * rate)));
+					if(units <= 0)
+						continue;
+					have[r] -= static_cast<float>(units);
+					got += units * price[r] * rate;
+					if(d == 0)
+						out.today.sold[r] += static_cast<float>(units);
+					if(got >= wanted)
+						break;
+				}
+				have[GOLD] += static_cast<float>(got);
+				return got;
+			};
+			// ---- buildings
 			for(size_t k = 0; k < towns; ++k)
 			{
 				const size_t t = order.towns[k];
@@ -313,6 +356,9 @@ public:
 							if(const float lack = building.cost[r] - std::max(0.0f, have[r] - held[r]); building.cost[r] > 0 && lack > 0)
 								trade += std::ceil(lack) * price[r] / rate;
 					}
+					if(maySell && rest && trade <= 0)
+						if(const double lack = building.cost[GOLD] - (have[GOLD] - held[GOLD]); lack > 0)
+							sell(lack, &building.cost, true);
 					if((rest || trade > 0) && have[GOLD] - held[GOLD] >= building.cost[GOLD] + trade)
 					{
 						if(trade > 0)
@@ -357,6 +403,8 @@ public:
 			if(d == 0)
 				out.today.held = held;
 			// ---- troops: the most army for the gold first
+			if(maySell && markets > 0)
+				sell(waiting(built, pool, towns) - (have[GOLD] - held[GOLD]), nullptr, false);
 			double free = have[GOLD] - held[GOLD];
 			if(free > 0)
 				army += recruit(have, held, free, built, pool, towns);
@@ -516,6 +564,23 @@ public:
 				}
 				continue;
 			}
+			if(maySell && rng() % 12 == 0)
+			{
+				static const std::array<uint8_t, 8> levels{{0, 3, 5, 10, 15, 20, 30, 255}};
+				next.keep[rng() % GOLD] = levels[rng() % levels.size()];
+				const double value = run(next).score;
+				if(value >= score || std::exp((value - score) / heat) > chance())
+				{
+					current = std::move(next);
+					score = value;
+					if(score > bestScore + 1e-9)
+					{
+						bestScore = score;
+						order = current;
+					}
+				}
+				continue;
+			}
 			auto & items = next.items[t];
 			const uint32_t what = rng() % 16;
 			if(what < 9 && items.size() > 1)
@@ -620,6 +685,8 @@ public:
 		out << ' ' << state.findLeast << ' ' << state.guards.size();
 		for(float x : state.guards)
 			out << ' ' << x;
+		out << ' ' << state.findsDay;
+		res(state.findsLater);
 		return out.str();
 	}
 
@@ -677,6 +744,13 @@ public:
 			state.guards.assign(count, 0);
 			for(float & x : state.guards)
 				in >> x;
+			state.findsDay = 1000;
+			state.findsLater = {};
+			if(int from = 0; in >> from) // (as do these)
+			{
+				state.findsDay = from;
+				res(state.findsLater);
+			}
 		}
 		return true;
 	}
@@ -788,6 +862,20 @@ private:
 		for(size_t b = 0; b < faction.buildings.size(); ++b)
 			if(faction.buildings[b].hordeLevel >= 0 && (built & (1ull << b)) && (dwellingBit[town.faction][faction.buildings[b].hordeLevel] & built))
 				pool[faction.buildings[b].hordeLevel] += faction.buildings[b].horde;
+	}
+
+	/// (planSell) what the creatures for sale cost, in gold
+	double waiting(const std::array<uint64_t, 16> & built, const std::array<std::array<float, LEVELS>, 16> & pool, size_t towns) const
+	{
+		double cost = 0;
+		for(size_t t = 0; t < towns; ++t)
+		{
+			const int f = state.towns[t].faction;
+			for(int l = 0; l < LEVELS; ++l)
+				if(pool[t][l] > 0.01f)
+					cost += pool[t][l] * factions[f].kinds[l][upgradeBit[f][l] && (built[t] & upgradeBit[f][l]) ? 1 : 0].cost[GOLD];
+		}
+		return cost;
 	}
 
 	double recruit(Res & have, const Res & held, double free, const std::array<uint64_t, 16> & built, std::array<std::array<float, LEVELS>, 16> & pool, size_t towns) const
