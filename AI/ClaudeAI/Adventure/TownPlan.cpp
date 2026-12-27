@@ -46,8 +46,9 @@ void AdventureAI::updateBuildPlan()
 	// (warPlan) an enemy that is a match for us is near: what counts is the army of the coming days, and a day may pass
 	// without a building while troops wait to be paid
 	const bool war = params.warPlan > 0 && atWar();
-	planner.days = war ? params.warAhead : params.planDays;
-	planner.ripeDay = war ? 1 : params.planRipe;
+	const bool small = smallMapNow();
+	planner.days = war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
+	planner.ripeDay = war ? 1 : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
 	planner.endWeight = war ? 2 : 7;
 	planner.mayWait = war;
 	planner.least = params.planLeast;

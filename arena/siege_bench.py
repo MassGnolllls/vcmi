@@ -119,7 +119,8 @@ def cmd_play(args) -> int:
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     play_args = SimpleNamespace(client=args.client, base_port=args.base_port, timeout=600, stall_seconds=120, keep_logs=True,
-                                mods=args.mods, max_days=3, difficulty=args.difficulty, ai_params=args.ai_params, battle_params=args.ai_params)
+                                mods=args.mods, max_days=3, difficulty=args.difficulty, ai_params=args.ai_params, battle_params=args.ai_params,
+                                opponent_params=args.defender_params)
 
     def one(index, path):
         if args.defend:
@@ -286,6 +287,7 @@ def main() -> int:
     p.add_argument("--filter", default="")
     p.add_argument("--max-maps", type=int, default=0)
     p.add_argument("--ai-params", default="")
+    p.add_argument("--defender-params", default="", help="parameters of the other side's combat AI")
     p.add_argument("--keep-logs", action="store_true")
     p.add_argument("--defend", action="store_true", help="the AI under test (--ai, --ai-params) holds the town against --attacker")
     p.add_argument("--attacker", default="BattleAI", help="with --defend: combat AI of the attacking hero")

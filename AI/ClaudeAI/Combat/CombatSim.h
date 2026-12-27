@@ -227,6 +227,8 @@ struct SimSwitches
 	float towerKeep = 0;
 	std::array<float, 2> towerSide{0.0f, 0.0f};
 	float moatDamage = 0;
+	/// (siegePath) a siege we lead: our walkers with nobody in reach go the way round the walls to the enemy, not as the crow flies
+	bool siegePath = false;
 };
 
 class DamageTable
@@ -389,6 +391,15 @@ public:
 	void reachable(int unit, std::array<int8_t, FIELD_SIZE> & dist) const;
 	/// Would the unit, coming to `at`, stand on a tile that ends its walk?
 	bool stoppedAt(int unit, BattleHex at) const;
+	/// (siegePath) how far it is on foot from every hex to the nearest enemy of `unit` (or to `prey`), in steps: walls and rocks
+	/// in the way count, other units do not; a hex that ends the walk (a moat) costs half a turn more; -1: no way
+	void onFoot(int unit, int prey, std::array<int16_t, FIELD_SIZE> & away) const;
+	/// (siegeStorm) a piece of the wall falls: its hex can be walked on
+	void breach(BattleHex hex)
+	{
+		if(hex.isAvailable() && occupant[hex.toInt()] == -2)
+			occupant[hex.toInt()] = -1;
+	}
 	/// ... within \p range hexes instead of its speed (several moves in a row, taken as one)
 	void reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZE> & dist) const;
 	bool adjacent(int a, BattleHex aPos, int b) const;

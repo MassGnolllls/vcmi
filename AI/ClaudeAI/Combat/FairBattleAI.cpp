@@ -1223,6 +1223,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	simSwitches.multiHex = params.simMultiHex != 0;
 	simSwitches.afterHit = params.simAfterHit != 0;
 	simSwitches.wholeCreatures = params.wholeCreatures != 0;
+	simSwitches.siegePath = params.siegePath != 0;
 	battlePlan = params.battlePlan != 0;
 	areaAim = params.areaAim != 0;
 	useTactics = params.useTactics != 0;
@@ -1272,6 +1273,8 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeCommit = params.siegeCommit;
 	siegeFlee = params.siegeFlee;
 	siegeApproach = params.siegeApproach;
+	siegePath = params.siegePath;
+	siegeStorm = params.siegeStorm;
 	siegeRounds = params.siegeRounds;
 	siegeNextPct = params.siegeNextPct;
 	planSamples = std::clamp(params.planSamples, 0, 16);
@@ -3583,14 +3586,30 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		// (shooterStay) a unit that can shoot from where it stands does not walk towards the enemy: there it
 		// is shot at in full and hit sooner (owner's evening game of 3.12.2026: archers walked into the elves' range)
 		const bool holdFire = shooterStay && base.units[me].shooter && base.units[me].shots > 0 && battle->battleCanShoot(stack);
-		if(!holdFire)
+		// (siegePath) a siege we lead: the way in goes round the walls - as far as the unit gets, and as far as it gets without
+		// stepping into the moat; no way in, no advance
+		const bool walls = siegePath > 0 && side == BattleSide::ATTACKER && !base.units[me].flying && walled(*battle);
+		if(walls && !holdFire)
+		{
+			std::array<int16_t, FIELD_SIZE> away;
+			base.onFoot(me, -1, away);
+			const auto left = [&](const BattleHex & h) { return away[h.toInt()] < 0 ? 10000 : static_cast<int>(away[h.toInt()]); };
+			const int here = left(stack->getPosition());
+			const BattleHex near = pick(left);
+			if(near.isValid() && left(near) < here)
+				addMove(near, "advance round the walls");
+			const BattleHex dry = pick([&](const BattleHex & h) { return base.stoppedAt(me, h) ? 10000 : left(h); });
+			if(dry.isValid() && left(dry) < here && !base.stoppedAt(me, dry))
+				addMove(dry, "advance to the moat");
+		}
+		if(!holdFire && !walls)
 			addMove(pick([&](const BattleHex & h) { return closestEnemyDistance(h, false, false); }), "advance");
 		// (only when the enemy has shooters: without any, every hex scored the same and the unit was sent
 		// to the first hex of the field - royal griffins flew into the top corner)
 		bool enemyShoots = false;
 		for(const auto & e : base.units)
 			enemyShoots = enemyShoots || (e.alive() && e.side != base.units[me].side && e.shooter);
-		if(enemyShoots && !holdFire)
+		if(enemyShoots && !holdFire && !walls)
 			addMove(pick([&](const BattleHex & h) { return closestEnemyDistance(h, true, false); }), "advance to shooters");
 		// The nearest hex can put a fast, two-hex stack one step inside
 		// enemy reach. Offer the search a staging hex just outside it.
@@ -5955,6 +5974,100 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		logAi->debug("FairBattleAI: %s duel search %s %s (%.0f) over %s (%.0f), %d play-outs, %d thoughts, %d rules changed, %.1f ms", stack->getDescription(), best != before ? "takes" : "confirms",
 			best->description, best->score, before->description, before->score, search.playouts, search.thoughts, search.changes,
 			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
+	}
+
+	// (siegeStorm) A siege we lead: does everybody go in now, or does everybody stay out for another round? Both are played to
+	// the end of the battle, and the unit does its part in the better one: with the others going in, the move that
+	// ends best; else it stands. While no wall is down the weakest piece is taken to fall in a few rounds.
+	if(siegeStorm > 0 && roundsAhead < 0 && side == BattleSide::ATTACKER && best && !holding && walled(*battle)
+		&& !(base.units[me].shooter && base.units[me].shots > 0 && battle->battleCanShoot(stack)))
+	{
+		const auto began = std::chrono::steady_clock::now();
+		const bool open = wayIn(*battle);
+		BattleHex gap;
+		int until = 1;
+		if(!open)
+		{
+			int least = 100;
+			for(EWallPart part : {EWallPart::BOTTOM_WALL, EWallPart::BELOW_GATE, EWallPart::OVER_GATE, EWallPart::UPPER_WALL})
+				if(const int left = static_cast<int>(battle->battleGetWallState(part)); left > 0 && left < least)
+				{
+					least = left;
+					gap = battle->wallPartToBattleHex(part);
+				}
+			until = least <= 1 ? 2 : least == 2 ? 4 : 5;
+		}
+		const auto finish = [&](const SimState & from, int hold, Stance foe)
+		{
+			SimState sim = from;
+			sim.rules = nullptr;
+			sim.stance[0] = hold > 0 ? Stance::HOLD : Stance::CHARGE;
+			sim.stance[1] = foe;
+			if(!open)
+			{
+				sim.playout(base.round + until - 1);
+				sim.breach(gap);
+			}
+			else if(hold > 0)
+				sim.playout(base.round + hold - 1);
+			sim.stance[0] = Stance::CHARGE;
+			sim.playout(base.round + until + 12);
+			return sim.evaluate(side);
+		};
+		const auto judge = [&](const SimState & from, int hold) { return std::min(finish(from, hold, Stance::HOLD), finish(from, hold, Stance::CHARGE)); };
+		Candidate * go = nullptr;
+		double now = -std::numeric_limits<double>::max();
+		for(auto & c : candidates)
+		{
+			SimState sim = base;
+			if(c.outcome && config.engineOutcome)
+				sim.applyOutcome(me, *c.outcome);
+			else
+				sim.apply(me, c.sim);
+			const double value = judge(sim, 0);
+			if(!go || value > now + 1e-6)
+			{
+				now = value;
+				go = &c;
+			}
+		}
+		SimState stay = base;
+		stay.apply(me, {SimActionType::DEFEND, -1, BattleHex()});
+		const double later = judge(stay, 1);
+		double own = 0;
+		for(const auto & u : base.units)
+			if(u.alive() && u.side == side)
+				own += u.remainingValue();
+		// (whoever is under way does not turn back for a trifle)
+		const bool storm = go && now >= later - 0.02 * own;
+		logAi->debug("FairBattleAI: storm|R%d|%s|%s|now %.0f with %s|later %.0f|%s|%.1f ms", base.round, stack->getDescription(), open ? "open" : "closed", now, go ? go->description : std::string("-"), later,
+			storm ? "goes" : "stays", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
+		if(siegeStorm >= 2)
+		{
+			// (2) the verdict only: when everybody goes, this unit does not stand about - which way it goes and whom it strikes is
+			// for the search above to say; when nobody goes, the search has the word as before
+			if(storm)
+			{
+				std::array<int16_t, FIELD_SIZE> away;
+				base.onFoot(me, -1, away);
+				const auto left = [&](const BattleHex & h) { return !h.isAvailable() || away[h.toInt()] < 0 ? 10000 : static_cast<int>(away[h.toInt()]); };
+				const int here = left(stack->getPosition());
+				Candidate * goes = nullptr;
+				for(auto & c : candidates)
+				{
+					const bool passive = c.sim.type == SimActionType::DEFEND || (c.sim.type == SimActionType::WAIT && stack->waited())
+						|| (c.sim.type == SimActionType::MOVE && !base.units[me].flying && left(c.sim.hex) >= here);
+					if(!passive && (!goes || c.score > goes->score + 1e-6))
+						goes = &c;
+				}
+				if(goes)
+					best = goes;
+			}
+		}
+		else if(storm)
+			return finishGuard({go->real, now, go->description + " (storm)"});
+		else
+			return finishGuard({BattleAction::makeDefend(stack), later, "stays out"});
 	}
 
 	best = preferBlow(best);

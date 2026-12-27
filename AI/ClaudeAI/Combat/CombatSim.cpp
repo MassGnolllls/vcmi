@@ -1273,6 +1273,59 @@ bool SimState::stoppedAt(int unit, BattleHex at) const
 	return false;
 }
 
+void SimState::onFoot(int unit, int prey, std::array<int16_t, FIELD_SIZE> & away) const
+{
+	away.fill(-1);
+	const auto & u = units[unit];
+	const auto & field = hexes();
+	const auto & second = field.tail[u.side == BattleSide::DEFENDER ? 1 : 0];
+	const int16_t toll = static_cast<int16_t>(1 + u.speed / 2);
+	const auto open = [&](int h)
+	{
+		if(!field.available[h] || occupant[h] == -2)
+			return false;
+		return !u.doubleWide || second[h] < 0 || (field.available[second[h]] && occupant[second[h]] != -2);
+	};
+	// buckets by distance: a step costs one, a step into a hex that ends the walk `toll` more
+	static thread_local std::array<std::vector<int16_t>, 32> buckets;
+	for(auto & bucket : buckets)
+		bucket.clear();
+	const auto push = [&](int h, int d)
+	{
+		if(away[h] >= 0 && away[h] <= d)
+			return;
+		away[h] = static_cast<int16_t>(d);
+		buckets[d % buckets.size()].push_back(static_cast<int16_t>(h));
+	};
+	for(int i = 0; i < static_cast<int>(units.size()); ++i)
+	{
+		const auto & e = units[i];
+		if((prey >= 0 ? i != prey : !e.alive() || e.side == u.side) || !e.pos.isAvailable())
+			continue;
+		for(const auto & h : battle::Unit::getHexes(e.pos, e.doubleWide, e.side))
+			if(h.isAvailable())
+				push(h.toInt(), 0);
+	}
+	int idle = 0;
+	for(int d = 0; idle < static_cast<int>(buckets.size()) && d < 1000; ++d)
+	{
+		auto & bucket = buckets[d % buckets.size()];
+		idle = bucket.empty() ? idle + 1 : 0;
+		for(size_t k = 0; k < bucket.size(); ++k)
+		{
+			const int cur = bucket[k];
+			if(away[cur] != d)
+				continue;
+			// who comes from outside into `cur` pays for it when it ends the walk there
+			const int step = 1 + (d > 0 && stoppers.test(cur) ? std::min<int>(toll, 30) : 0);
+			for(int n = 0; n < field.nextCount[cur]; ++n)
+				if(const int next = field.next[cur][n]; open(next))
+					push(next, d + step);
+		}
+		bucket.clear();
+	}
+}
+
 void SimState::reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZE> & dist) const
 {
 	dist.fill(-1);
@@ -2712,6 +2765,22 @@ void SimState::playDefault(int unit)
 				prey = i;
 			}
 		}
+	}
+
+	if(switches.siegePath && wallHex[0] >= 0 && u.side == BattleSide::ATTACKER && !u.flying)
+	{
+		// (siegePath) round the walls: without a way in the unit stays where it is
+		std::array<int16_t, FIELD_SIZE> away;
+		onFoot(unit, prey, away);
+		int to = u.pos.toInt();
+		for(int h = 0; h < FIELD_SIZE; ++h)
+			if(dist[h] >= 0 && away[h] >= 0 && (away[to] < 0 || away[h] < away[to]))
+				to = h;
+		if(to != u.pos.toInt())
+			apply(unit, {SimActionType::MOVE, -1, BattleHex(to)});
+		else
+			apply(unit, {SimActionType::DEFEND, -1, BattleHex()});
+		return;
 	}
 
 	BattleHex bestMove = u.pos;
