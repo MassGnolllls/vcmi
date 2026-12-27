@@ -287,6 +287,10 @@ void AdventureAI::updateBuildPlan()
 	}
 
 	// ---- what a building is worth besides growth and income (a guild for our leader, a smith): the old measure, in army value
+	// (planTavern) the first tavern: two heroes with their troops on the first day instead of the third or fourth
+	const auto ours = perception.ownTowns();
+	const bool tavern = params.planTavern <= 0 || today > 14 || perception.ownHeroes().size() >= 3 || state.have[plan::GOLD] < GameConstants::HERO_GOLD_COST + 500
+		|| std::any_of(ours.begin(), ours.end(), [](const auto * town) { return town->hasBuilt(BuildingID::TAVERN); });
 	for(size_t t = 0; t < towns.size(); ++t)
 	{
 		const auto * town = ownTownById(towns[t]);
@@ -295,7 +299,7 @@ void AdventureAI::updateBuildPlan()
 		{
 			// (only what a leader without spells or a realm without a tavern would miss; everything else comes when nothing better can be built)
 			if(!building.counts() && building.extra == 0 && town)
-				building.extra = static_cast<float>(building.id == BuildingID::MAGES_GUILD_1 || building.id == BuildingID::TAVERN ? params.planExtra : 0.1 * params.planExtra);
+				building.extra = static_cast<float>(building.id == BuildingID::TAVERN && !tavern ? params.planTavern : building.id == BuildingID::MAGES_GUILD_1 || building.id == BuildingID::TAVERN ? params.planExtra : 0.1 * params.planExtra);
 		}
 	}
 
@@ -470,7 +474,7 @@ void AdventureAI::updateBuildPlan()
 		const int now = outcome.today.build[t];
 		planToday[towns[t]] = now >= 0 ? BuildingID(faction.buildings[now].id) : BuildingID(BuildingID::NONE);
 	}
-	if(!danger || war)
+	if(!danger || war || params.planDanger >= 2)
 	{
 		for(int r = 0; r < plan::RESOURCES; ++r)
 			planHeld[GameResID(r)] = static_cast<int>(std::ceil(outcome.today.held[r]));

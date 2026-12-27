@@ -252,7 +252,43 @@
 	"raiderGuard" : 1,
 	"townless" : 1,
 
-	// --- 7. What a town plays differently, by the name the game gives the player's own town. Read after
+	// --- 7. Lessons of the owner's game of 27.12.2026 (package K40): on a random S map (template 2SM4d, two levels, strong
+	//        monsters, 15,000 gold on either side) he beat package K26 on day 18. Every switch is explained in Params.h. Measured
+	//        on 23 random S maps as he plays them (pool rt3: start towns with their tavern and dwellings, see
+	//        arena/town_defaults.py), both seats, one package of ours directly against another: K33 (K40 with a build plan of
+	//        two weeks for small maps) against K26 31 : 15 (0.674 +- 0.117), K40 against K33 25 : 17 : 4 (0.587 +- 0.133).
+	//        Against FairAI V170 on the mirrored maps K33 lost none of twelve: S 5 : 0 : 1, M 6 : 0 : 0.
+	//        - scouts spread out
+	"scoutSpread" : 0.35,
+	//        - war: while an enemy army that is a match for ours is near, troops come before buildings
+	"warPlan" : 0.8,
+	//        - the enemy's main army we have not seen counts as strong as such armies usually are on that day
+	"foePrior" : 1.0,
+	//        - whoever is clearly the stronger goes straight for the enemy's home, from the second day on if it is that near;
+	//          the enemy's main army counts among the defenders only if it can be there in time
+	"baseHuntDay" : 2,
+	"strike" : 1.3,
+	"strikeAway" : 0.5,
+	//        - until day 21 the main hero is back in time when the enemy's main army comes for a town of ours, unless it is
+	//          half as strong again as that army
+	"race" : 1,
+	"raceTrack" : 1,
+	"trade" : 1,
+	"raceUntil" : 21,
+	"raceFree" : 1.5,
+	//        - a town that does not hold is no shelter
+	"shelterWalls" : 1.1,
+	//        - sieges: what towers and moat cost counts before the attack, no coin flips before a Citadel or a Castle; in the
+	//          battle the simulator knows the towers' fire and the moat and leads our troops round the walls through the
+	//          breach; a hero of level 4 or more leaves a siege that is lost
+	"siegeModel" : 2,
+	"siegeSlow" : 1.5,
+	"siegeEdge" : 1.5,
+	"siegeFire" : 1,
+	"siegePath" : 1,
+	"siegeFlee" : 0.6,
+
+	// --- 8. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town
 	//        belongs here as data, not into the code as a test of the town's name.
 	"factions" :

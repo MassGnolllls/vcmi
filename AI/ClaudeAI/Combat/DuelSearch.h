@@ -54,6 +54,10 @@ struct DuelOptions
 	uint8_t guardTurns = 0;                 ///< > 0: the enemy is played by GuardModel, looking this many turns ahead (map guards)
 	Stance enemyStance = Stance::CHARGE;    ///< ... and by this rule where the model has no say
 	std::vector<Stance> rules;              ///< the set the rules are taken from (CHARGE, the start, is always in it)
+	int finish = 0;                         ///< (siegeFinish) > 0: a siege we lead - what the last round leaves is played on for so many rounds, all of us going in, all of them staying inside
+	double finishShare = 1.0;               ///< ... and this share of the value is what comes out then
+	int breachIn = 0;                       ///< ... no wall is down yet: after so many rounds from now on (the current one is the first) ...
+	BattleHex breachAt;                     ///< ... this piece of it falls
 };
 
 class DuelSearch
@@ -206,6 +210,29 @@ private:
 	bool thinking = false; ///< the rules are being improved against units that search for themselves
 	uint64_t dice = 0;     ///< (judgePlans) the dice of a play-out with rolled damage
 
+	/// (siegeFinish) Towers shoot until the last defender is dead: what a round of waiting costs shows only when the battle is played to its end
+	double finished(const SimState & sim, double value) const
+	{
+		if(o.finish <= 0 || sim.battleOver())
+			return value;
+		SimState rest = sim;
+		rest.rules = nullptr;
+		rest.noiseState = 0;
+		rest.stance[o.side == BattleSide::ATTACKER ? 0 : 1] = Stance::CHARGE;
+		rest.stance[enemy == BattleSide::ATTACKER ? 0 : 1] = Stance::HOLD;
+		const int last = o.lastRound + o.rounds;
+		if(o.breachIn > 0 && o.breachAt.isValid())
+		{
+			if(o.lastRound + o.breachIn - 1 > last)
+				rest.playout(o.lastRound + o.breachIn - 1);
+			if(!rest.battleOver())
+				rest.breach(o.breachAt);
+		}
+		if(!rest.battleOver())
+			rest.playout(std::max(last, o.lastRound + o.breachIn - 1) + o.finish);
+		return (1 - o.finishShare) * value + o.finishShare * rest.evaluate(o.side);
+	}
+
 	double run(const SimState & start, const uint8_t * rules)
 	{
 		++playouts;
@@ -243,7 +270,7 @@ private:
 			sum += weight;
 			weight *= o.next;
 		}
-		return total / sum;
+		return finished(sim, total / sum);
 	}
 
 	/// Everything a unit may sensibly do: every shot, every blow in reach (from the hex next to the fewest other
@@ -405,7 +432,7 @@ private:
 			sum += weight;
 			weight *= o.next;
 		}
-		return total / sum;
+		return finished(sim, total / sum);
 	}
 
 	double play(const SimState & start, const Rules & rules)

@@ -604,7 +604,11 @@ private:
 	ObjectInstanceID strikeTown;            ///< (strike) the town the main hero goes for ...
 	double strikeLeft = 1e9;                ///< ... the fewest days that were left to it
 	int strikeGain = -100;                  ///< ... and the day on which that was so
-	bool strikeHome(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target); ///< (strike) straight to the enemy's town, through the guards that can be paid for
+	double reachShare(const CGHeroInstance * hero, const int3 & tile) const; ///< (leaveTown) how much of a day's march the nearest of the armies that beat ours needs to that tile (1: just as far as it comes)
+	void leaveLostTown(); ///< (leaveTown) the purchases are made: when the town still does not hold, the main hero takes its army out of the enemy's way
+	int strikeDay = -100;                   ///< (strikeHold) the last day on which the main hero went for the enemy's town
+	int strikeWhy = -1;                     ///< (strikeHold) told once a day why a strike is over
+	bool strikeHome(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target, double sure = 0); ///< (strike) straight to the enemy's town, through the guards that can be paid for; sure: only when it is this many times as strong as that asks for
 	bool huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target, bool homeless = false); ///< (baseHunt) the next stretch of the way to that place, or the guard that bars it
 	BaseGuess guessBase() const; ///< (baseHunt) where in the land we have not seen the enemy's home most likely lies
 	double raidersNear(const CGTownInstance * town) const; ///< (raiderGuard) what holds that town against the small enemy heroes about, in troops behind its walls

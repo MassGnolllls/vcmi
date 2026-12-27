@@ -89,6 +89,7 @@ public:
 	uint64_t epoch() const { return worldEpoch.load(); }
 	/// how often land we had not seen has come into view
 	uint64_t discoveries() const { return newLand.load(); }
+	int attacksBegun() const { return attacks.load(); }
 	/// Throws if the turn was interrupted (game over, shutdown)
 	void checkInterruption();
 
@@ -102,6 +103,7 @@ private:
 	std::atomic<uint64_t> worldEpoch{0};
 	std::atomic<uint64_t> newLand{0};
 	BattleSide battleSide = BattleSide::NONE;
+	std::atomic<int> attacks{0};                 ///< battles our heroes began so far (fightCounts)
 	uint64_t battleOwnStrength = 0; ///< our army strength when the battle started (loss calibration log)
 	uint64_t battleEnemyStrength = 0;
 	int battleEnemyHero = -1; ///< hero type of the enemy hero in the running battle (-1: none)

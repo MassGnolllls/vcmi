@@ -1,6 +1,6 @@
 # Claude AI – Stand je Vorschlag
 
-Stand: 27.12.2026, 00:15. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
+Stand: 27.12.2026, 09:45. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
 `claude/evaluierung-fairai-stronghold-2026-12-23.md`). Die Kürzel (K1, A4, T3 …) stammen von dort.
 
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
@@ -36,6 +36,10 @@ steht im Profil, **bevor** sein Test auf neuen Partien fertig ist, weil der Nutz
 wollte (22:40). Dafür spricht: gegen Nullkiller2 + BattleAI auf S 47 gewonnen, 0 verloren, 1 offen (vorher 34 : 4 : 10), auf zwei
 M-Startwerten, an denen entwickelt wurde, 11 : 1 : 0 gegen FairAI V170. Test 25 (vor der ersten Partie festgelegt) entscheidet;
 fällt er durch, kommt Gruppe 6 wieder heraus.
+
+**Seit 27.12.2026 09:45** (Gruppe 7 des Profils): das Paket „K40" – die Lehren aus der Partie des Nutzers vom 27.12.
+(Sieg an Tag 18 auf einer S-Zufallskarte gegen K26). Gegen genau diese Fassung gewann sein Vorgänger K33 31 von 46 Partien auf
+Zufallskarten, wie der Nutzer sie spielt; siehe Abschnitt „27.12.2026 – Lehren aus der Partie des Nutzers".
 
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
@@ -606,6 +610,57 @@ Punkte, Schulen.
 - Jeder Programmstand wird mit leeren Einstellungen gegen feste Partien geprüft (sechs Alleinpartien über 44 Tage, eine Partie
   gegen FairAI). Das fand einen eigenen Fehler: zwei neue Felder mitten in `SupplyRun` verschoben die Anfangswerte.
 - Zwei neue Spalten der Zeitleiste: entdeckte Städte des Gegners und neutrale.
+
+## 27.12.2026 – Lehren aus der Partie des Nutzers
+
+**Die Partie:** S 36×36, zwei Ebenen, Vorlage 2SM4d, starke Monster, 15.000 Gold; der Nutzer mit Necropolis, Claude AI (Paket K26)
+mit Stronghold. Bis Tag 5 lag die KI vorn (3 : 2 Städte), an Tag 7 verlor der Hauptheld mit 6.232 Punkten vor einem Castle (Nagash
+mit 4.108, drei Türme, Wassergraben) seine ganze Armee, an Tag 11 die zweite in einer Stadt ohne Fort, an Tag 18 die Stadt.
+
+**Zwei Berichtigungen zu den Testkarten:**
+1. Die S-Zahlen von 97 bis 99 % galten nur für die gespiegelten Karten `SH_S_1..3`; dort liegen die Startstädte 62 bis 91 Felder
+   auseinander, auf Zufallskarten 26 bis 57. Die ersten Kämpfe zwischen Helden fallen dort in Woche 1 und 2.
+2. Alle mit `genmaps` erzeugten Zufallskarten hatten **kahle Startstädte**: ein Fort, aber weder Tavern noch Behausung. Der
+   Kartenschreiber der Engine nennt eine Stadt mit Fort „customised", und beim Laden fehlt dann die Grundausstattung. Karten aus
+   dem Menü haben sie. Behoben mit `arena/town_defaults.py` (`genmaps` ruft es jetzt selbst auf). Dazu kommt das Startgold: Der
+   Nutzer spielt mit 15.000, die Tests liefen mit 10.000. Die Kartensätze `rt1` (81000–81007), `rt2` (82000–82023), `rt3`
+   (83000–83023) und `rtn` (84000–84011: Rot Necropolis, Blau Stronghold) stimmen in beidem mit seinen Partien überein.
+
+| Was | Partien | Ergebnis |
+|---|---|---|
+| **K33 gegen K26 (die Fassung, die der Nutzer hatte), direkt, rt3** | 46 | **31 : 15 (0,674 ± 0,117 über die Kartenpaare)** |
+| **K40 (K33 ohne den Zwei-Wochen-Bauplan) gegen K33, direkt, rt3** | 46 | **25 : 17 : 4 (0,587 ± 0,133)** |
+| K33 gegen FairAI V170 auf SH_S (Startwert 1816) / SH_M (1215) | 6 / 6 | 5 : 0 : 1 / 6 : 0 : 0 |
+| kahle Startstädte, 10.000 Gold: K28 gegen FairAI V170, rs3 / rs2 | 46 / 48 | 38 : 7 : 1 / 43 : 4 : 1 |
+| ebenso: K30 gegen FairAI V170, rs2 (Test 26) | 48 | 44 : 3 : 1 (gepaart +0,021 ± 0,105) |
+| ebenso: K30 gegen K28 direkt, rs2 (Test 27) | 48 | 28 : 16 : 4 (0,625 ± 0,129) |
+| ebenso: K31 (`siegeModel 2`) gegen K30, rs3 | 46 | 24 : 21 : 1 (0,533 ± 0,047) |
+| ebenso: K33 (`raceFree 1,5`, `strikeAway 0,5`) gegen K30, rs3 | 46 | 26 : 19 : 1 (0,576 ± 0,072) |
+
+FairAI V170 trennt die Pakete kaum noch (alle gewinnen 9 von 10). Das neue Maß ist der direkte Vergleich, ausgewertet über
+Kartenpaare: Auf vielen Karten gewinnt derselbe Platz beide Partien, nur die übrigen unterscheiden die Fassungen.
+
+**Was neu ist** (jeder Schalter mit Anlass und Messung in `Params.h`): `siegeModel 2` und `siegeEdge` (was eine Stadt verlangt:
+Verteidiger hinter Mauern und ein Preis für Türme und Graben, der mit den Verteidigern wächst), `siegeFire`, `siegePath`,
+`siegeFlee` (Kampf-KI in Belagerungen), `foePrior`, `warPlan`, `race`/`raceTrack`/`trade`/`raceUntil`/`raceFree`, `strike`/`strikeAway`,
+`baseHuntDay 2`, `shelterWalls`, `scoutSpread`. `smallDays`/`smallRipe` (Bauplan für zwei Wochen auf kleinen Karten) half nur auf
+kahlen Startstädten und ist wieder heraus.
+
+**Behobene Fehler:**
+- Im Belagerungs-Simulator und unter den Zugkandidaten liefen Fußtruppen per Luftlinie auf den Fuß der Mauer zu statt durch die
+  Bresche; Hineingehen sah dadurch nie besser aus als Warten (`siegePath 1`).
+- Stand ein fremder Held im Tor einer Stadt und wurde ohne Verlust geschlagen, galt der Schritt als vergeblich, und der Hauptheld
+  ging vom offenen Tor weg (`fightCounts 1`).
+
+**Befunde, an denen weitergearbeitet wird:**
+- Der Hauptheld verliert in 40 % der Partien je Seite sein ganzes Heer in einer Stadt, die nicht hält, 34 von 55 Mal, ohne sich an
+  dem Tag bewegt zu haben (`leaveTown`, im Test).
+- In Belagerungen fast leerer Burgen steht das Heer im Turmfeuer, weil die Suche nur zwei Runden weit sieht: 9.832 Punkte mit sechs
+  Rocs verloren gegen 694 (`siegeFinish`, im Test).
+- Ab Woche 3 entscheiden in bedrohten Städten die alten Bauregeln statt des Plans (`planDanger`, im Test).
+- 199 Duelle mit fremden Helden: Verlust = 0,46 × Vorhersage + 0,62 × Quadratgesetz; bei 0,8- bis 1,0-facher Stärke 7 von 16
+  gewonnen, ab 1,0 dann 27 von 30 (`duelLaw`, `duelCap`, im Test).
+- Ohne Gewinn, aus: `siegeStorm` 1 und 2, `siegeCommit`, `strikeUnknown`/`strikeMeet`, `raceBind`, `siegeDefence` mit `siegeFire`.
 
 ## Warum Partien offen bleiben (24.12.2026 abends)
 

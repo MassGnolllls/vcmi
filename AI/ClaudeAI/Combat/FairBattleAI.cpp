@@ -1275,6 +1275,8 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeApproach = params.siegeApproach;
 	siegePath = params.siegePath;
 	siegeStorm = params.siegeStorm;
+	siegeFinish = params.siegeFinish;
+	siegeFinishPct = params.siegeFinishPct;
 	siegeRounds = params.siegeRounds;
 	siegeNextPct = params.siegeNextPct;
 	planSamples = std::clamp(params.planSamples, 0, 16);
@@ -5946,6 +5948,24 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		for(size_t i = 0; i < known.size(); ++i)
 			if((duelRules & (1 << i)) && !storm)
 				options.rules.push_back(known[i]);
+		if(siegeFinish > 0 && side == BattleSide::ATTACKER && walled(*battle))
+		{
+			// (siegeFinish) what is left after these rounds is played on to the end of the siege; while no wall is down the
+			// weakest piece is taken to fall in a few rounds
+			options.finish = siegeFinish;
+			options.finishShare = std::clamp(siegeFinishPct, 0, 100) / 100.0;
+			if(!wayIn(*battle))
+			{
+				int least = 100;
+				for(EWallPart part : {EWallPart::BOTTOM_WALL, EWallPart::BELOW_GATE, EWallPart::OVER_GATE, EWallPart::UPPER_WALL})
+					if(const int left = static_cast<int>(battle->battleGetWallState(part)); left > 0 && left < least)
+					{
+						least = left;
+						options.breachAt = battle->wallPartToBattleHex(part);
+					}
+				options.breachIn = least <= 1 ? 2 : least == 2 ? 4 : 5;
+			}
+		}
 		std::vector<SimState> after;
 		after.reserve(candidates.size());
 		for(auto & c : candidates)

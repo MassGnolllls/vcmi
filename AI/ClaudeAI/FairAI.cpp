@@ -622,6 +622,8 @@ void FairAIGateway::battleStart(const BattleID & battleID, const CCreatureSet * 
 			weAttack ? (hero2 ? hero2->getNameTranslated() : std::string("guards")) : (hero1 ? hero1->getNameTranslated() : std::string("monsters")));
 		battleSide = side;
 		battleTile = tile;
+		if(weAttack)
+			++attacks;
 		battleOwnStrength = weAttack ? (army1 ? army1->getArmyStrength() : 0) : (army2 ? army2->getArmyStrength() : 0);
 		battleEnemyStrength = weAttack ? (army2 ? army2->getArmyStrength() : 0) : (army1 ? army1->getArmyStrength() : 0);
 

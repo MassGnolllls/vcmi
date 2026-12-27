@@ -184,6 +184,8 @@ private:
 	int siegeApproach = 0;    ///< a siege we lead: before there is a way in our walkers go up to the moat (see Params.h)
 	int siegePath = 0;        ///< a siege we lead: our walkers go round the walls, in the simulator and among the moves we look at (see Params.h)
 	int siegeStorm = 0;       ///< a siege we lead: go in now or stay out one more round, by playing both to the end (see Params.h)
+	int siegeFinish = 0;      ///< a siege we lead: the duel search plays every line on for so many rounds (see Params.h)
+	int siegeFinishPct = 100; ///< see siegeFinish
 	int siegeCommit = 0;      ///< a siege we lead: once there is a way in nobody hangs back (see Params.h)
 	double siegeFlee = 0;     ///< a siege we lead: below this outlook the hero leaves the battle (see Params.h)
 	int siegeRounds = 0;      ///< a siege: rounds the search over both sides' rules looks beyond the current one, 0 = duelRounds

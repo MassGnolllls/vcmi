@@ -189,6 +189,9 @@ def cmd_genmaps(args) -> int:
         finally:
             shutil.rmtree(config_home, ignore_errors=True)
         if res.returncode == 0 and out.exists():
+            # the engine writes start towns without their tavern and dwellings: see town_defaults.py
+            import town_defaults
+            town_defaults.repair(out, out)
             print(f"generated: {out}")
             ok += 1
         else:
