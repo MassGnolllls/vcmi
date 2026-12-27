@@ -222,6 +222,11 @@ struct SimSwitches
 	/// share: a blow that kills nobody is almost free, as it is in the game. Battles that are not over
 	/// at the horizon are counted by health as before
 	bool wholeCreatures = false;
+	/// (siegeFire) a siege we lead: what the keep and the side towers of the town shoot at the start of every round (expected
+	/// damage of a shot, 0: no such tower stands), and what a step into the moat costs a stack
+	float towerKeep = 0;
+	std::array<float, 2> towerSide{0.0f, 0.0f};
+	float moatDamage = 0;
 };
 
 class DamageTable
@@ -336,6 +341,7 @@ public:
 	/// Tiles that end a walk (Quicksand, a moat) - those our side sees. A unit that steps on one stands
 	/// there, and strikes nobody this turn; the hexes it starts its move on do not count.
 	std::bitset<FIELD_SIZE> stoppers;
+	std::bitset<FIELD_SIZE> moat; ///< (siegeFire) those of them that are a moat
 	/// A siege (siegeSearch): the first hex of the walls in each row of the field, -1 where no walls stand. A shot of the
 	/// besieger from outside at a unit behind them counts half, as the engine's wall penalty does.
 	std::array<int16_t, 11> wallHex{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
@@ -481,6 +487,12 @@ private:
 	void afterHit(int attacker, int target, bool ranged, double share, bool far = false);
 	/// fear spread by one side's units takes turns from the other side (called once the units are described)
 	void applyFear();
+	/// (siegeFire) the towers of the town shoot at the besieger's troops
+	void towersShoot();
+	/// (siegeFire) would the unit, coming to `at`, step into the moat?
+	bool wades(int unit, BattleHex at) const;
+	/// (siegeFire) does the unit stand in the moat?
+	bool standsInMoat(int unit) const;
 	/// (casterForecast) A creature that casts by itself casts instead of its blow when the spell is worth
 	/// more - the spell the game draws for it at random, as an expected value. True if it did.
 	bool creatureCast(int unit);

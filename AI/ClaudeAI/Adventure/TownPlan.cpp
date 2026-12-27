@@ -43,8 +43,13 @@ void AdventureAI::updateBuildPlan()
 	for(int r = 0; r < plan::GOLD; ++r)
 		if(const auto * type = GameResID(r).toResource())
 			planner.price[r] = static_cast<float>(type->getPrice());
-	planner.days = params.planDays;
-	planner.ripeDay = params.planRipe;
+	// (warPlan) an enemy that is a match for us is near: what counts is the army of the coming days, and a day may pass
+	// without a building while troops wait to be paid
+	const bool war = params.warPlan > 0 && atWar();
+	planner.days = war ? params.warAhead : params.planDays;
+	planner.ripeDay = war ? 1 : params.planRipe;
+	planner.endWeight = war ? 2 : 7;
+	planner.mayWait = war;
 	planner.least = params.planLeast;
 	plan::State state;
 	state.day = today;
@@ -435,6 +440,12 @@ void AdventureAI::updateBuildPlan()
 	starts.push_back(orderOf([&](size_t t) { return t == first; }));
 	starts.push_back(orderOf([](size_t) { return true; }));
 	starts.push_back(orderOf([](size_t) { return false; }));
+	if(war)
+		for(const uint8_t days : {uint8_t(2), uint8_t(6)})
+		{
+			starts.push_back(orderOf([](size_t) { return false; }));
+			starts.back().wait.assign(towns.size(), days);
+		}
 
 	// (thorough when a town has joined us and on the first day of a week - once a day)
 	const bool thorough = (fresh || today % 7 == 1) && planThoroughDay != today;
@@ -458,7 +469,7 @@ void AdventureAI::updateBuildPlan()
 		const int now = outcome.today.build[t];
 		planToday[towns[t]] = now >= 0 ? BuildingID(faction.buildings[now].id) : BuildingID(BuildingID::NONE);
 	}
-	if(!danger)
+	if(!danger || war)
 	{
 		for(int r = 0; r < plan::RESOURCES; ++r)
 			planHeld[GameResID(r)] = static_cast<int>(std::ceil(outcome.today.held[r]));

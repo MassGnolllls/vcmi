@@ -49,6 +49,7 @@
 #include "../../../lib/networkPacks/PacksForClientBattle.h"
 #include "../../../lib/spells/CSpellHandler.h"
 #include "../../../lib/spells/ISpellMechanics.h"
+#include "../../../lib/mapObjects/CGTownInstance.h"
 
 #include <vcmi/Environment.h>
 
@@ -475,6 +476,18 @@ void FairBattleAI::battleStacksAttacked(const BattleID & battleID, const std::ve
 	}
 	if(!bsa.empty())
 		quietDecisions = 0;
+	if(siegeFire > 0 && ranged && cb)
+	{
+		// (siegeFire) what the towers do to the besieger, as everybody at the table sees it
+		if(const auto battle = cb->getBattle(battleID))
+			for(const auto & hit : bsa)
+				if(const auto * tower = battle->battleGetStackByID(hit.attackerID, false); tower && tower->isTurret() && hit.damageAmount > 0)
+				{
+					const int which = tower->getPosition() == BattleHex(BattleHex::CASTLE_CENTRAL_TOWER) ? 0 : tower->getPosition() == BattleHex(BattleHex::CASTLE_BOTTOM_TOWER) ? 1 : 2;
+					towerHealth[which] += static_cast<double>(hit.damageAmount);
+					++towerShots[which];
+				}
+	}
 	if((tacticalTempo < 8 || tacticalTempo > 12) || !cb)
 		return;
 	const auto battle = cb->getBattle(battleID);
@@ -1161,6 +1174,34 @@ bool FairBattleAI::walled(const CBattleInfoEssentials & battle) const
 	return !fieldTowns || battle.battleGetFortifications().wallsHealth > 0;
 }
 
+void FairBattleAI::readSiegeFire(const BattleID & battleID)
+{
+	simSwitches.towerKeep = 0;
+	simSwitches.towerSide = {0.0f, 0.0f};
+	simSwitches.moatDamage = 0;
+	const auto battle = cb->getBattle(battleID);
+	if(siegeFire <= 0 || (side == BattleSide::DEFENDER && siegeDefence <= 0) || !battle || !walled(*battle))
+		return;
+	const auto forts = battle->battleGetFortifications();
+	if(forts.hasMoat)
+	{
+		// (the game's own moats: lava, boiling oil and boiling tar burn for 90, the mines before a Tower town for 150, the rest take 70)
+		const FactionID faction = battle->battleGetDefendedTown()->getFactionID();
+		simSwitches.moatDamage = faction == FactionID::TOWER ? 150.0f : faction == FactionID::INFERNO || faction == FactionID::DUNGEON || faction == FactionID::FORTRESS ? 90.0f : 70.0f;
+	}
+	// a tower that has shot shoots like that again; before its first shot: a town of ten buildings (keep 30 to 60, side tower 16 to 32)
+	const auto shot = [this](int which, double guess)
+	{
+		return static_cast<float>(towerShots[which] > 0 ? towerHealth[which] / towerShots[which] : guess);
+	};
+	if(forts.citadelHealth > 0 && battle->battleGetWallState(EWallPart::KEEP) != EWallState::DESTROYED)
+		simSwitches.towerKeep = shot(0, 45);
+	if(forts.lowerTowerHealth > 0 && battle->battleGetWallState(EWallPart::BOTTOM_TOWER) != EWallState::DESTROYED)
+		simSwitches.towerSide[0] = shot(1, 24);
+	if(forts.upperTowerHealth > 0 && battle->battleGetWallState(EWallPart::UPPER_TOWER) != EWallState::DESTROYED)
+		simSwitches.towerSide[1] = shot(2, 24);
+}
+
 void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::shared_ptr<CBattleCallback> CB)
 {
 	env = ENV;
@@ -1227,6 +1268,12 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeWalkers = params.siegeWalkers;
 	siegeSearch = params.siegeSearch;
 	siegeDefence = params.siegeDefence;
+	siegeFire = params.siegeFire;
+	siegeCommit = params.siegeCommit;
+	siegeFlee = params.siegeFlee;
+	siegeApproach = params.siegeApproach;
+	siegeRounds = params.siegeRounds;
+	siegeNextPct = params.siegeNextPct;
 	planSamples = std::clamp(params.planSamples, 0, 16);
 	guardSearch = params.guardSearch;
 	guardSearchTop = params.guardSearchTop;
@@ -1275,6 +1322,11 @@ void FairBattleAI::battleStart(const BattleID & battleID, const CCreatureSet * a
 		ourNecromancer = ours && ours->hasBonusOfType(BonusType::IMPROVED_NECROMANCY) && ours->valOfBonuses(BonusType::UNDEAD_RAISE_PERCENTAGE) > 0;
 		ourHero = ours;
 	}
+	towerHealth = {};
+	towerShots = {};
+	simSwitches.towerKeep = 0;
+	simSwitches.towerSide = {0.0f, 0.0f};
+	simSwitches.moatDamage = 0;
 	actionsSeen = 0;
 	enemyOpenings.clear();
 	Puppet::battleBegins();
@@ -2396,6 +2448,49 @@ std::optional<BattleAction> FairBattleAI::siegeWallShot(const BattleID & battleI
 	return shot;
 }
 
+double FairBattleAI::siegeOutlook(const BattleID & battleID) const
+{
+	const auto battle = cb->getBattle(battleID);
+	if(!battle || side != BattleSide::ATTACKER || !walled(*battle))
+		return 99;
+	double own = 0;
+	double health = 0;
+	double foes = 0;
+	int walkers = 0;
+	for(const auto * unit : battle->battleGetAllStacks(false))
+	{
+		if(!unit->alive() || unit->isTurret() || unit->hasBonusOfType(BonusType::SIEGE_WEAPON))
+			continue;
+		const double value = static_cast<double>(unit->getTotalHealth()) / std::max<double>(1.0, unit->getMaxHealth()) * unit->creatureId().toCreature()->getAIValue();
+		if(unit->unitSide() != side)
+		{
+			foes += value;
+			continue;
+		}
+		own += value;
+		health += static_cast<double>(unit->getTotalHealth());
+		walkers += !unit->hasBonusOfType(BonusType::FLYING) && !unit->isShooter() ? 1 : 0;
+	}
+	if(foes <= 0 || own <= 0 || health <= 0)
+		return 99;
+	// the towers shoot for some three rounds more once there is a way in, for some six before; the moat takes its toll of
+	// two of the stacks that walk; behind the walls the defenders count a quarter more
+	const double fire = (simSwitches.towerKeep + simSwitches.towerSide[0] + simSwitches.towerSide[1]) * (wayIn(*battle) ? 3 : 6) + simSwitches.moatDamage * std::min(2, walkers);
+	const double toll = std::min(1.5, fire / health) * own;
+	const double held = 1.25 * foes;
+	return own / std::sqrt(toll * toll + held * held);
+}
+
+bool FairBattleAI::wayIn(const CBattleInfoEssentials & battle) const
+{
+	if(battle.battleGetGateState() == EGateState::DESTROYED)
+		return true;
+	for(EWallPart part : {EWallPart::BOTTOM_WALL, EWallPart::BELOW_GATE, EWallPart::OVER_GATE, EWallPart::UPPER_WALL})
+		if(battle.battleGetWallState(part) == EWallState::DESTROYED)
+			return true;
+	return false;
+}
+
 std::optional<BattleAction> FairBattleAI::siegeWalkerAction(const BattleID & battleID, const CStack * stack) const
 {
 	auto battle = cb->getBattle(battleID);
@@ -2438,6 +2533,48 @@ std::optional<BattleAction> FairBattleAI::siegeWalkerAction(const BattleID & bat
 	}
 	if(best)
 		return best;
+	if(siegeApproach > 0)
+	{
+		// (siegeApproach) Towers shoot as far as the field goes, so waiting at the edge of it costs as much as waiting at
+		// the moat - from where the way in is a turn or two shorter. Up to the moat then, near the parts of the
+		// wall that will fall first (those with the least left), never into the water.
+		const auto free = battle->battleGetAvailableHexes(reach, stack, true);
+		const auto dry = [&](const BattleHex & hex)
+		{
+			for(const auto & h : stack->getHexes(hex))
+				if(moat.contains(h))
+					return false;
+			return true;
+		};
+		static const std::array<EWallPart, 5> parts{EWallPart::BOTTOM_WALL, EWallPart::BELOW_GATE, EWallPart::GATE, EWallPart::OVER_GATE, EWallPart::UPPER_WALL};
+		const auto far = [&](const BattleHex & hex)
+		{
+			double sum = 0;
+			double weights = 0;
+			for(EWallPart part : parts)
+			{
+				const int left = std::max(1, static_cast<int>(battle->battleGetWallState(part)));
+				const double weight = (part == EWallPart::GATE ? 0.25 : 1.0) / (left * left);
+				sum += weight * BattleHex::getDistance(hex, battle->wallPartToBattleHex(part));
+				weights += weight;
+			}
+			return sum / weights;
+		};
+		BattleHex goal;
+		double least = far(stack->getPosition()) - 0.5;
+		for(const auto & hex : free)
+		{
+			if(!hex.isAvailable() || hex == stack->getPosition() || !dry(hex) || reach.distances[hex.toInt()] > range)
+				continue;
+			if(const double at = far(hex); at < least)
+			{
+				least = at;
+				goal = hex;
+			}
+		}
+		if(goal.isValid())
+			return BattleAction::makeMove(stack, goal);
+	}
 	return BattleAction::makeDefend(stack);
 }
 
@@ -2609,6 +2746,10 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 				return;
 			}
 		}
+		if(siegeFire > 0)
+			readSiegeFire(battleID);
+		if(siegeFire > 0 && side == BattleSide::ATTACKER && battleTraceEnabled() && walled(*cb->getBattle(battleID)))
+			logAi->info("FairAI outlook|R%d|%.2f", cb->getBattle(battleID)->battleGetRound(), siegeOutlook(battleID));
 		// (siegeSearch, siegeDefence) the turns of a siege that our own search plays after all
 		bool siegeByFallback = walled(*cb->getBattle(battleID));
 		if(siegeByFallback && !needsFallback(stack))
@@ -2725,6 +2866,14 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 				logAi->info("FairBattleAI: the enemy outshoots us - our troops close in");
 			closeInLogged = true;
 			urgency = 2;
+		}
+		if(siegeCommit > 0 && side == BattleSide::ATTACKER && urgency < 2 && walled(*cb->getBattle(battleID)))
+		{
+			// (siegeCommit) the towers shoot at us as long as it lasts: once a wall or the gate is down (siegeWalkerAction
+			// has let the unit pass) the walkers go in and strike, every turn; with bit 2 the flyers go with them
+			const bool flies = stack->hasBonusOfType(BonusType::FLYING);
+			if(!canShoot && (flies ? (siegeCommit & 2) != 0 && wayIn(*cb->getBattle(battleID)) : (siegeCommit & 1) != 0))
+				urgency = 2;
 		}
 		BattleAction chosen = searchUnitAction(battleID, stack, urgency, breakPass);
 		if(stack->canCast())
@@ -3013,6 +3162,7 @@ std::optional<BattleAction> FairBattleAI::considerRetreat(const BattleID & battl
 		verdict = BattleVerdict();
 	}
 	verdict.deadlock = deadlockLost(battleID);
+	verdict.siegeLost = siegeFlee > 0 && siegeFire > 0 && siegeOutlook(battleID) < siegeFlee;
 	setBattleVerdict(playerID, verdict);
 	// the adventure AI decides: it knows what the hero, the army and our gold are worth
 	auto decision = cb->makeSurrenderRetreatDecision(battleID, bs);
@@ -3293,6 +3443,15 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		else
 			candidates.push_back({{SimActionType::ATTACK, target, ap.from}, BattleAction::makeMeleeAttack(stack, ap.attack.defenderPos, ap.from), "attack " + ap.attack.defender->getDescription() + " from " + std::to_string(ap.from.toInt()), outcome});
 		candidates.back().profile = &ap.attack;
+		// (siegeFire) The engine's estimate knows nothing of the end of the walk: who steps into the moat (or on Quicksand
+		// we see) stands there, is hurt and strikes nobody this turn. Such an "attack" is judged by our own rules, and is
+		// no blow. (Five wolf riders walked into the moat to strike the griffin in the breach and drowned there.)
+		if(siegeFire > 0 && !ap.attack.shooting && ap.from != stack->getPosition() && base.stoppedAt(me, ap.from))
+		{
+			candidates.back().outcome.reset();
+			candidates.back().profile = nullptr;
+			candidates.back().description += " [through the moat]";
+		}
 	}
 
 	// (areaAim) An area shot - Magog's fireball, Lich's death cloud - hits every unit the blast covers,
@@ -5743,8 +5902,9 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		DuelOptions options;
 		options.side = side;
 		options.lastRound = base.round;
-		options.rounds = std::max(0, duelRounds);
-		options.next = std::clamp(duelNextPct, 1, 200) / 100.0;
+		const bool siege = (siegeRounds > 0 || siegeNextPct > 0) && walled(*battle);
+		options.rounds = std::max(0, siege && siegeRounds > 0 ? siegeRounds : duelRounds);
+		options.next = std::clamp(siege && siegeNextPct > 0 ? siegeNextPct : duelNextPct, 1, 200) / 100.0;
 		options.passes = std::max(0, duelPasses);
 		options.top = std::max(1, duelTop);
 		options.mix = std::clamp(duelMix, 0, 100) / 100.0;
@@ -5762,8 +5922,10 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		options.thinkShare = std::clamp(duelThinkPct, 0, 100) / 100.0;
 		const std::array<Stance, 6> known = {Stance::HOLD, Stance::STALK, Stance::AMBUSH, Stance::LATE, Stance::GUARD, Stance::LATE_ONCE};
 		options.enemyStance = duelFoe == 1 ? Stance::STALK : duelFoe == 2 ? Stance::LATE : duelFoe == 3 ? Stance::LATE_ONCE : duelFoe == 4 ? Stance::HOLD : Stance::CHARGE;
+		// (siegeCommit 4) a siege we lead, and there is a way in: nobody plans to stand before the moat
+		const bool storm = (siegeCommit & 4) != 0 && side == BattleSide::ATTACKER && walled(*battle) && wayIn(*battle);
 		for(size_t i = 0; i < known.size(); ++i)
-			if(duelRules & (1 << i))
+			if((duelRules & (1 << i)) && !storm)
 				options.rules.push_back(known[i]);
 		std::vector<SimState> after;
 		after.reserve(candidates.size());
@@ -5787,6 +5949,9 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 			if(!best || values[i] > best->score + 1e-6)
 				best = &candidates[i];
 		}
+		if(static const bool showDuel = std::getenv("FAI_CANDIDATES") != nullptr; showDuel)
+			for(const auto & c : candidates)
+				logAi->info("FairAI choice|R%d|%s|%s|%.0f", base.round, stack->getDescription(), c.description, c.score);
 		logAi->debug("FairBattleAI: %s duel search %s %s (%.0f) over %s (%.0f), %d play-outs, %d thoughts, %d rules changed, %.1f ms", stack->getDescription(), best != before ? "takes" : "confirms",
 			best->description, best->score, before->description, before->score, search.playouts, search.thoughts, search.changes,
 			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());

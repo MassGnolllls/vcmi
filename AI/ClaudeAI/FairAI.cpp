@@ -435,6 +435,14 @@ std::optional<BattleAction> FairAIGateway::makeSurrenderRetreatDecision(const Ba
 			return BattleAction::makeSurrender(battleState.ourSide);
 		}
 	}
+	if(verdict.siegeLost && battleState.ourHero->level >= 4)
+	{
+		// (siegeFlee) the army is lost before these walls, the hero need not be
+		logAi->info("FairAI %s: %s (level %d) leaves a siege that is lost", playerID.toString(), battleState.ourHero->getNameTranslated(), static_cast<int>(battleState.ourHero->level));
+		if(adventure)
+			adventure->noteRetreat(battleState.ourHero);
+		return BattleAction::makeRetreat(battleState.ourSide);
+	}
 	const double ours = static_cast<double>(battleState.getOurStrength());
 	const double theirs = std::max<double>(1.0, static_cast<double>(battleState.getEnemyStrength()));
 	// (fleeAll) a hero of any level flees from a battle against an enemy hero: what it would still kill is

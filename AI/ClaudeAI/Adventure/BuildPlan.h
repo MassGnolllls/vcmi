@@ -109,6 +109,7 @@ struct Order
 	std::vector<uint64_t> hold;              ///< by town: buildings whose price is kept back until they are paid
 	std::vector<uint64_t> buy;               ///< by town: buildings for which gold may buy the wood, ore ... that is missing
 	std::vector<uint8_t> towns;              ///< which town chooses first
+	std::vector<uint8_t> wait;               ///< (warPlan) by town: so many days nothing is built there, the gold goes into troops
 };
 
 struct Step
@@ -139,6 +140,7 @@ public:
 	int ripeDay = 21;         ///< a day of the game before this one counts less: day / ripeDay
 	double least = 8000;      ///< army value below which a day is measured against this instead of the first order's army
 	double upgradeRate = 0.2; ///< share of the plain creatures that pass an upgraded dwelling a day
+	bool mayWait = false;     ///< (warPlan) an order may also leave a day without a building, for the troops that wait
 	double heatFrom = 3.0;    ///< the search accepts a worse order the more easily the hotter it is: from this ...
 	double heatTo = 0.02;     ///< ... to this, in points of the score
 
@@ -188,6 +190,7 @@ public:
 		order.items.resize(n);
 		order.hold.resize(n, 0);
 		order.buy.resize(n, 0);
+		order.wait.resize(n, 0);
 		if(order.towns.size() != n)
 		{
 			order.towns.resize(n);
@@ -284,6 +287,8 @@ public:
 			{
 				const size_t t = order.towns[k];
 				if(d == 0 && !state.towns[t].mayBuild)
+					continue;
+				if(t < order.wait.size() && d < order.wait[t])
 					continue;
 				const auto & all = factions[state.towns[t].faction].buildings;
 				for(uint8_t b : order.items[t])
@@ -495,6 +500,22 @@ public:
 			heat *= cooling;
 			Order next = current;
 			const size_t t = rng() % n;
+			if(mayWait && t < next.wait.size() && rng() % 8 == 0)
+			{
+				next.wait[t] = static_cast<uint8_t>(rng() % 7);
+				const double value = run(next).score;
+				if(value >= score || std::exp((value - score) / heat) > chance())
+				{
+					current = std::move(next);
+					score = value;
+					if(score > bestScore + 1e-9)
+					{
+						bestScore = score;
+						order = current;
+					}
+				}
+				continue;
+			}
 			auto & items = next.items[t];
 			const uint32_t what = rng() % 16;
 			if(what < 9 && items.size() > 1)

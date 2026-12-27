@@ -180,6 +180,15 @@ private:
 	double siegeWalkers = 0.2;
 	int siegeSearch = 0;      ///< a siege we lead: whose turns our own search plays (bits, see Params.h)
 	int siegeDefence = 0;     ///< behind our own walls our own search plays our troops
+	int siegeFire = 0;        ///< a siege: the simulator knows the towers' fire and the moat's damage (see Params.h)
+	int siegeApproach = 0;    ///< a siege we lead: before there is a way in our walkers go up to the moat (see Params.h)
+	int siegeCommit = 0;      ///< a siege we lead: once there is a way in nobody hangs back (see Params.h)
+	double siegeFlee = 0;     ///< a siege we lead: below this outlook the hero leaves the battle (see Params.h)
+	int siegeRounds = 0;      ///< a siege: rounds the search over both sides' rules looks beyond the current one, 0 = duelRounds
+	int siegeNextPct = 0;     ///< ... and the weight of each of them, 0 = duelNextPct
+	std::array<double, 3> towerHealth{}; ///< (siegeFire) health the keep and the two side towers took from the besieger's troops in this battle ...
+	std::array<int, 3> towerShots{};     ///< ... in so many shots
+	void readSiegeFire(const BattleID & battleID); ///< (siegeFire) what the towers that stand shoot, for the simulator
 	/// A battle behind walls. A town without a fort has none - neither moat nor towers.
 	bool walled(const CBattleInfoEssentials & battle) const;
 	Combat::SimSwitches simSwitches; ///< what this player's simulator knows beyond plain damage (simMultiHex, simAfterHit, wholeCreatures) - its own, not the process's
@@ -233,6 +242,8 @@ private:
 	/// Siege attack, walkers only: while walls and gate still stand, attack defenders who came out
 	/// (never from a moat hex) or wait outside instead of wading through the moat (VCMI's BattleAI
 	/// lost whole armies that way). nullopt: there is a way in, let BattleAI lead the assault.
+	double siegeOutlook(const BattleID & battleID) const; ///< a siege we lead: our army as a share of what it still takes to win it (towers, moat, defenders), 99 where nothing is asked
+	bool wayIn(const CBattleInfoEssentials & battle) const; ///< a wall of the town is down, or its gate
 	std::optional<BattleAction> siegeWalkerAction(const BattleID & battleID, const CStack * stack) const;
 	/// (siegeShots) a cyclops' shot at the gate, where that is the thing to do
 	std::optional<BattleAction> siegeWallShot(const BattleID & battleID, const CStack * stack) const;

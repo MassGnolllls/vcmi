@@ -525,6 +525,7 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 	// enemy has hidden is not in it). Without them the simulator sent units behind our own fresh
 	// Quicksand: a destination the engine has no way to (mirror test 24.11.2026).
 	stoppers.reset();
+	moat.reset();
 	const BattleSide mine = cb.battleGetMySide();
 	if(mine == BattleSide::ATTACKER || mine == BattleSide::DEFENDER)
 	{
@@ -538,7 +539,11 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 					&& (gate == EGateState::OPENED || gate == EGateState::DESTROYED))
 					continue;
 				if(hex.isAvailable())
+				{
 					stoppers.set(hex.toInt());
+					if(obstacle->obstacleType == CObstacleInstance::MOAT)
+						moat.set(hex.toInt());
+				}
 			}
 		}
 	}
@@ -1150,8 +1155,73 @@ int SimState::nextActiveUnit()
 			u.hadMorale = false;
 			u.retaliationsLeft = u.retaliationsPerRound;
 		}
+		if(switches.towerKeep > 0 || switches.towerSide[0] > 0 || switches.towerSide[1] > 0)
+			towersShoot();
 	}
 	return -1;
+}
+
+void SimState::towersShoot()
+{
+	// Whom they shoot at is the engine's own rule (BattleFlowProcessor::tryMakeAutomaticActionOfRangedUnit): first who could
+	// strike or shoot in the next turn, then who is inside the walls, then where a shot takes most - the health it
+	// takes and the creatures it kills, both by their value.
+	std::vector<int> foes;
+	for(int i = 0; i < static_cast<int>(units.size()); ++i)
+		if(const auto & u = units[i]; u.alive() && u.side == BattleSide::ATTACKER && u.maxHP > 0 && u.pos.isValid())
+			foes.push_back(i);
+	std::vector<int8_t> ready(units.size(), -1);
+	for(const float shot : {switches.towerKeep, switches.towerSide[0], switches.towerSide[1]})
+	{
+		if(shot <= 0)
+			continue;
+		int target = -1;
+		std::array<double, 3> best{};
+		for(int i : foes)
+		{
+			const auto & u = units[i];
+			if(!u.alive())
+				continue;
+			if(ready[i] < 0)
+				ready[i] = hasAttack(i) ? 1 : 0;
+			const int row = u.pos.getY();
+			const double health = std::min<double>(shot, static_cast<double>(u.totalHP()));
+			const double kills = std::min<double>(u.count, std::floor((shot + u.maxHP - u.firstHP) / u.maxHP));
+			const std::array<double, 3> rank{static_cast<double>(ready[i]), wallHex[row] >= 0 && u.pos.toInt() > wallHex[row] ? 1.0 : 0.0,
+				(health / u.maxHP + kills) * u.value};
+			if(target < 0 || rank > best)
+			{
+				best = rank;
+				target = i;
+			}
+		}
+		if(target < 0)
+			return;
+		removeHealth(target, shot);
+	}
+}
+
+bool SimState::standsInMoat(int unit) const
+{
+	if(switches.moatDamage <= 0 || moat.none())
+		return false;
+	const auto & u = units[unit];
+	for(const auto & h : battle::Unit::getHexes(u.pos, u.doubleWide, u.side))
+		if(h.isAvailable() && moat.test(h.toInt()))
+			return true;
+	return false;
+}
+
+bool SimState::wades(int unit, BattleHex at) const
+{
+	if(switches.moatDamage <= 0 || moat.none())
+		return false;
+	const auto & u = units[unit];
+	const BattleHex tail = u.doubleWide ? battle::Unit::occupiedHex(u.pos, true, u.side) : BattleHex();
+	for(const auto & h : battle::Unit::getHexes(at, u.doubleWide, u.side))
+		if(h.isAvailable() && moat.test(h.toInt()) && h != u.pos && h != tail)
+			return true;
+	return false;
 }
 
 // ------------------------------------------------------------------ geometry
@@ -2046,8 +2116,11 @@ void SimState::apply(int unit, const SimAction & action, int64_t firstHit)
 	case SimActionType::MOVE:
 		if(action.hex.isValid() && action.hex != u.pos)
 		{
+			const bool wet = wades(unit, action.hex);
 			lift(unit);
 			place(unit, action.hex);
+			if(wet)
+				removeHealth(unit, switches.moatDamage);
 		}
 		finishTurn(unit, false);
 		break;
@@ -2059,8 +2132,11 @@ void SimState::apply(int unit, const SimAction & action, int64_t firstHit)
 		if(action.hex.isValid() && action.hex != u.pos && stoppedAt(unit, action.hex))
 		{
 			// the walk ends on Quicksand (or in a moat): the unit stands there and does not strike
+			const bool wet = wades(unit, action.hex);
 			lift(unit);
 			place(unit, action.hex);
+			if(wet)
+				removeHealth(unit, switches.moatDamage);
 			finishTurn(unit, false);
 			break;
 		}
@@ -2114,15 +2190,21 @@ void SimState::apply(int unit, const SimAction & action, int64_t firstHit)
 				strike(unit, action.target, true, 0, true, shot == 0 ? firstHit : -1);
 		units[unit].shots = std::max(0, units[unit].shots - 1);
 		finishTurn(unit, false);
+		if(units[unit].alive() && standsInMoat(unit))
+			removeHealth(unit, switches.moatDamage);
 		break;
 
 	case SimActionType::WAIT:
 		finishTurn(unit, !u.waited);
+		if(standsInMoat(unit)) // (the engine: who waits, defends or shoots in the moat is hurt again; a blow from there is free)
+			removeHealth(unit, switches.moatDamage);
 		break;
 
 	case SimActionType::DEFEND:
 		u.defendingNow = true;
 		finishTurn(unit, false);
+		if(standsInMoat(unit))
+			removeHealth(unit, switches.moatDamage);
 		break;
 	}
 }

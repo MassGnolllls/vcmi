@@ -32,7 +32,7 @@ import run_tournament as rt  # noqa: E402
 
 SUBDIR = "siegebench"
 # what stands in the town by the stage of the game: fort levels to try, number of other buildings
-TOWN_BY_STAGE = {"mid": {"forts": (1, 2), "buildings": 12}, "late": {"forts": (2, 3), "buildings": "all"}}
+TOWN_BY_STAGE = {"early": {"forts": (2, 3), "buildings": 9}, "mid": {"forts": (1, 2), "buildings": 12}, "late": {"forts": (2, 3), "buildings": "all"}}
 
 
 def safe(name: str) -> str:
