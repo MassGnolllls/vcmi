@@ -422,6 +422,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("siegeHoldCastle", siegeHoldCastle);
 	read("baitStacks", baitStacks);
 	read("scouts", scouts);
+	read("scoutsFirst", scoutsFirst);
+	read("dayTrip", dayTrip);
 	read("moveSpells", moveSpells);
 	read("concentrate", concentrate);
 	read("threatGrowth", threatGrowth);
@@ -876,6 +878,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction)
 	read("hirePlan", hirePlan);
 	read("planForeign", planForeign);
 	read("uniteDetour", uniteDetour);
+	read("uniteBudget", uniteBudget);
 	read("warFocus", warFocus);
 	read("handOver", handOver);
 	read("warFocusDay", warFocusDay);
@@ -1159,6 +1162,13 @@ bool AdventureAI::heavy(const CGHeroInstance * hero) const
 		return true; // (wardens) one that does not hunt is a town's hero, whatever its army weighs
 	const CGHeroInstance * leader = ownHero(mainHero);
 	return static_cast<double>(hero->getArmyStrength()) >= std::max(params.heavyPartValue, params.heavyPartShare * (leader ? static_cast<double>(leader->getArmyStrength()) : 0.0));
+}
+
+bool AdventureAI::hasNoTask(ObjectInstanceID id) const
+{
+	const auto * hero = ownHero(id);
+	return hero && !leads(hero) && !isWarden(hero) && !(params.townHeroes && heavy(hero)) && !(params.townGuards && townGuards.count(id))
+		&& !carriesSupply(id) && !(rally && rally->hero == id) && classHeir != id && !(chainActive && chainLinkOf(id));
 }
 
 bool AdventureAI::contested(const CGTownInstance * town) const
@@ -1911,6 +1921,36 @@ void AdventureAI::playTurn()
 			&& std::chrono::duration<double>(std::chrono::steady_clock::now() - turnStart).count() < 8 * TURN_TIME_BUDGET_SEC;
 	};
 
+	const auto byStrength = [this](ObjectInstanceID a, ObjectInstanceID b)
+	{
+		const auto * ha = ownHero(a);
+		const auto * hb = ownHero(b);
+		return (ha ? ha->getTotalStrength() : 0) > (hb ? hb->getTotalStrength() : 0);
+	};
+	std::set<ObjectInstanceID> scouted; // (scoutsFirst) moved before the main hero
+	if(params.scoutsFirst)
+	{
+		scoutsToday.clear();
+		std::vector<ObjectInstanceID> light;
+		for(const auto * hero : perception.ownHeroes())
+			if(hero->id != mainHero && hasNoTask(hero->id))
+				light.push_back(hero->id);
+		std::sort(light.begin(), light.end(), byStrength);
+		const CGHeroInstance * leader = ownHero(mainHero);
+		const int number = std::max(params.scouts, expeditionScouts());
+		for(size_t i = params.collectorsRoam; leader && i < light.size() && static_cast<int>(scoutsToday.size()) < number; ++i)
+		{
+			// one that stands where troops wait for the main hero is their courier: planned once the main hero has moved
+			const auto * town = ownHero(light[i])->getVisitedTown();
+			if(!town || townTroops(town, leader) < std::max(1500.0, params.supplyShare * static_cast<double>(leader->getArmyStrength())))
+				scoutsToday.insert(light[i]);
+		}
+		scouted = scoutsToday;
+		for(const auto id : scouted)
+			if(timeLeft())
+				playHero(id);
+	}
+
 	if(const auto * main = ownHero(mainHero))
 	{
 		const int3 start = main->visitablePos();
@@ -1936,20 +1976,14 @@ void AdventureAI::playTurn()
 	chooseMainHero();
 	updateSecondLeaders();
 
-	scoutsToday.clear();
+	scoutsToday = scouted;
 	std::vector<ObjectInstanceID> others;
 	for(const auto * hero : perception.ownHeroes())
 	{
 		if(hero->id != mainHero)
 			others.push_back(hero->id);
 	}
-	// strongest collectors first
-	std::sort(others.begin(), others.end(), [this](ObjectInstanceID a, ObjectInstanceID b)
-	{
-		const auto * ha = ownHero(a);
-		const auto * hb = ownHero(b);
-		return (ha ? ha->getTotalStrength() : 0) > (hb ? hb->getTotalStrength() : 0);
-	});
+	std::sort(others.begin(), others.end(), byStrength); // strongest collectors first
 	planRally();
 	planSupplyRuns();
 	planChain(false); // (relayChain) the posts follow where the main hero stands now
@@ -2052,12 +2086,17 @@ void AdventureAI::playTurn()
 			}
 			continue;
 		}
+		if(scouted.count(id))
+		{
+			playHero(id); // (scoutsFirst) what is left of its day
+			continue;
+		}
 		const int role = roaming++;
 		// (collectorRing 2) nobody sits in a garrison: the scouts look at the land we do not know, the
 		// collector nearest home keeps near it for the supply runs, the others work the land we have
 		// seen (owner's word of 27.11.2026: keeping heroes in the castle is pointless)
 		const bool allRoam = params.collectorRing >= 2;
-		if(role >= params.collectorsRoam && role < params.collectorsRoam + std::max(params.scouts, expeditionScouts()))
+		if(role >= params.collectorsRoam && role < params.collectorsRoam + std::max(params.scouts, expeditionScouts()) - static_cast<int>(scouted.size()))
 			scoutsToday.insert(id); // weakest roamers scout: they explore beyond our territory (islandRule: the other islands)
 		else if(!allRoam && role >= params.collectorsRoam)
 		{
@@ -2890,11 +2929,38 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				const int3 at = hero->visitablePos();
 				const double left = at.z == goal.z ? at.dist2d(goal) : 1e9;
 				const auto known = perception.knownObjects();
+				const int limit = std::max(1500, hero->movementPointsLimit(true));
+				double budget = 0;
+				if(params.uniteBudget > 0)
+				{
+					// (uniteBudget) by how much the day of arrival has moved back since the call is spent
+					const double arrival = today + 1.0 - static_cast<double>(hero->movementPointsRemaining()) / limit + called->travel;
+					if(uniteCall.town != musterTown || today - uniteCall.day > 1)
+						uniteCall = {musterTown, today, arrival, {}};
+					uniteCall.day = today;
+					budget = params.uniteBudget - (arrival - uniteCall.arrival);
+				}
+				const double homeTravel = called->travel;
+				const double homeValue = called->value;
+				const auto worthIt = [&](const Target & t)
+				{
+					if(params.uniteBudget <= 0 || t.value <= t.loss)
+						return false;
+					const double detour = std::max(0.0, t.travel + wayBack(hero, t.tile, t.travel, goal, homeTravel) - homeTravel);
+					const bool begun = uniteCall.begun.count(t.tile);
+					if(detour > budget + (begun ? 0.2 : 0.0) || (t.value - t.loss) * homeTravel < homeValue * (detour + params.travelOffset))
+						return false;
+					if(!begun)
+						logAi->debug("FairAI %s day %d: before its troops in %s %s may do %s at %s (worth %.0f, %.2f days longer, %.2f left)", me.toString(), today,
+							goal.toString(), hero->getNameTranslated(), t.description, t.tile.toString(), t.value, detour, budget);
+					uniteCall.begun.insert(t.tile);
+					return true;
+				};
 				vstd::erase_if(targets, [&](const Target & t)
 				{
 					const std::string & d = t.description;
 					const bool safety = d == "retreat" || d == "flee" || d == "home" || d == "aside" || d == "way out" || d == "fortress" || d == "evacuate" || d == "relocate";
-					if(t.object == musterTown || safety)
+					if(t.object == musterTown || safety || worthIt(t))
 						return false;
 					if(t.travel > 0.5)
 						return true;
@@ -3081,6 +3147,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			}
 		}
 		if(!striking && params.baseHunt > 0 && heroId == mainHero && (huntWanted || params.baseHuntTowns) && today >= params.baseHuntDay && !musterUrgent && !meetEnemy.hasValue()
+			&& !(params.dayTrip && raceHolds) // (no march of days while a town of ours needs the hero back in time)
 			&& !(rally && rally->waiting && rallyMeetGain(ownHero(mainHero)) > 0))
 		{
 			// (baseHunt) nothing that comes first, and no town of an enemy to go for: to where its home should be
@@ -3413,6 +3480,18 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		if(targets.empty())
 			return;
 
+		if(params.dayTrip && isMain(hero))
+		{
+			// (dayTrip) The way home comes after every trip that leaves time for it: its score grows the nearer the gate is,
+			// and it called the hero back after the first step of each of them.
+			double homeward = 0;
+			for(const Target & t : targets)
+				if(t.description == "race" || t.description == "fortress")
+					homeward = std::max(homeward, t.score);
+			for(Target & t : targets)
+				if(t.backInTime && t.score > 0 && t.score < homeward)
+					t.score = homeward + 0.001 * t.score;
+		}
 		std::sort(targets.begin(), targets.end(), [](const Target & a, const Target & b) { return a.score > b.score; });
 		// (detour) What lies on the way is taken on the way. Judged by itself, a small target beside the
 		// road loses against a big one days away at every step - and when the hero comes back from the
@@ -9925,6 +10004,19 @@ std::optional<Target> AdventureAI::duelTarget(const CGHeroInstance * hero, const
 					return t;
 				}
 	}
+	if(params.dayTrip)
+	{
+		// (dayTrip) the enemy moves when our day is over: what still leaves time to be behind walls that hold tonight comes first
+		const auto trip = [](const Target & t) { return t.backTonight && t.score > 0 && t.value > t.loss; };
+		if(std::any_of(targets.begin(), targets.end(), trip))
+		{
+			std::erase_if(targets, [&](const Target & t) { return !trip(t); });
+			if(duelLogDay != today)
+				logAi->info("FairAI %s day %d: %s does what it is back from tonight - the %s is too strong", me.toString(), today, hero->getNameTranslated(), outmatched);
+			duelLogDay = today;
+			return std::nullopt;
+		}
+	}
 	duelHome[hero->id] = today;
 	const auto holds = [&](const CGTownInstance * place)
 	{
@@ -10791,6 +10883,17 @@ double AdventureAI::enemyDistance(ObjectInstanceID enemy, const int3 & from, dou
 		return beside > maxTiles ? std::numeric_limits<double>::infinity() : beside;
 	}
 	return d < 0 || d > maxTiles ? std::numeric_limits<double>::infinity() : d;
+}
+
+double AdventureAI::wayBack(const CGHeroInstance * hero, const int3 & tile, double travel, const int3 & home, double own) const
+{
+	// back the way it came, or over the land we know - which costs a tile what the hero's own way home costs it
+	const double strength = fieldStrength(hero);
+	const double here = enemyDistance(hero->id, home, strength, hero->visitablePos(), 90);
+	if(here < 1.0 || here > 90)
+		return travel + own;
+	const double perTile = std::clamp(own / here, 1.0 / 30, 2.0 / 15);
+	return std::min(travel + own, perTile * enemyDistance(hero->id, home, strength, tile, 90));
 }
 
 void AdventureAI::checkReachAgainstEngine(const CGHeroInstance * hero)
@@ -17522,6 +17625,29 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				}
 		return int3(-1);
 	};
+	// (dayTrip) the part of a day the hero has left, and the days it takes to a tile and from there to a gate
+	const double dayLeft = static_cast<double>(hero->movementPointsRemaining()) / std::max(1, hero->movementPointsLimit(true));
+	const auto thereAndBack = [&](const int3 & tile, double travel, const int3 & gate, double own) { return travel + wayBack(hero, tile, travel, gate, own); };
+	std::vector<std::pair<int3, double>> gatesToday; // (dayTrip) our towns within reach today, with the way there
+	std::set<int3> gatesHold; // those that hold tonight with the hero in them
+	if(params.dayTrip && isMain(hero))
+		for(const auto * town : perception.ownTowns())
+		{
+			const int3 gate = town->visitablePos();
+			const CGPathNode * node = paths.getPathInfo(gate);
+			if(gate != heroPos && (!node || !node->reachable() || node->turns > 0 || failedToday.count({heroNum, gate})))
+				continue;
+			gatesToday.emplace_back(gate, gate == heroPos ? 0.0 : node->cost);
+			if(threatAt(gate, ObjectInstanceID(), true) <= tolerance(hero) * defenceAt(hero, gate))
+				gatesHold.insert(gate);
+		}
+	const auto backTonight = [&](const int3 & tile, double travel, bool holds)
+	{
+		return std::any_of(gatesToday.begin(), gatesToday.end(), [&](const auto & gate)
+		{
+			return (!holds || gatesHold.count(gate.first)) && thereAndBack(tile, travel, gate.first, gate.second) <= dayLeft - 0.03;
+		});
+	};
 	auto unsafe = [&](const CGPathNode * node, ObjectInstanceID object) -> bool
 	{
 		int3 tile = node->coord;
@@ -17540,6 +17666,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		if(cautious && !scout && !toMain && !link && (!home(tile) || (stop.isValid() && !home(stop))))
 			return true;
 		if(threats.empty())
+			return false;
+		if(params.dayTrip && !gatesHold.empty() && node->turns == 0 && backTonight(tile, node->cost, true))
 			return false;
 		// attacking the threat itself is judged by the battle estimate
 		const double together = partner ? fieldStrength(partner) : 0.0;
@@ -17668,6 +17796,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			const RaceLeash keep = *primary;
 			raceLeashes.assign(1, keep);
 		}
+		raceHolds = !raceLeashes.empty();
 		if(!raceLeashes.empty() && raceLeashes.front().gate == heroPos && raceLeashes.front().allowed <= 1.0)
 			roundTripBudget = static_cast<double>(hero->movementPointsRemaining()) / std::max(1, hero->movementPointsLimit(true));
 	}
@@ -17930,7 +18059,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		const bool delivery = (heavyPart && object.hasValue() && object == mainHero && (travel < 1.0 || (muster && travel <= params.gatherDays))) || description == "evacuate" || description == "relocate";
 		if(fortressOutside && description != "fortress" && description != "retreat" && description != "flee"
 			&& description != "escape siege" && travel > 0.25 && !delivery
-			&& !(canFinishTrip && description == "monster" && object == tripFromTown.guard))
+			&& !(canFinishTrip && description == "monster" && object == tripFromTown.guard)
+			&& !(params.dayTrip && backTonight(tile, travel, false)))
 		{
 			auto it = object.hasValue() ? known.find(object) : known.end();
 			const bool ownTown = it != known.end() && it->second.type == Obj::TOWN && it->second.owner == me;
@@ -17955,6 +18085,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		// (race) only what leaves the main hero time to be in the town before the enemy's army: the
 		// way there and from there to the gate - back the way it came, or straight across at a
 		// marching pace on the same level, or by Town Portal the morning after
+		const bool backInTime = params.dayTrip && !toSafety && (fortressOutside || !raceLeashes.empty())
+			&& (!fortressOutside || (travel < 1.0 && backTonight(tile, travel, false)));
 		if(!raceLeashes.empty() && !toSafety && description != "race" && !tradeTowns.count(object)) // (trade: the town to take instead)
 		{
 			for(const RaceLeash & leash : raceLeashes)
@@ -17969,7 +18101,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					const double tilesBack = std::max(std::abs(tile.x - leash.gate.x), std::abs(tile.y - leash.gate.y));
 					back = std::min(back, 1.25 * tilesBack * 100.0 / std::max(1500, hero->movementPointsLimit(true)));
 				}
-				double needed = travel + back;
+				// (dayTrip: the part of today that is gone counts)
+				double needed = params.dayTrip ? thereAndBack(tile, travel, leash.gate, leash.own) + std::max(0.0, 1.0 - dayLeft) : travel + back;
 				const auto * town = ownTownById(leash.race->town);
 				if(town && portalTo(hero, town, tile, false))
 					needed = std::min(needed, std::ceil(travel + 0.01) + 0.5);
@@ -18020,6 +18153,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		t.loss = loss;
 		t.travel = travel;
 		t.description = description;
+		t.backInTime = backInTime;
+		t.backTonight = params.dayTrip && isMain(hero) && !toSafety && travel < 1.0 && backTonight(tile, travel, true);
 		t.score = (value - loss) / (travel + params.travelOffset);
 		// (earlyDetour) owner's word of 27.11.2026: in the first weeks a short detour to something of use
 		// that costs no troops is made as a rule - the leader that passes it by does not come back soon

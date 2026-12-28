@@ -119,6 +119,8 @@ struct Target
 	double travel = 0;         ///< days
 	double score = 0;
 	std::string description;
+	bool backInTime = false;   ///< (dayTrip) it leaves the main hero the time to be back in the town that needs it
+	bool backTonight = false;  ///< (dayTrip) the main hero can be back today in a town of ours that holds
 };
 
 class AdventureAI
@@ -418,6 +420,7 @@ private:
 	std::map<ObjectInstanceID, int> postSince;            ///< (townHeroes) hero -> the day it reached the town it moved to
 	/// (townHeroes) a town of ours that changed hands lately or has enemy heroes about: where a garrison is needed
 	bool contested(const CGTownInstance * town) const;
+	bool hasNoTask(ObjectInstanceID id) const; ///< a secondary hero without a task of its own: it collects or scouts
 	std::set<ObjectInstanceID> usedTeleporters;
 	std::set<ObjectInstanceID> crossedGates; ///< Observed subterranean gate endpoints, independent of breakout planning.
 	std::map<std::pair<ObjectInstanceID, ObjectInstanceID>, int> lastCrossing; ///< Last personal use of either end of a visible gate.
@@ -481,6 +484,7 @@ private:
 	std::set<std::pair<int, int>> raceLogged;   ///< (day, town): the plan was written down
 	mutable int raceBoundDay = -1;              ///< the day the main hero last left a target aside for a race
 	mutable int raceBoundCount = 0;
+	bool raceHolds = false;                                            ///< (dayTrip) a race sets the main hero a time to be back
 	int bindSince = -1;          ///< (raceBind) the first day of the main hero's present spell of being held at home by a race
 	int bindLastDay = -1;        ///< (raceBind) the last day of it
 	int bindFreeUntil = -1;      ///< (raceBind) the main hero goes out until this day
@@ -740,6 +744,8 @@ private:
 	/// from some sides are entered and left only there.
 	/// Infinity if the tile is further than maxTiles. Cached per day.
 	double enemyDistance(ObjectInstanceID enemy, const int3 & from, double strength, const int3 & tile, double maxTiles) const;
+	/// days from a tile that is `travel` days away back to a home of ours that is `own` days away now
+	double wayBack(const CGHeroInstance * hero, const int3 & tile, double travel, const int3 & home, double own) const;
 	/// validation mode (FAI_CHECK_REACH): unexplored land blocks and our towns do not stop the walk,
 	/// so that the result can be compared with the game's pathfinder for one of our own heroes
 	/// \p tolls (strike): what passing a known monster costs, in tiles, < 0: it cannot be passed - instead of \p strength; the way back is kept as well
@@ -888,6 +894,14 @@ private:
 	int uniteGoalDay = -100;     ///< ... and the last day on which it had a way there
 	int uniteDays = 0;           ///< ... and how many days in a row
 	bool musterUrgent = false;   ///< (muster) more waits there than the main hero leads: nothing else is worth days now
+	struct UniteCall
+	{
+		ObjectInstanceID town;
+		int day = -100;       ///< the last day of the call
+		double arrival = 0;   ///< when it would have been there, had it gone straight away
+		std::set<int3> begun; ///< places it may see to first
+	};
+	UniteCall uniteCall;         ///< (uniteBudget)
 	int musterLog = -1;
 	/// this hero is the main hero on campaign: long marches, the enemy's towns first, no errands
 	bool campaign(const CGHeroInstance * hero) const;

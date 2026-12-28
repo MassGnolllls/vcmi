@@ -1,6 +1,6 @@
 # Claude AI – Stand je Vorschlag
 
-Stand: 27.12.2026, 12:45. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
+Stand: 29.12.2026, 00:45. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
 `claude/evaluierung-fairai-stronghold-2026-12-23.md`). Die Kürzel (K1, A4, T3 …) stammen von dort.
 
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
@@ -44,6 +44,10 @@ Zufallskarten, wie der Nutzer sie spielt; siehe Abschnitt „27.12.2026 – Lehr
 **Seit 27.12.2026 12:45** (ebenfalls Gruppe 7): das Paket „K42" – Bauplan mit den wahren Funden, Truppen zuerst auf kleinen Karten,
 Verkauf brachliegender Rohstoffe, Belagerungen ab 1,15. Bestätigt gegen K40 auf unberührten Karten mit 31 : 17 (48 Partien); siehe Abschnitt
 „27.12.2026 mittags – Wirtschaft und Tempo auf kleinen Karten".
+
+**Seit 29.12.2026 00:45** (ebenfalls Gruppe 7): das Paket „K50" – Mut statt Vorsicht: Angriff ab Gleichstand, fremde Heere niedriger eingeschätzt,
+früher zur Heimat des Gegners, seltener an eine Stadt gebunden, und der Fehler „aus dem Tor und gleich zurück" behoben. Gegen K42 auf unberührten
+Karten 26 : 20 (46 Partien, Kriterium knapp erfüllt); siehe Abschnitt „28.12.2026 – Den Haupthelden schützen".
 
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
@@ -710,6 +714,93 @@ Kriegsplan (zehn Tage voraus) in den Friedensplan (fünf Wochen voraus) zurück 
 - Wer die Startstadt des Gegners zuerst nimmt, gewinnt 77 % der Partien, im Mittel 8 bis 16 Tage später (112 von 138 Partien).
 - Verweigerte Belagerungen: 270 Plätze; bei 1,15- bis 1,5-facher Stärke gewann die Seite am Ende 71 bis 78 %, das Verhältnis fiel in zwei
   bis fünf Tagen auf 1,05 bis 1,11. Gestellte und protokollierte Belagerungen an dieser Schwelle wurden zu 73 bis 94 % gewonnen.
+
+### K42 gegen alle drei Gegner (27.12. nachmittags, S-Zufallskarten, je 48 Partien)
+
+| Gegner | gewonnen : verloren : offen |
+|---|---|
+| FairAI V170 | 47 : 1 : 0 |
+| Nullkiller2 + BattleAI | 46 : 2 : 0 |
+| Nullkiller2 + MMAI | 44 : 2 : 2 |
+| zusammen | 137 von 144 |
+
+## 28.12.2026 – Den Haupthelden schützen (Wort des Nutzers, 22:20: erst Stronghold meistern, die Abenteuer-KI gehört dazu)
+
+**Auftrag, Punkt 1:** „Hauptheld schützen: Die Späher ziehen zuerst, und er meidet fast gleich starke Heere." Beides ist gebaut und
+gemessen. Bei der zweiten Hälfte ist das Gegenteil richtig: **Wer fast gleich starken Heeren ausweicht, verliert sein Hauptheer häufiger,
+nicht seltener.** Er läuft davon, statt zu wachsen, und wird später vom inzwischen klar stärkeren Gegner gestellt.
+
+**Worum es geht:** Zufallskarten 36×36 mit zwei Ebenen, wie der Nutzer sie spielt; Claude AI gegen sich selbst (`rt3`, `rt4`). Jede Seite
+verliert bis Tag 28 im Mittel zwei Drittel eines Hauptheeres, neun von zehn davon, wenn sie angegriffen wird; wer sein Hauptheer verliert,
+gewinnt 12 % der Partien.
+
+### Mehr Vorsicht: verworfen (gegen K42, dieselben Karten mit beiden Sitzen)
+
+| Was | Partien | Sieganteil |
+|---|---|---|
+| Gefahr bis 20 statt 13 Felder um einen Helden (`threatRadius 20`) | 32 | 0,375 ± 0,110 |
+| ein Held gilt schon ab 0,85-facher Stärke als überlegen (`heroTolerance 0.85`) | 32 | 0,438 ± 0,084 |
+| Reichweite des Gegners über den echten Weg (`threatReach 1`) | 32 | 0,578 ± 0,153 (am 25.11. in 144 Partien 0,45) |
+| Späher zuerst (`scoutsFirst 1`) | 32 | 0,531 ± 0,189 |
+| Nachtlager außer Reichweite aller stärkeren Helden | 22 | 0,545 ± 0,089 |
+| das ungesehene Hauptheer des Gegners zählt ab Tag 2 | 21 | 0,400 ± 0,131 |
+| alle zusammen | 20 | 0,400 ± 0,196 |
+
+Nachtlager, zweiter Zug des Haupthelden am Tagesende, das Ausfechten jeder Zugfolge im Kampf und das ungesehene Heer sind wieder
+ausgebaut; `scoutsFirst` bleibt als Schalter.
+
+### Sichtung S1 (15 Änderungen, jede in jeder Partie auf genau einer Seite; 188 Partien, 94 Paare)
+
+b = Sieganteil 0,5 ± b; Truppen = Zweierlogarithmus des Verhältnisses an Tag 21 (0,49 = das 1,4-Fache der Seite ohne);
+verlorene Hauptheere bis Tag 28 auf der Seite mit : ohne; ± = ein Standardfehler.
+
+| Änderung | b | Truppen Tag 21 | Städte Tag 21 | verlorene Hauptheere |
+|---|---|---|---|---|
+| **`foeShare 0.33`** – fremde Heere im unteren Drittel des gezeigten Bereichs (Tagesschätzung 5 % unter statt 4 % über der Wahrheit) | +0,068 ± 0,027 | +0,35 ± 0,16 | +0,42 ± 0,17 | **87 : 148** |
+| **`raceFree 1.15`** – nur ein ebenbürtiges Heer bindet ihn an eine Stadt | +0,065 | +0,49 | +0,53 | 101 : 134 |
+| **`dayTrip`** – Behobener Fehler: aus dem Tor und gleich zurück | +0,055 | +0,27 | +0,31 | 104 : 131 |
+| **`heroEdge 1.0`** – Angriff ab Gleichstand | +0,055 | +0,22 | +0,20 | 112 : 123 |
+| **`strike 1.15`** – ab 1,15-facher Stärke zur Heimat des Gegners | +0,053 | +0,01 | +0,04 | 127 : 108 |
+| `scoutsFirst` | +0,030 | +0,06 | +0,18 | 103 : 132 |
+| zweiter Zug am Tagesende | +0,022 | −0,02 | +0,04 | 104 : 131 |
+| `duelUpper 0.45` | +0,021 | +0,18 | +0,09 | 111 : 124 |
+| `leaveTown 1.05` | +0,020 | +0,03 | +0,10 | 124 : 111 |
+| `lastStand 0` | +0,005 | +0,08 | +0,13 | 106 : 129 |
+| Nachtlager außer Reichweite, ab 0,85-facher Stärke | −0,006 | +0,14 | +0,03 | 113 : 122 |
+| Nachtlager, mit durchgespieltem Angriff | −0,010 | −0,06 | 0,00 | 134 : 101 |
+| `warFocus 0.6` | −0,025 | −0,08 | −0,04 | 113 : 122 |
+| `maxLossShare 0.5` | −0,047 | −0,25 | −0,22 | 126 : 109 |
+| ohne Wettlauf um die Stadt (`race 0`) | −0,059 | −0,21 | −0,04 | 133 : 102 |
+
+### Bestätigung P1 (vorab festgelegt 29.12., 00:19: über 0,55 auf einem unberührten Kartensatz)
+
+| Was | Partien | Ergebnis |
+|---|---|---|
+| **K50 = K42 + die fünf fett gedruckten Änderungen, gegen K42, `rt5`, Startwert 9800** | 46 | **26 : 20 (0,565 ± 0,094; besser auf 4 Karten, schlechter auf 1, auf 18 entschied der Sitz)** |
+| K50 gegen FairAI V170 auf S (`rt5`, sechs Karten, Startwert 9810; Kriterium: höchstens eine Niederlage) | 12 | 12 : 0 : 0 |
+
+Das Kriterium ist knapp erfüllt. Der Vorsprung ist deutlich kleiner als die Summe der Einzelwirkungen (+0,29): Alle fünf ziehen in dieselbe
+Richtung, und wer schon mutig ist, gewinnt durch noch mehr Mut weniger dazu.
+
+### Der behobene Fehler (`dayTrip`)
+
+Musste der Hauptheld rechtzeitig in einer Stadt zurück sein (Wettlauf, `lastStand`, `fortress`), wuchs der Zug des Tores, je näher er ihm
+war: Nach dem ersten Schritt jedes Ausflugs rief es ihn zurück, am Tor begann der nächste. An 99 von 199 solchen Tagen lief er hinaus und
+wieder zurück, bis zu sechsmal am Tag. Dazu blieb er, sobald ein stärkerer Held in Sicht war, den ganzen Tag untätig in der Stadt. Jetzt
+macht er zuerst alles, wovon er heute zurück ist; der Rückweg wird mit den Kosten des Hinwegs je Feld geschätzt (`wayBack`).
+
+### Punkt 2 (Besatzung in eroberten Städten, Turmfeuer): kleiner Hebel
+
+- Eroberte Städte nimmt fast immer der gegnerische Hauptheld zurück (auf M 44 von 49). Eine Besatzung, die ihn aufhält, wäre das halbe Heer.
+- Untätig im Turmfeuer: 812 von 813 Belagerungen seit K42 sind in Ordnung (`siegeFire 2`).
+
+### M, K42 gegen FairAI V170 (Zufallskarten 72×72, `rm1`, Startwert 9500; nach 17 von 48 Partien angehalten)
+
+15 gewonnen, 1 verloren, 1 offen. Truppen an Tag 14 / 28 / 42: 17.000 / 69.000 / 114.000 gegen 13.800 / 51.600 / 84.700; Städte an Tag 42 2,9
+gegen 1,0; Heldenstufe 10,4 gegen 9,4. Im Feld gewann unser Hauptheld 20 von 21 Angriffen (verloren einer bei 0,95-facher Stärke), vor den Mauern
+13 von 15 (verloren bei 0,96 und 1,33); unter 1,5-facher Stärke kostete eine Burg 52 bis 88 % des Heeres. Der Hauptheld verbringt 47 % der
+Tage 1 bis 42 ohne Kampf und ohne Fund, 11 von 41 Tagesmärschen gehen heim, um Truppen zu holen. Die erste neutrale Stadt sieht er an Tag 7
+bis 33.
 
 ## Warum Partien offen bleiben (24.12.2026 abends)
 

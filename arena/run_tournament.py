@@ -336,30 +336,34 @@ def play_match(args, match_id: int, map_name: str, ai_red, ai_blue: str, seed: i
     return record
 
 
-def hadamard16():
-    """Sylvester's 16 x 16 matrix of +1 / -1: first row and first column all +1, every two columns orthogonal."""
+def hadamard(order: int):
+    """Sylvester's matrix of +1 / -1 (order: a power of two): first row and first column all +1, every two columns orthogonal."""
     h = [[1]]
-    for _ in range(4):
+    while len(h) < order:
         h = [row + row for row in h] + [row + [-x for x in row] for row in h]
     return h
 
 
+def plan_rows(themes) -> int:
+    return 16 if len(themes) <= 15 else 32
+
+
 def load_duel_plan(path: str):
-    """Themes of a duel plan: [{"name": ..., "on": {parameters}, "off": {parameters}}, ...] - at most fifteen."""
+    """Themes of a duel plan: [{"name": ..., "on": {parameters}, "off": {parameters}}, ...] - at most 31."""
     file = Path(path)
     if not file.exists():
         file = Path(__file__).resolve().parent / path  # (a job names the file as it lies beside this script)
     data = json.loads(file.read_text(encoding="utf-8"))
     themes = data["themes"] if isinstance(data, dict) else data
-    if not 1 <= len(themes) <= 15:
-        raise SystemExit("a duel plan takes one to fifteen themes")
+    if not 1 <= len(themes) <= 31:
+        raise SystemExit("a duel plan takes one to 31 themes")
     return themes
 
 
 def duel_plan_seats(themes, row: int):
     """Row `row` of the plan: which themes the first side plays with (the other side plays with the rest).
     Returns (parameters of the first side, parameters of the other side, names on, names off)."""
-    signs = hadamard16()[row % 16]
+    signs = hadamard(plan_rows(themes))[row % plan_rows(themes)]
     first, other, on, off = {}, {}, [], []
     for column, theme in enumerate(themes, start=1):
         yes = signs[column] > 0
@@ -507,7 +511,7 @@ def cmd_play(args) -> int:
         themes = load_duel_plan(args.duel_plan)
         args.plan_matches = {}
         for match_id, map_name, seats, mine, seed in jobs:
-            row = (args.plan_offset + match_id // 2) % 16
+            row = (args.plan_offset + match_id // 2) % plan_rows(themes)
             first, other, on, off = duel_plan_seats(themes, row)
             args.plan_matches[match_id] = {"row": row, "first": first, "other": other, "on": on, "off": off}
         (out_dir / "duel_plan.json").write_text(json.dumps({"themes": themes, "offset": args.plan_offset}, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -771,7 +775,7 @@ def main() -> int:
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--keep-logs", action="store_true")
     p.add_argument("--only-matches", default="", help="play only these match numbers of the run (comma-separated), with the seats and seeds they have in the whole run - to replay single games, e.g. with --keep-logs")
-    p.add_argument("--duel-plan", default="", help="JSON file of themes (name, on, off): in every game each theme is on for exactly one side, by a balanced plan of 16 rows; see duel_effects.py")
+    p.add_argument("--duel-plan", default="", help="JSON file of themes (name, on, off): in every game each theme is on for exactly one side, by a balanced plan of 16 rows (32 for more than 15 themes); see duel_effects.py")
     p.add_argument("--plan-offset", type=int, default=0, help="duel plan: the first map plays this row (map k plays row offset + k)")
     p.add_argument("--ai-log", default=None, help="log level of the AIs in the match logs, e.g. debug: every decision with its reasons (also ARENA_AI_LOG)")
     p.add_argument("--keep-all-logs", action="store_true", help="pack the log of every game: won_, lost_ or open_NNNN.tar.xz")

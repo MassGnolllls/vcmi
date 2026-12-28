@@ -148,7 +148,7 @@
 	"duelThinkRounds" : 2,
 	"duelSamples" : 4,
 	"planSamples" : 4,
-	"heroEdge" : 1.15,
+	"heroEdge" : 1.0, // (1.15 until package K50, see the end of group 7)
 	"duelMin" : 0.05,
 	"surrender" : 2,
 	//        - towns: one building plan for all towns (solo, 18 pairs: troops +12 to +20 % on S, +13 to +15 % on M
@@ -236,7 +236,7 @@
 	//        - what the shown ranges of an enemy army really mean: on average 43 % of the way between their ends
 	//          (all estimates were 11 to 19 % too high), and the worst case of a duel is 60 %, not the upper end
 	//          (we attacked only from 1.4 to 1.5 times the true strength on and ran home from the rest)
-	"foeShare" : 0.43,
+	"foeShare" : 0.33, // (0.43 until package K50, see the end of group 7)
 	"duelUpper" : 0.6,
 	"defenceWallsCitadel" : 1.25,
 	//        - troops: fetched with the main hero's lead in reach while an enemy hero is about, by couriers that can
@@ -267,15 +267,15 @@
 	//        - whoever is clearly the stronger goes straight for the enemy's home, from the second day on if it is that near;
 	//          the enemy's main army counts among the defenders only if it can be there in time
 	"baseHuntDay" : 2,
-	"strike" : 1.3,
+	"strike" : 1.15, // (1.3 until package K50)
 	"strikeAway" : 0.5,
 	//        - until day 21 the main hero is back in time when the enemy's main army comes for a town of ours, unless it is
-	//          half as strong again as that army
+	//          a good deal stronger than that army (raceFree)
 	"race" : 1,
 	"raceTrack" : 1,
 	"trade" : 1,
 	"raceUntil" : 21,
-	"raceFree" : 1.5,
+	"raceFree" : 1.15, // (1.5 until package K50)
 	//        - a town that does not hold is no shelter
 	"shelterWalls" : 1.1,
 	//        - sieges: what towers and moat cost counts before the attack, no coin flips before a Citadel or a Castle; in the
@@ -312,6 +312,15 @@
 	"handOver" : 0.05,
 	"uniteDetour" : 0.15,
 	"warFocus" : 0.25,
+	//        - (package K50, 28.12.2026) courage. Whoever avoids armies about as strong as its own loses its main army more often,
+	//          not less: it runs instead of growing. 188 games against itself with fifteen changes at once (random S maps, each change on
+	//          for one side in every game): these five led, each with a win share of 0.55 to 0.57; the side with foeShare 0.33 lost 87
+	//          main armies by day 28, the other 148. Together against K42 on untouched maps (rt5) 26 : 20 (0.565 +- 0.094, better on
+	//          four maps, worse on one; fixed before the first game: above 0.55).
+	//          The main hero attacks at even strength (heroEdge), reckons with the lower third of the numbers an enemy army shows
+	//          (foeShare), goes for the enemy's home from 1.15 times its strength on (strike), is bound to a town only by an army
+	//          that is a match for it (raceFree), and finishes a trip that leaves time for the way back into the town (dayTrip)
+	"dayTrip" : 1,
 
 	// --- 8. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town
