@@ -141,6 +141,7 @@ public:
 	Res price{250, 500, 250, 500, 500, 500, 1}; ///< what the market reckons a unit is worth, in gold
 	int days = 35;
 	double endWeight = 7;     ///< what the last day and the growth after it count, in days
+	double firstWeight = 0;   ///< (planLeave) what the army of today counts beyond its day, in days
 	int ripeDay = 21;         ///< a day of the game before this one counts less: day / ripeDay
 	double least = 8000;      ///< army value below which a day is measured against this instead of the first order's army
 	double upgradeRate = 0.2; ///< share of the plain creatures that pass an upgraded dwelling a day
@@ -465,6 +466,7 @@ public:
 		out.score = 0;
 		for(int d = 0; d < horizon; ++d)
 			out.score += weight(d) * out.army[d] / reference[d];
+		out.score += firstWeight * out.army[0] / reference[0];
 		out.score += endWeight * (out.army[horizon - 1] + lastGrowth) / referenceEnd;
 		lastEnd = out.army[horizon - 1] + lastGrowth;
 		return out;

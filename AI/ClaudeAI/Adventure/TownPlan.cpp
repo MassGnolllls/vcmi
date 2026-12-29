@@ -52,6 +52,7 @@ void AdventureAI::updateBuildPlan()
 	planner.days = smallWar ? params.smallAhead : war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
 	planner.ripeDay = war ? 1 : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
 	planner.endWeight = smallWar ? params.smallEnd : war ? 2 : 7;
+	planner.firstWeight = small && today == 1 ? params.planLeave : 0;
 	planner.mayWait = war || params.planWait > 0;
 	planner.maySell = params.planSell >= 2 || (params.planSell > 0 && small);
 	planner.least = params.planLeast;

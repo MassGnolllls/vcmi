@@ -963,6 +963,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("warAhead", warAhead);
 	read("smallWar", smallWar);
 	read("planSell", planSell);
+	read("planLeave", planLeave);
 	read("planHall", planHall);
 	read("hirePlan", hirePlan);
 	read("planForeign", planForeign);
