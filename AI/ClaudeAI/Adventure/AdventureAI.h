@@ -275,6 +275,7 @@ private:
 	std::map<ObjectInstanceID, ExploreClaim> exploreClaims; ///< (scoutSpread) the unseen land each hero is on its way to
 	std::map<ObjectInstanceID, int3> currentGoal;            ///< hero -> tile (stickiness)
 	std::set<std::pair<int, int3>> failedToday;              ///< hero, tile
+	std::set<std::pair<int, ObjectInstanceID>> gateSated;    ///< (noPingPong 2) hero, town of ours whose stock and guard are no reason to come back today
 	std::set<std::pair<int, ObjectInstanceID>> visitedFromSide; ///< paid interactions that leave the hero next to the object
 	std::map<std::pair<int, ObjectInstanceID>, int> fruitless; ///< hero, object -> day of a visit that changed nothing (not again this week)
 	std::map<std::pair<int, int>, std::pair<uint64_t, uint64_t>> fruitlessMeetings; ///< two of our heroes met and nothing changed hands: their army values then

@@ -173,7 +173,7 @@
 	"foeLevel" : 0.15,
 	"foeTowns" : 3,
 	"neutralTownValue" : 45000,
-	"noPingPong" : 1,
+	"noPingPong" : 2,
 	"doorDusk" : 0.35,
 	//        - one army instead of three: the main hero fetches what waits near by and is home when the week begins,
 	//          an army without the lead goes to it, whoever has the army leads when the two cannot meet; several
@@ -421,17 +421,13 @@
 			"gateMark" : 2,
 			"ringChance" : 0.2,
 			"towerView" : 1.0,
-			//        - the main hero's time: detours are measured over the land we know; called to a town for troops it first does what
-			//          pays better, up to a day in all; one that is about to win a town is not called home; troops that wait for it do
-			//          not end its search; it keeps the artifacts it would only fetch back
+			//        - the main hero's time: detours are measured over the land we know; one that is about to win a town is not called
+			//          home; it keeps the artifacts it would only fetch back
 			"realDetour" : 1,
 			"meetDetour" : 0.3,
-			"uniteBudget" : 1.0,
 			"uniteStay" : 4.0,
 			"uniteStayNear" : 1,
 			"uniteFront" : 1.5,
-			"readyCalled" : 1,
-			"awaitWorth" : 1,
 			"artKeep" : 1,
 			//        - without a town, or with the last one: the last town is not left open
 			"raceLast" : 3.0,
@@ -456,8 +452,12 @@
 			//        - ways out: a door has a guard at both ends
 			"farGuard" : 1,
 			//        - the main hero's time: land that scouts can look at is left to them; one twice as strong as any enemy hero does
-			//          not walk for troops
+			//          not walk for troops; called to a town for troops it first does what pays better, up to a day in all; troops that
+			//          wait for it do not end its search (on medium maps these three cost troops and income against package K51)
 			"mainExplore" : 0.3,
+			"uniteBudget" : 1.0,
+			"readyCalled" : 1,
+			"awaitWorth" : 1,
 			"uniteEnoughDays" : 0.5,
 			//        - losses: limits are shares of the troops, also while gold is plentiful and the forecast prices troops up to twice
 			//          as high

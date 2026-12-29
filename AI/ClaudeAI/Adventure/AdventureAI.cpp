@@ -1655,6 +1655,7 @@ void AdventureAI::playTurn()
 	if(static const bool staged = std::getenv("FAI_TEST_LASTSTAND") != nullptr; staged)
 		townsPeak = std::max(townsPeak, 2);
 	failedToday.clear();
+	gateSated.clear();
 	visitedFromSide.clear();
 	std::erase_if(recentVictors, [&](const auto & entry) { return entry.second.day + 4 < today; });
 	lastAttackers.clear();
@@ -2619,6 +2620,9 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 	int3 lastWalkFrom(-1);
 	std::map<std::pair<int3, int3>, int> seenSteps; // (noPingPong) place and goal of the steps so far
 	int goalDropped = -2; // (noPingPong) the last step that left a goal for today
+	int3 outing(-1); // (noPingPong 2) the last goal it left a town of ours for
+	int outings = 0; // (noPingPong 2) how often it left one
+	std::map<int3, int> turnedBack; // (noPingPong 2) place it turned to a gate of ours from -> outings by then
 	int3 journeyPrevious(-1);
 	JourneyIntent journeyIntent;
 	KeptVisit keptVisit;
@@ -4293,7 +4297,44 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			// no movement, and from the other side something else - a pile on the way - looked nearer. The way back and
 			// forth went on until the turn ended.
 			const int times = ++seenSteps[{hero->visitablePos(), best.tile}];
-			if(times >= (onRoute ? 2 : 4))
+			// (2) The gate of a town of ours is never shut: the main hero needs it at night. What draws it back there
+			// from the next tile - troops it left behind, enemies seen near - counts no more today; if it still turns
+			// back, the place it leaves the town for is given up instead.
+			const bool ownGate = params.noPingPong >= 2 && isMain(hero)
+				&& std::ranges::any_of(perception.ownTowns(), [&](const auto * town) { return town->visitablePos() == best.tile; });
+			if(params.noPingPong >= 2 && hero->getVisitedTown() && hero->getVisitedTown()->tempOwner == me && !ownGate)
+			{
+				outing = best.tile;
+				++outings;
+			}
+			// (the same step again because another hero of ours makes way is no turning back: it was not in the town in between)
+			bool swung = false;
+			if(ownGate)
+			{
+				const auto [turn, first] = turnedBack.emplace(hero->visitablePos(), outings);
+				swung = !first && turn->second < outings;
+				turn->second = outings;
+			}
+			if(swung && best.description == "object 98" && gateSated.insert({heroId.getNum(), best.object}).second)
+			{
+				logAi->info("FairAI %s day %d: %s turns back to %s from the next tile again - what waits there counts no more today", me.toString(), today,
+					hero->getNameTranslated(), best.tile.toString());
+				keptVisit = {};
+				journeyDue = {};
+				journeyIntent = {};
+				continue;
+			}
+			if(swung && outing.isValid())
+			{
+				logAi->info("FairAI %s day %d: %s goes back and forth between %s and the town at %s - what it left for at %s is given up for today", me.toString(), today,
+					hero->getNameTranslated(), hero->visitablePos().toString(), best.tile.toString(), outing.toString());
+				failedToday.insert({heroId.getNum(), outing});
+				outing = int3(-1);
+				keptVisit = {};
+				journeyDue = {};
+				journeyIntent = {};
+			}
+			else if(times >= (onRoute && !ownGate ? 2 : 4))
 			{
 				if(goalDropped == step - 1 && failedToday.count({heroId.getNum(), best.tile}))
 					return; // (a goal that does not ask failedToday: every step from here to the last would choose it and drop it again)
@@ -18653,6 +18694,8 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 					return 0;
 				return waiting * params.goldPerArmyValue * params.ferryFactor * armyFactor * reinforcementBoost(waiting);
 			}
+			if(gateSated.count({hero->id.getNum(), town->id}))
+				return 0;
 			double troops = townTroops(town, hero);
 			// (rally) the rally's hero waiting in this town's gate holds what the main hero comes for
 			if(params.rally && rally && isMain(hero) && town->id == musterTown && rally->waitTown == town->id)
