@@ -671,6 +671,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("lossInTroops", lossInTroops);
 	read("lossFit", lossFit);
 	read("fitLimit", fitLimit);
+	read("guardKinds", guardKinds);
 	read("breakoutLoss", breakoutLoss);
 	read("breakoutTowns", breakoutTowns);
 	read("breakoutLossLate", breakoutLossLate);
@@ -6512,6 +6513,15 @@ void AdventureAI::noteGuardFightEnd(bool won, double lostShare)
 			fight.win ? "forecast" : "forecast LOST,", fight.forecast, won ? "" : "LOST, ", real, before);
 }
 
+/// (guardKinds) what guards of this kind cost, over what the forecast says of the average one
+static double guardCostFactor(const CCreature & type)
+{
+	if(type.getBaseShots() > 0)
+		return 1.0;
+	const int speed = static_cast<int>(type.getBaseSpeed());
+	return speed <= 5 ? 0.55 : (speed <= 7 ? 0.85 : 1.6);
+}
+
 AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache) const
 {
 	// (fightForecast 2) The map shows a range ("a pack": 20 to 49). In 554 logged fights the real number
@@ -6590,11 +6600,13 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 		const double ratio = middle * seen.creature.toCreature()->getAIValue() / std::max(1.0, static_cast<double>(hero->getArmyStrength()));
 		result.share = std::min(1.0, params.lossFit * std::min(2.0, ratio) * std::sqrt(result.share + 0.006));
 	}
+	const double kind = params.guardKinds ? guardCostFactor(*seen.creature.toCreature()) : 1.0;
+	result.share = std::min(1.0, kind * result.share);
 	const double mana = 0.5 * (result.low.manaShare + result.high.manaShare); // the spell points the fight takes, priced like troops
 	const double limit = isMain(hero) ? std::min(0.6, params.maxLossShare + params.maxLossShareIdle * idleDays) : (leads(hero) ? params.maxLossShare : params.maxLossShareSecondary);
 	// (fitLimit) the limit was made for the simulated loss, the fitted one hardly ever comes near it
 	const double simulatedLimit = isMain(hero) ? params.fitLimit + limit - params.maxLossShare : limit;
-	if(result.share > limit || (params.fitLimit > 0 && simulated > simulatedLimit))
+	if(result.share > limit || (params.fitLimit > 0 && kind * simulated > simulatedLimit))
 	{
 		result.verdict = "costs too much";
 		return result;
