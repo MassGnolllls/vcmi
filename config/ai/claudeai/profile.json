@@ -182,7 +182,7 @@
 	"unite" : 1,
 	"uniteNear" : 0.08,
 	"uniteBase" : 0.12,
-	"uniteWeek" : 3, // (1 until package K50, 2 in K51, see groups 8 and 9)
+	"uniteWeek" : 2, // (1 until package K50, see group 8)
 	"uniteEnough" : 2.0,
 	"townFirst" : 2.5,
 	"reunite" : 0.25,
@@ -361,8 +361,10 @@
 	"swapLast" : 1,
 	"detourBack" : 1,
 	//        - losses: what a guard costs is fitted to 8,481 fights: a weak one half of what we reckoned, one as strong as we are
-	//          up to twice; the forecast knows breath and further heads; a dragon in a building waits until the army has grown
+	//          up to twice; the main hero still leaves a guard alone that would cost it more than 0.35 as reckoned; the forecast knows
+	//          breath and further heads; a dragon in a building waits until the army has grown
 	"lossFit" : 0.5,
+	"fitLimit" : 0.35,
 	"forecastReach" : 1,
 	"bankEarly" : 0.2,
 	//        - sieges: rounds and tower fire fitted to 222 real and staged sieges; no town with walls for more than half of the
@@ -398,8 +400,6 @@
 	//        - the first day: the main hero takes the troops of the second hero hired along: the enemy leads all of its troops in
 	//          one army from day 2 on
 	"hireFirst" : 2,
-	//        - the first day of a week: called home for what grows then, the main hero counts on what the build plan buys, whatever gold
-	//          there is today (uniteWeek 3, see above; until package K51 it forgot the call as soon as the town had spent its gold)
 	//        - the build plan: it counts the 500 gold a day of every Village Hall (until package K51 it did not know them)
 	"planHall" : 1,
 
@@ -430,7 +430,6 @@
 			"uniteStay" : 4.0,
 			"uniteStayNear" : 1,
 			"uniteFront" : 1.5,
-			"uniteWeek" : 2,
 			"readyCalled" : 1,
 			"awaitWorth" : 1,
 			"artKeep" : 1,
@@ -440,6 +439,10 @@
 			//          exploring
 			"vanished" : 2,
 			"homePrior" : 3.0,
+			//        - the enemy's new week: on its first day an enemy hero buys what grew in its towns and can strike the same day; two enemy
+			//          heroes that can join within a day count together
+			"foeWeek" : 0.8,
+			"foeJoin" : 1,
 			//        - the first day: small maps only: on larger ones no enemy is near that early, and the scout would set out later
 			"hireFirst" : 0,
 			//        - the build plan: what no building needs is sold on every map; how far ahead it looks on larger maps
@@ -459,6 +462,10 @@
 			//        - losses: limits are shares of the troops, also while gold is plentiful and the forecast prices troops up to twice
 			//          as high
 			"lossInTroops" : 1,
+			//        - as tested on large maps: without the rule of the new week and the limit of 0.35
+			"foeWeek" : 0,
+			"foeJoin" : 0,
+			"fitLimit" : 0,
 			//        - the enemy: a main army we beat no longer counts; signs that a town we know explains do not lead to another one
 			"foeBeaten" : 1,
 			"signTowns" : 1,

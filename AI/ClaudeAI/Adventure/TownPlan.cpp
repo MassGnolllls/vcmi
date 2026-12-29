@@ -551,6 +551,8 @@ void AdventureAI::updateBuildPlan()
 	const plan::Outcome outcome = planner.run(best, wanted);
 	planArmy.assign(outcome.army.begin(), outcome.army.begin() + std::min(planner.days, plan::MAX_DAYS));
 	planArmyDay = today;
+	if(const size_t first = 7 - (today - 1) % 7; today % 7 != 1 && first < planArmy.size())
+		weekGrowth = std::max(0.0, static_cast<double>(planArmy[first] - planArmy[first - 1]));
 
 	// ---- what it says for today, and what we go on from tomorrow
 	planItems.clear();

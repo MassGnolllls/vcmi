@@ -87,6 +87,10 @@ struct Threat
 	ObjectInstanceID hero;
 	std::vector<int3> portalFrom; ///< (enemyMobility) it was seen to use Town Portal: the gates of its owner's towns it may start from
 	bool jumps = false;           ///< (enemyMobility) it was seen to cross more than a march: Dimension Door or Fly
+	double spent = 0;             ///< (foeWeek) tiles it has walked before it starts from pos
+	bool gathered = false;        ///< (foeWeek, foeJoin) with troops it does not lead yet
+	double friends = 0;           ///< (foeJoin) what other heroes bring of its strength
+	int3 through{-1, -1, -1};     ///< (foeWeek) the town of ours it takes first: no danger to who stands in it
 	bool shutIn = false;          ///< (shutIn) it sits in a town of its own with our stronger main hero before the gate: its radius is halved
 };
 
@@ -387,6 +391,8 @@ private:
 	// ---- threats (fair: only enemy heroes we saw today or yesterday)
 	std::vector<Threat> threats;
 	void updateThreats();
+	void gatherThreats(); ///< (foeWeek, foeJoin) enemy heroes with what they can take along before they reach us
+	std::string gatheredNote; ///< what gatherThreats() last wrote to the log
 	/// Strongest enemy hero that might attack this tile before our next turn
 	/// Cautious: weak heroes also fear enemies seen up to three days ago, in a wider radius
 	double threatAt(const int3 & tile, ObjectInstanceID ignoreHero = ObjectInstanceID(), bool cautious = false) const;
@@ -1106,6 +1112,7 @@ private:
 	int planHeldDay = -100;
 	std::vector<float> planArmy;                                ///< (uniteWeek 2) all our troops as the plan has them grow, by days from its day on
 	int planArmyDay = -100;
+	double weekGrowth = 0; ///< (foeWeek) what the last plan before the first day of a week buys on that day
 	std::map<GameResID, int> planBought;                        ///< wood, ore ... that today's buildings lack and the plan pays for in gold
 	int planLogDay = -1;
 	int planThoroughDay = -1;

@@ -633,6 +633,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("reunite", reunite);
 	read("uniteNear", uniteNear);
 	read("uniteBase", uniteBase);
+	read("foeWeek", foeWeek);
+	read("foeJoin", foeJoin);
 	read("uniteWeek", uniteWeek);
 	read("townFirst", townFirst);
 	read("leadSwitch", leadSwitch);
@@ -667,6 +669,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("boatGuards", boatGuards);
 	read("lossInTroops", lossInTroops);
 	read("lossFit", lossFit);
+	read("fitLimit", fitLimit);
 	read("breakoutLoss", breakoutLoss);
 	read("breakoutTowns", breakoutTowns);
 	read("breakoutLossLate", breakoutLossLate);
@@ -6519,6 +6522,7 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 	// (riskCheck) what our cheaper fights cost below their forecast says nothing about a close one
 	const double scale = params.riskCheck && belowWorstCase ? std::max(1.0, result.calibration) : result.calibration;
 	result.share = 0.5 * (std::min(1.0, scale * result.low.lossShare) + std::min(1.0, scale * result.high.lossShare));
+	const double simulated = result.share;
 	if(params.lossFit > 0)
 	{
 		const double ratio = middle * seen.creature.toCreature()->getAIValue() / std::max(1.0, static_cast<double>(hero->getArmyStrength()));
@@ -6526,7 +6530,9 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 	}
 	const double mana = 0.5 * (result.low.manaShare + result.high.manaShare); // the spell points the fight takes, priced like troops
 	const double limit = isMain(hero) ? std::min(0.6, params.maxLossShare + params.maxLossShareIdle * idleDays) : (leads(hero) ? params.maxLossShare : params.maxLossShareSecondary);
-	if(result.share > limit)
+	// (fitLimit) the limit was made for the simulated loss, the fitted one hardly ever comes near it
+	const double simulatedLimit = isMain(hero) ? params.fitLimit + limit - params.maxLossShare : limit;
+	if(result.share > limit || (params.fitLimit > 0 && simulated > simulatedLimit))
 	{
 		result.verdict = "costs too much";
 		return result;
@@ -8289,6 +8295,87 @@ double AdventureAI::usualFoeArmy() const
 	return std::max(0.0, army - foeArmyBeaten);
 }
 
+void AdventureAI::gatherThreats()
+{
+	if(params.foeWeek <= 0 && !params.foeJoin)
+		return;
+	const auto known = perception.knownObjects();
+	const CGHeroInstance * leader = ownHero(mainHero);
+	std::vector<double> joined(threats.size(), 0.0);
+	if(params.foeJoin)
+		for(size_t i = 0; i < threats.size(); ++i)
+			for(const Threat & other : threats)
+			{
+				const Threat & t = threats[i];
+				const auto one = known.find(t.hero);
+				const auto two = known.find(other.hero);
+				if(other.hero != t.hero && t.age <= 2 && other.age <= 2 && one != known.end() && two != known.end() && one->second.owner == two->second.owner
+					&& enemyDistance(other.hero, other.pos, other.strength, t.pos, other.radius) <= other.radius)
+					joined[i] += other.strength;
+			}
+	std::vector<Threat> more;
+	std::string list;
+	for(size_t i = 0; i < threats.size(); ++i)
+	{
+		Threat & t = threats[i];
+		const auto object = known.find(t.hero);
+		if(object == known.end() || t.age > 2)
+			continue;
+		const PlayerColor owner = object->second.owner;
+		const double alone = t.strength;
+		t.strength += joined[i];
+		t.friends = joined[i];
+		t.gathered = joined[i] > 0;
+		const int turn = owner < me ? today + 1 : today; // (the players move in the order of their colours)
+		if(params.foeWeek > 0 && weekGrowth > 0 && turn > 1 && turn % 7 == 1)
+		{
+			const double fresh = params.foeWeek * weekGrowth * heroFactor(object->second);
+			bool inTown = false;
+			for(const auto & [id, town] : known)
+			{
+				if(town.type != Obj::TOWN || (town.owner != owner && town.owner != me))
+					continue;
+				if(town.visitablePos == t.pos)
+				{
+					inTown = inTown || town.owner == owner;
+					continue;
+				}
+				const double way = enemyDistance(t.hero, t.pos, alone, town.visitablePos, t.radius);
+				if(way > t.radius)
+					continue;
+				const auto * ours = town.owner == me ? ownTownById(id) : nullptr;
+				if(ours && (townLocal(ours) >= alone || (leader && leader->getVisitedTown() == ours)))
+					continue;
+				Threat after = t;
+				after.pos = town.visitablePos;
+				after.spent = way;
+				after.radius = t.radius - way;
+				after.reach = std::max(0.0, t.reach - way);
+				after.reachFull = std::max(0.0, t.reachFull - way);
+				after.strength += fresh;
+				after.gathered = true;
+				if(ours)
+					after.through = town.visitablePos;
+				more.push_back(after);
+			}
+			if(inTown)
+			{
+				t.strength += fresh;
+				t.gathered = true;
+			}
+		}
+		if(t.gathered)
+			list += boost::str(boost::format(" %.0f instead of %.0f at %s;") % t.strength % alone % t.pos.toString());
+	}
+	for(const Threat & t : more)
+		list += boost::str(boost::format(" %.0f from %s on, %.0f tiles;") % t.strength % t.pos.toString() % t.radius);
+	list = list.empty() ? list : boost::str(boost::format("day %d: enemy heroes with what they can take along:%s") % today % list);
+	if(!list.empty() && list != gatheredNote)
+		logAi->debug("FairAI %s %s", me.toString(), list);
+	gatheredNote = list;
+	threats.insert(threats.end(), more.begin(), more.end());
+}
+
 void AdventureAI::updateThreats()
 {
 	rememberStaticObjects();
@@ -8564,6 +8651,7 @@ void AdventureAI::updateThreats()
 		t.hero = seen.id;
 		threats.push_back(t);
 	}
+	gatherThreats();
 	// (shutIn) An enemy hero that sits in a town of its own while our main hero stands within a day's
 	// march of that town and is the stronger in the field (heroEdge): out against the main hero it
 	// loses, out anywhere else its town falls behind it. Half a day out and back by night is all it has.
@@ -10235,7 +10323,7 @@ std::optional<Target> AdventureAI::nightPlace(const CGHeroInstance * hero, const
 	{
 		const auto seen = known.find(t.hero);
 		if(t.age <= 2 && t.strength > tolerance(hero) * own && seen != known.end())
-			foes.emplace_back(&t, std::max(t.radius, reachEstimate(seen->second, true, false) * (1 + 0.5 * t.age)));
+			foes.emplace_back(&t, std::max(t.radius, reachEstimate(seen->second, true, false) * (1 + 0.5 * t.age) - t.spent));
 	}
 	const auto marches = [&](const int3 & tile)
 	{
@@ -11435,7 +11523,9 @@ double AdventureAI::threatAt(const int3 & tile, ObjectInstanceID ignoreHero, boo
 	double worst = 0;
 	for(const auto & t : threats)
 	{
-		if(t.hero == ignoreHero || t.strength <= worst)
+		// (foeJoin) the hero left out - the one we attack - brings nobody anything either
+		const double strength = ignoreHero.hasValue() ? t.strength - t.friends : t.strength;
+		if(t.hero == ignoreHero || strength <= worst || t.through == tile)
 			continue;
 		// (wardens) A warden judges by how far the enemy's army can really march: it leads a second
 		// army, and what catches it is the army that is stronger. (In the first probe game four wardens
@@ -11446,14 +11536,14 @@ double AdventureAI::threatAt(const int3 & tile, ObjectInstanceID ignoreHero, boo
 		// (cautious: as far as two more days of marching, eight tiles a day; with the old fixed reach both are the same)
 		double radius = wide ? std::max(t.radius, (reachView ? t.reachFull : t.reach) + 8.0 * t.age) : t.radius;
 		if(enemyDistance(t.hero, t.pos, t.strength, tile, radius) <= radius)
-			worst = t.strength;
+			worst = strength;
 		else
 		{
 			// (enemyMobility) a hero seen to use Town Portal starts its march from any gate of its owner's towns
 			for(const int3 & gate : t.portalFrom)
 				if(gate.z == tile.z && gate.dist2d(tile) <= t.reach && enemyDistance(t.hero, gate, t.strength, tile, t.reach) <= t.reach)
 				{
-					worst = t.strength;
+					worst = strength;
 					break;
 				}
 		}
@@ -17848,24 +17938,7 @@ double AdventureAI::nextGrowth(const CGTownInstance * town) const
 	// (uniteWeek 2) ... and no more than the build plan buys in all our towns on that day
 	const size_t then = static_cast<size_t>(days + std::max(0, today - planArmyDay));
 	if(params.uniteWeek >= 2 && today - planArmyDay <= 1 && then < planArmy.size())
-	{
-		const double planned = std::max(0.0, static_cast<double>(planArmy[then] - planArmy[then - 1]));
-		if(params.uniteWeek < 3)
-			return std::min(value, planned);
-		// (uniteWeek 3) ... but just that, whatever gold there is today: each town by what grows there
-		const auto grows = [](const CGTownInstance * place)
-		{
-			double worth = 0;
-			for(int level = 0; level < static_cast<int>(place->creatures.size()); ++level)
-				if(const auto & kinds = place->creatures[level].second; !kinds.empty())
-					worth += static_cast<double>(place->creatureGrowth(level)) * kinds.back().toCreature()->getAIValue();
-			return worth;
-		};
-		double all = 0;
-		for(const auto * place : perception.ownTowns())
-			all += grows(place);
-		return all > 0 ? planned * grows(town) / all : 0.0;
-	}
+		value = std::min(value, std::max(0.0, static_cast<double>(planArmy[then] - planArmy[then - 1])));
 	return value;
 }
 
@@ -27612,6 +27685,7 @@ void AdventureAI::planRace()
 		double army;
 		double reach;
 		int age;
+		double spent = 0;
 	};
 	std::vector<Runner> runners;
 	double biggest = 0;
@@ -27651,6 +27725,9 @@ void AdventureAI::planRace()
 			biggest = std::max(biggest, seen.army);
 		}
 	}
+	for(const Threat & t : threats)
+		if(const auto object = known.find(t.hero); t.gathered && object != known.end() && t.age <= params.raceMemory)
+			runners.push_back({t.hero, object->second.subtype.getNum(), t.pos, t.strength, t.strength / std::max(1.0, heroFactor(object->second)), reachEstimate(object->second, true), t.age, t.spent});
 	const double own = leader ? fieldStrength(leader) : 0.0;
 	const double edge = heroEdgeNow();
 	for(const auto * town : towns)
@@ -27663,7 +27740,7 @@ void AdventureAI::planRace()
 		{
 			if(r.strength <= local || r.strength < 0.7 * race.threat)
 				continue;
-			const double tiles = enemyDistance(r.id, r.pos, r.strength, town->visitablePos(), (params.raceHorizon + r.age + 0.5) * r.reach);
+			const double tiles = r.spent + enemyDistance(r.id, r.pos, r.strength, town->visitablePos(), (params.raceHorizon + r.age + 0.5) * r.reach);
 			if(!std::isfinite(tiles))
 				continue;
 			const double days = std::max(0.0, tiles / std::max(8.0, r.reach) - r.age) * (oneTownLeft ? 0.75 : 1.0); // (raceLast: it may be faster than we think)
