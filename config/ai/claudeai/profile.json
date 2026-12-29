@@ -364,9 +364,11 @@
 	"forecastReach" : 1,
 	"bankEarly" : 0.2,
 	//        - sieges: rounds and tower fire fitted to 222 real and staged sieges; no town with walls for more than half of the
-	//          army
+	//          army; walls without towers ask for a fifth more than an open field (at even strength with a tenth, a third of nine
+	//          such sieges was lost, and with it the army)
 	"siegeModel" : 3,
 	"siegeMost" : 0.5,
+	"siegeFort" : 1.2,
 	//        - without a town, or with the last one: it stays with one town as its goal and storms at bad odds only from the
 	//          fourth day on; no chase after a scout while an army marches on our town; the main hero and what stands in a town
 	//          hold it together
