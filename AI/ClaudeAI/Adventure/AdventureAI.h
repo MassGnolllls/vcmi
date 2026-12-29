@@ -518,6 +518,8 @@ private:
 	int homeGuardDay = -1;       ///< the last day a guard of the ring stood to be beaten
 	int ringOpenBefore = 0;      ///< (homeRing) accessible unseen tiles in the ring the main hero found on its last step
 	void planHomeRing();
+	std::vector<char> watchTiles; ///< (watchRing) the land from which the main hero can be attacked tonight
+	void planWatch();
 	bool inHomeRing(const int3 & tile) const;
 	const CGTownInstance * ownTownById(ObjectInstanceID id) const; ///< a town of ours by its id (nullptr once it is not ours)
 	// the strongest enemy army we have seen in the last days, wherever it stands (lastChance)
@@ -782,6 +784,11 @@ private:
 	bool isAlly(PlayerColor owner) const;
 	/// Multiplier for defenders behind the walls of our own town
 	double defenceWalls(const CGTownInstance * town) const;
+	double defenceWalls(const CGTownInstance * town, int level) const;
+	/// (wallsNow) the level its walls can have tonight, with what can still be built today
+	int wallsTonight(const CGTownInstance * town) const;
+	/// (wallsNow) the citadel or castle that lets the main hero hold a town the enemy's main army can reach by tomorrow
+	void raiseWalls();
 	/// Threat this hero accepts relative to its defence (main hero / others)
 	double tolerance(const CGHeroInstance * hero) const;
 	/// Strength the hero would defend with on this tile (own town: garrison and walls help)

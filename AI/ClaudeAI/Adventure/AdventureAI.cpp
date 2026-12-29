@@ -145,6 +145,18 @@ public:
 				}
 	}
 
+	/// only the unexplored tiles that are marked
+	RevealGrid(const CCallback & cb, const std::vector<char> & marked)
+	{
+		size = cb.getMapSize();
+		weights.assign(static_cast<size_t>(size.x) * size.y * size.z, 0.0f);
+		for(int z = 0; z < size.z; ++z)
+			for(int y = 0; y < size.y; ++y)
+				for(int x = 0; x < size.x; ++x)
+					if(const size_t i = index(x, y, z); marked[i] && !cb.isVisible(int3(x, y, z)))
+						weights[i] = 1.0f;
+	}
+
 	double count(const int3 & c, int r)
 	{
 		if(r != cachedRadius)
@@ -387,6 +399,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("threatToleranceSecondary", threatToleranceSecondary);
 	read("defenceWallsFort", defenceWallsFort);
 	read("defenceWallsCitadel", defenceWallsCitadel);
+	read("wallsWorth", wallsWorth);
+	read("wallsNow", wallsNow);
 	read("fleeGain", fleeGain);
 	read("finishFlight", finishFlight);
 	read("clearDoors", clearDoors);
@@ -411,6 +425,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("shelterRisk", shelterRisk);
 	read("standFast", standFast);
 	read("antiOscillation", antiOscillation);
+	read("detourBack", detourBack);
 	read("boats", boats);
 	read("townDefenceValue", townDefenceValue);
 	read("retreatValue", retreatValue);
@@ -451,6 +466,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("baitStacks", baitStacks);
 	read("scouts", scouts);
 	read("scoutsFirst", scoutsFirst);
+	read("watchRing", watchRing);
+	read("watchDays", watchDays);
 	read("roadSigns", roadSigns);
 	read("roadLoss", roadLoss);
 	read("roadWeek", roadWeek);
@@ -939,6 +956,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("smallWar", smallWar);
 	read("planSell", planSell);
 	read("planHall", planHall);
+	read("planFront", planFront);
 	read("hirePlan", hirePlan);
 	read("planForeign", planForeign);
 	read("uniteDetour", uniteDetour);
@@ -2016,6 +2034,7 @@ void AdventureAI::playTurn()
 		const auto * hb = ownHero(b);
 		return (ha ? ha->getTotalStrength() : 0) > (hb ? hb->getTotalStrength() : 0);
 	};
+	planWatch();
 	std::set<ObjectInstanceID> scouted; // (scoutsFirst) moved before the main hero
 	if(params.scoutsFirst)
 	{
@@ -2075,6 +2094,7 @@ void AdventureAI::playTurn()
 		mainBestValueToday = 0;
 		const double armyGold = static_cast<double>(main->getArmyStrength()) * params.goldPerArmyValue;
 		playHero(mainHero);
+		planWatch();
 		const auto * after = ownHero(id);
 		// (breakout 3) a slack day: nothing the hero went for was worth a tenth of its army
 		if(mainBestValueToday < std::clamp(params.breakoutSlack * armyGold, 3000.0, 8000.0))
@@ -4959,6 +4979,10 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 					return;
 				break;
 			}
+		// (detourBack) it has what it turned aside for: the goals it put off for that count again
+		if(params.detourBack && (best.object.hasValue() || best.description == "explore") && abandonedToday.count(heroId)
+			&& (atSite || hero->visitablePos() == best.tile || (best.object.hasValue() && !perception.visibleObject(best.object) && cb->isVisible(best.tile))))
+			abandonedToday.erase(heroId);
 		if(const auto * town = hero->getVisitedTown())
 		{
 			if((params.watchGate & 2) && isMain(hero) && best.description == "home" && town->tempOwner == me
@@ -10609,7 +10633,9 @@ std::optional<Target> AdventureAI::duelTarget(const CGHeroInstance * hero, const
 	duelHome[hero->id] = today;
 	const auto holds = [&](const CGTownInstance * place)
 	{
-		return defenceAt(hero, place->visitablePos()) + static_cast<double>(recruitableValue(place, spendable()[GameResID::GOLD])) * defenceWalls(place);
+		const double stands = defenceAt(hero, place->visitablePos()) + static_cast<double>(recruitableValue(place, spendable()[GameResID::GOLD])) * defenceWalls(place);
+		const int level = wallsTonight(place);
+		return level == place->fortLevel() ? stands : stands / defenceWalls(place) * defenceWalls(place, level);
 	};
 	// (leaveTown) the safe tile, or else the one furthest from the enemy, that was found for it before (addTarget "retreat", "flee")
 	const auto escape = [&]() -> std::optional<Target>
@@ -11975,9 +12001,106 @@ void AdventureAI::dumpKnowledge() const
 
 double AdventureAI::defenceWalls(const CGTownInstance * town) const
 {
-	if(town->fortLevel() >= CGTownInstance::CITADEL)
+	return defenceWalls(town, town->fortLevel());
+}
+
+double AdventureAI::defenceWalls(const CGTownInstance * town, int level) const
+{
+	if(params.wallsWorth > 0)
+	{
+		if(level < CGTownInstance::CITADEL)
+			return 1.0;
+		// keep, towers and moat take the same health from every army: half as much is it worth against one of 45,000
+		const double share = 1.0 / (1.0 + std::pow(std::max(raceMainStrength, oppositionHeroes) / 45000.0, 1.5));
+		return 1.0 + (level >= CGTownInstance::CASTLE ? 1.3 : 0.65) * share;
+	}
+	if(level >= CGTownInstance::CITADEL)
 		return params.defenceWallsCitadel;
-	return town->fortLevel() >= CGTownInstance::FORT ? params.defenceWallsFort : 1.0;
+	return level >= CGTownInstance::FORT ? params.defenceWallsFort : 1.0;
+}
+
+int AdventureAI::wallsTonight(const CGTownInstance * town) const
+{
+	const int level = town->fortLevel();
+	if(!params.wallsNow || level < CGTownInstance::FORT || level >= CGTownInstance::CASTLE)
+		return level;
+	const BuildingID next = level == CGTownInstance::FORT ? BuildingID::CITADEL : BuildingID::CASTLE;
+	const auto & buildings = town->getTown()->buildings;
+	const auto building = buildings.find(next);
+	if(building == buildings.end())
+		return level;
+	const EBuildingState state = cb->canBuildStructure(town, next);
+	if(state != EBuildingState::ALLOWED && state != EBuildingState::NO_RESOURCES)
+		return level;
+	// paid from all we have, what is missing bought at the market
+	const ResourceSet have = cb->getResourceAmount();
+	const ResourceSet & price = building->second->resources;
+	int64_t gold = price[GameResID::GOLD];
+	const IMarket * market = resourceMarket();
+	for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+	{
+		const int lack = res == GameResID::GOLD ? 0 : price[res] - have[res];
+		if(lack <= 0)
+			continue;
+		int give = 0;
+		int get = 0;
+		if(!market || !market->getOffer(GameResID::GOLD, res, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0)
+			return level;
+		gold += static_cast<int64_t>((lack + get - 1) / get) * give;
+	}
+	return gold <= have[GameResID::GOLD] ? level + 1 : level;
+}
+
+void AdventureAI::raiseWalls()
+{
+	const CGHeroInstance * leader = ownHero(mainHero);
+	if(!params.wallsNow || !leader)
+		return;
+	for(const TownRace & race : races)
+	{
+		const auto * town = ownTownById(race.town);
+		const double allowed = raceAllowed(race);
+		if(!town || !race.mainArmy || allowed > 1.0)
+			continue;
+		const int level = wallsTonight(town);
+		if(level == town->fortLevel())
+			continue;
+		if(leader->getVisitedTown() != town)
+		{
+			const auto paths = computePaths(leader, false);
+			const CGPathNode * node = paths->getPathInfo(town->visitablePos());
+			if(!node || !node->reachable() || node->cost > allowed)
+				continue;
+		}
+		const BuildingID next = level == CGTownInstance::CITADEL ? BuildingID::CITADEL : BuildingID::CASTLE;
+		const ResourceSet & price = town->getTown()->buildings.at(next)->resources;
+		const double own = fieldStrength(leader);
+		const int64_t gold = spendable()[GameResID::GOLD];
+		const double local = race.local / defenceWalls(town);
+		const double left = local - static_cast<double>(recruitableValue(town, gold)) + static_cast<double>(recruitableValue(town, std::max<int64_t>(0, gold - price[GameResID::GOLD])));
+		if((own + local) * defenceWalls(town) >= race.threat || (own + left) * defenceWalls(town, level) < race.threat)
+			continue;
+		if(!cb->getResourceAmount().canAfford(price))
+		{
+			const IMarket * market = resourceMarket();
+			for(GameResID res : LIBRARY->resourceTypeHandler->getAllObjects())
+			{
+				const int lack = res == GameResID::GOLD ? 0 : price[res] - cb->getResourceAmount(res);
+				int give = 0;
+				int get = 0;
+				if(lack <= 0 || !market || !market->getOffer(GameResID::GOLD, res, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0)
+					continue;
+				cb->trade(market->getObjInstanceID(), EMarketMode::RESOURCE_RESOURCE, GameResID(GameResID::GOLD), res, (lack + get - 1) / get * give);
+				gateway.waitTillFree();
+			}
+		}
+		if(cb->canBuildStructure(town, next) != EBuildingState::ALLOWED)
+			continue;
+		logAi->info("FairAI %s day %d: building %s in %s: %.0f can be there in %.1f days, %s (%.0f) and the town (%.0f) hold with it", me.toString(), today,
+			town->getTown()->buildings.at(next)->getNameTranslated(), town->getNameTranslated(), race.threat, race.arrival, leader->getNameTranslated(), own, left);
+		cb->buildBuilding(town, next);
+		gateway.waitTillFree();
+	}
 }
 
 double AdventureAI::tolerance(const CGHeroInstance * hero) const
@@ -20505,6 +20628,9 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 	// ---- exploration
 	// on campaign land that was hidden again counts like land never seen: that is where a town with a Cover of Darkness lies
 	RevealGrid revealGrid(*cb, perception.staleTiles(), campaign(hero) || !seek.empty() ? 1.0 : params.staleTileWeight);
+	std::optional<RevealGrid> watchGrid; // (watchRing)
+	if(!watchTiles.empty() && !leads(hero) && !heavy(hero))
+		watchGrid.emplace(*cb, watchTiles);
 	double tileValue = params.explorationTileValue;
 	{
 		RevealGrid & grid = revealGrid;
@@ -20874,6 +21000,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 						if(!exitsUnseen.empty() && scout && !leads(hero) && std::any_of(exitsUnseen.begin(), exitsUnseen.end(), [&](const auto & exit)
 							{ return exit.second.z == tile.z && std::max(std::abs(exit.second.x - tile.x), std::abs(exit.second.y - tile.y)) <= 3; }))
 							value += params.exitLookValue;
+						if(watchGrid)
+							value += params.watchRing * watchGrid->count(tile, radius);
 						if(std::any_of(claims.begin(), claims.end(), [&](const auto & claim)
 							{ return claim.first.z == tile.z && claim.first.dist2d(tile) <= params.scoutSpreadTiles && claim.second <= node->cost + 0.1; }))
 							value *= params.scoutSpread;
@@ -27546,7 +27674,8 @@ void AdventureAI::planRace()
 			race.plan = 1;
 		else if(leader && own >= edge * race.threat)
 			race.plan = 2;
-		else if(leader && (params.raceJoint > 0 ? own * defenceWalls(town) + local >= (towns.size() == 1 ? params.raceJoint : 1.0) * race.threat : own * defenceWalls(town) >= race.threat))
+		else if(const double walls = defenceWalls(town, raceAllowed(race) <= 1.0 ? wallsTonight(town) : town->fortLevel()); leader
+			&& (params.raceJoint > 0 ? own * walls + local >= (towns.size() == 1 ? params.raceJoint : 1.0) * race.threat : own * walls >= race.threat))
 			race.plan = 3;
 		else
 			race.plan = 4;
@@ -27666,6 +27795,47 @@ bool AdventureAI::nearHome(const int3 & tile)
 		return false;
 	const size_t i = (static_cast<size_t>(tile.z) * size.y + tile.y) * size.x + tile.x;
 	return i < homeNear.size() && homeNear[i];
+}
+
+void AdventureAI::planWatch()
+{
+	// (watchRing) the unseen land from which an army as strong as the main hero's could reach it tonight: around the
+	// place where it stands, and around the one it gets to today on its way to its goal
+	watchTiles.clear();
+	const CGHeroInstance * leader = ownHero(mainHero);
+	if(params.watchRing <= 0 || !leader)
+		return;
+	std::vector<int3> places{leader->visitablePos()};
+	if(const auto goal = currentGoal.find(leader->id); goal != currentGoal.end() && cb->isInTheMap(goal->second) && leader->movementPointsRemaining() > 0)
+	{
+		const auto paths = computePaths(leader, false);
+		const CGPathNode * node = paths->getPathInfo(goal->second);
+		while(node && node->reachable() && node->turns > 0 && node->theNodeBefore)
+			node = node->theNodeBefore;
+		if(node && node->reachable())
+			places.push_back(node->coord);
+	}
+	const int3 size = cb->getMapSize();
+	const double maxTiles = params.watchDays * std::max(12.0, leader->movementPointsLimit(true) / 100.0);
+	watchTiles.assign(static_cast<size_t>(size.x) * size.y * size.z, 0);
+	for(const int3 & place : places)
+	{
+		ReachMap reach;
+		computeReach(reach, place, fieldStrength(leader), maxTiles);
+		for(size_t i = 0; i < reach.tiles.size() && i < watchTiles.size(); ++i)
+			if(reach.tiles[i] >= 0 && reach.tiles[i] <= maxTiles)
+				watchTiles[i] = 1;
+	}
+	if(logAi->isDebugEnabled())
+	{
+		int unseen = 0;
+		for(int z = 0; z < size.z; ++z)
+			for(int y = 0; y < size.y; ++y)
+				for(int x = 0; x < size.x; ++x)
+					unseen += watchTiles[(static_cast<size_t>(z) * size.y + y) * size.x + x] && !cb->isVisible(int3(x, y, z));
+		logAi->debug("FairAI %s day %d: the main hero at %s, by tonight at %s: an army like it could come from %d tiles, %d of them unseen", me.toString(), today,
+			places.front().toString(), places.back().toString(), static_cast<int>(std::count(watchTiles.begin(), watchTiles.end(), 1)), unseen);
+	}
 }
 
 void AdventureAI::planHomeRing()
@@ -28376,6 +28546,7 @@ void AdventureAI::manageTowns(bool endOfTurn)
 	}
 	if(!endOfTurn && params.campRecruit > 0)
 		recruitAtFront();
+	raiseWalls();
 	auto buildOrder = perception.ownTowns();
 	// After the decisive battle, deny surviving scouts an easy recapture.
 	// No assumption about unseen towns. Limit this investment to the first

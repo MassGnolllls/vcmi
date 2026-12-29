@@ -356,8 +356,10 @@
 	"mustPickLead" : 1,
 	//        - ways out: how strong the guards of random maps are
 	"guardNumbers" : 1,
-	//        - the main hero's time: it takes a hero's only stack in exchange for its weakest
+	//        - the main hero's time: it takes a hero's only stack in exchange for its weakest; a goal put off for something beside
+	//          the way counts again once that is done (until package K51 the rest of the day was lost to it)
 	"swapLast" : 1,
+	"detourBack" : 1,
 	//        - losses: what a guard costs is fitted to 8,481 fights: a weak one half of what we reckoned, one as strong as we are
 	//          up to twice; the forecast knows breath and further heads; a dragon in a building waits until the army has grown
 	"lossFit" : 0.5,
@@ -369,6 +371,11 @@
 	"siegeModel" : 3,
 	"siegeMost" : 0.5,
 	"siegeFort" : 1.2,
+	//        - our own walls as measured in 654 battles: a fort is worth nothing to an army inside, a citadel up to 1.65 times the
+	//          troops, a castle up to 2.3 times; one of the two goes up at once when the enemy's main army can be at the gate
+	//          tomorrow and the main hero holds the town only with it
+	"wallsWorth" : 1,
+	"wallsNow" : 1,
 	//        - without a town, or with the last one: it stays with one town as its goal and storms at bad odds only from the
 	//          fourth day on; no chase after a scout while an army marches on our town; the main hero and what stands in a town
 	//          hold it together
@@ -391,8 +398,11 @@
 	//        - the first day: the main hero takes the troops of the second hero hired along: the enemy leads all of its troops in
 	//          one army from day 2 on
 	"hireFirst" : 2,
-	//        - the build plan: it counts the 500 gold a day of every Village Hall (until package K51 it did not know them)
+	//        - the build plan: it counts the 500 gold a day of every Village Hall (until package K51 it did not know them), and on
+	//          small maps what is there on the days the main hero fetches troops weighs more: planned anew every day, the plan put
+	//          purchases off day after day
 	"planHall" : 1,
+	"planFront" : 40,
 
 	// --- 10. What the size of the map changes: every section holds from that width on (72: medium maps and larger).
 	"sizes" :

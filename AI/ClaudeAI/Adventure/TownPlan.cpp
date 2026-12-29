@@ -52,6 +52,10 @@ void AdventureAI::updateBuildPlan()
 	planner.days = smallWar ? params.smallAhead : war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
 	planner.ripeDay = war ? 1 : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
 	planner.endWeight = smallWar ? params.smallEnd : war ? 2 : 7;
+	// (planFront) the main hero is at home, or comes for the growth of the new week: what is there today goes along
+	const auto * leader = ownHero(mainHero);
+	const bool fetched = today % 7 == 1 || (today > 7 && today % 7 == 2) || (leader && leader->getVisitedTown());
+	planner.frontWeight = smallWar && fetched ? params.planFront : 0;
 	planner.mayWait = war || params.planWait > 0;
 	planner.maySell = params.planSell >= 2 || (params.planSell > 0 && small);
 	planner.least = params.planLeast;
@@ -539,6 +543,28 @@ void AdventureAI::updateBuildPlan()
 					order.wait.assign(towns.size(), 0);
 					starts.push_back(order);
 				}
+		// (planFront) a marketplace in every town at once: the more of them stand, the better the rates
+		for(size_t i = 0; planner.frontWeight > 0 && towns.size() > 1 && i < plain; ++i)
+		{
+			plan::Order order = starts[i];
+			bool any = false;
+			for(size_t t = 0; t < towns.size(); ++t)
+			{
+				const auto & buildings = planner.factions[state.towns[t].faction].buildings;
+				const size_t b = std::find_if(buildings.begin(), buildings.end(), [](const auto & building) { return building.market; }) - buildings.begin();
+				if(b == buildings.size() || ((state.towns[t].built | state.towns[t].closed) & (1ull << b)))
+					continue;
+				auto & items = order.items[t];
+				items.erase(std::remove(items.begin(), items.end(), static_cast<uint8_t>(b)), items.end());
+				items.insert(items.begin(), static_cast<uint8_t>(b));
+				order.hold[t] |= 1ull << b;
+				any = true;
+			}
+			order.keep = {{10, 0, 5, 0, 0, 0}};
+			order.wait.assign(towns.size(), 0);
+			if(any)
+				starts.push_back(order);
+		}
 	}
 
 	// (thorough when a town has joined us and on the first day of a week - once a day)
