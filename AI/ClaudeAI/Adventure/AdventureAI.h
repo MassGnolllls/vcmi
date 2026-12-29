@@ -496,6 +496,7 @@ private:
 		bool mainArmy = false;       ///< the enemy's main army (a raider otherwise)
 		bool guarded = false;        ///< (townGuards) a hero of ours holds the town against the raider
 		int age = 0;                 ///< (raceTrack) days since we saw that army
+		double prize = 0;            ///< (foeHomeless) what an enemy without a town would find for sale here within a week
 		int plan = 0;                ///< 1 the town's own means (a raider), 2 the main hero meets it, 3 the main hero behind the walls, 4 the town cannot be held
 	};
 	std::vector<TownRace> races;
@@ -503,6 +504,8 @@ private:
 	mutable int raceBoundDay = -1;              ///< the day the main hero last left a target aside for a race
 	mutable int raceBoundCount = 0;
 	std::map<ObjectInstanceID, int> takenDay; ///< (enterTown) the day we last took this town from an enemy
+	std::map<ObjectInstanceID, PlayerColor> takenFrom; ///< (foeHomeless) ... and from whom
+	bool foeHomeless = false; ///< (foeHomeless) an enemy we took a town from in the last seven days is not known to have another
 	bool raceHolds = false;                                            ///< (dayTrip) a race sets the main hero a time to be back
 	struct RaceTime
 	{

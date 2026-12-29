@@ -1004,6 +1004,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("realDetour", realDetour);
 	read("meetDetour", meetDetour);
 	read("raceLast", raceLast);
+	read("foeHomeless", foeHomeless);
 	read("uniteEnoughDays", uniteEnoughDays);
 	read("exitLook", exitLook);
 	read("exitLookValue", exitLookValue);
@@ -5022,7 +5023,10 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				if(before == objectBefore.end() || before->second.owner == me)
 					continue;
 				if(isEnemy(before->second.owner))
+				{
 					takenDay[town->id] = today;
+					takenFrom[town->id] = before->second.owner;
+				}
 				// (enterTown) whoever takes a guarded town still stands before its gate
 				if(hero->getVisitedTown() || town->getVisitingHero()
 					|| town->visitablePos().z != hero->visitablePos().z || town->visitablePos().dist2dSQ(hero->visitablePos()) > 2)
@@ -19416,10 +19420,12 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 		// gone, and ended the day one tile outside the gate - job 043, game 3.)
 		if(raceLeashes.size() > 1)
 		{
-			auto primary = std::min_element(raceLeashes.begin(), raceLeashes.end(), [](const RaceLeash & x, const RaceLeash & y)
+			auto primary = std::min_element(raceLeashes.begin(), raceLeashes.end(), [this](const RaceLeash & x, const RaceLeash & y)
 			{
 				if(x.race->mainArmy != y.race->mainArmy)
 					return x.race->mainArmy;
+				if(foeHomeless && x.allowed == y.allowed && x.race->prize != y.race->prize)
+					return x.race->prize > y.race->prize;
 				if(x.race->arrival != y.race->arrival)
 					return x.race->arrival < y.race->arrival;
 				return x.own < y.own;
@@ -27750,11 +27756,18 @@ void AdventureAI::planRace()
 {
 	races.clear();
 	oneTownLeft = params.raceLast > 0 && townsPeak >= 2 && perception.ownTowns().size() == 1;
-	if(!params.race || (params.raceUntil > 0 && today > params.raceUntil && !oneTownLeft))
+	const auto known = perception.knownObjects();
+	foeHomeless = params.foeHomeless && std::any_of(takenFrom.begin(), takenFrom.end(), [&](const auto & taken)
+	{
+		return today - takenDay[taken.first] <= 7 && std::none_of(known.begin(), known.end(), [&](const auto & entry)
+		{
+			return entry.second.type == Obj::TOWN && entry.second.owner == taken.second;
+		});
+	});
+	if(!params.race || (params.raceUntil > 0 && today > params.raceUntil && !oneTownLeft && !foeHomeless))
 		return;
 	const CGHeroInstance * leader = ownHero(mainHero);
 	const auto towns = perception.ownTowns();
-	const auto known = perception.knownObjects();
 	// the strongest enemy army seen in the last days, wherever it is (lastChance: which town it covers)
 	raceMainId = ObjectInstanceID();
 	raceMainStrength = 0;
@@ -27845,7 +27858,7 @@ void AdventureAI::planRace()
 			const double tiles = r.spent + enemyDistance(r.id, r.pos, r.strength, town->visitablePos(), (params.raceHorizon + r.age + 0.5) * r.reach);
 			if(!std::isfinite(tiles))
 				continue;
-			const double days = std::max(0.0, tiles / std::max(8.0, r.reach) - r.age) * (oneTownLeft ? 0.75 : 1.0); // (raceLast: it may be faster than we think)
+			const double days = std::max(0.0, tiles / std::max(8.0, r.reach) - r.age) * (oneTownLeft || foeHomeless ? 0.75 : 1.0); // (raceLast: it may be faster than we think)
 			if(days > params.raceHorizon)
 				continue;
 			if(r.strength > race.threat)
@@ -27863,6 +27876,10 @@ void AdventureAI::planRace()
 		}
 		if(race.threat <= 0)
 			continue;
+		if(foeHomeless)
+			for(size_t level = 0; level < town->creatures.size(); ++level)
+				if(!town->creatures[level].second.empty())
+					race.prize += (town->creatures[level].first + town->creatureGrowth(static_cast<int>(level))) * town->creatures[level].second.back().toCreature()->getAIValue();
 		for(const auto & [guard, post] : townGuards)
 			race.guarded = race.guarded || (post.first == town->id && ownHero(guard) != nullptr);
 		if(!race.mainArmy)
