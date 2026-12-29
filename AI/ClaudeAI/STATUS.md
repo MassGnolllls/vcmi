@@ -1,6 +1,6 @@
 # Claude AI – Stand je Vorschlag
 
-Stand: 29.12.2026, 00:45. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
+Stand: 29.12.2026, 06:50. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
 `claude/evaluierung-fairai-stronghold-2026-12-23.md`). Die Kürzel (K1, A4, T3 …) stammen von dort.
 
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
@@ -48,6 +48,12 @@ Verkauf brachliegender Rohstoffe, Belagerungen ab 1,15. Bestätigt gegen K40 auf
 **Seit 29.12.2026 00:45** (ebenfalls Gruppe 7): das Paket „K50" – Mut statt Vorsicht: Angriff ab Gleichstand, fremde Heere niedriger eingeschätzt,
 früher zur Heimat des Gegners, seltener an eine Stadt gebunden, und der Fehler „aus dem Tor und gleich zurück" behoben. Gegen K42 auf unberührten
 Karten 26 : 20 (46 Partien, Kriterium knapp erfüllt); siehe Abschnitt „28.12.2026 – Den Haupthelden schützen".
+
+**Seit 29.12.2026 06:50** (Gruppen 8 und 9 des Profils): das Paket „K51" – Vorsprung nutzen und M absichern. Burgen mit schwacher Besatzung werden
+gestürmt statt belagert, knappe Angriffe auf eine Castle unterlassen, der Weg zur Startstadt des Gegners führt durch Wachen, Gates und Monolithen, die Wegfehler von
+Kurieren und Spähern sind behoben, und der Hauptheld flieht nicht mehr aus Belagerungen, die er gewinnen kann; auf M (Abschnitt `sizes`) greift der Hauptheld bis zu sieben Tage entfernte Städte an und übernachtet unterwegs nicht in
+Reichweite eines stärkeren Gegners. Auf S gegen Nullkiller2 + BattleAI 44 : 4 und auf frischen Karten 47 : 1, gegen Nullkiller2 + MMAI 47 : 1, gegen
+FairAI V170 22 : 1 : 1; auf M gegen FairAI V170 21 : 0 : 3, gegen Nullkiller2 läuft die Prüfung noch. Siehe Abschnitt „29.12.2026 – Vorsprung nutzen und M absichern".
 
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
@@ -792,7 +798,8 @@ macht er zuerst alles, wovon er heute zurück ist; der Rückweg wird mit den Kos
 ### Punkt 2 (Besatzung in eroberten Städten, Turmfeuer): kleiner Hebel
 
 - Eroberte Städte nimmt fast immer der gegnerische Hauptheld zurück (auf M 44 von 49). Eine Besatzung, die ihn aufhält, wäre das halbe Heer.
-- Untätig im Turmfeuer: 812 von 813 Belagerungen seit K42 sind in Ordnung (`siegeFire 2`).
+- Untätig im Turmfeuer: Vor Citadels und in Partien gegen sich selbst sind 812 von 813 Belagerungen seit K42 in Ordnung (`siegeFire 2`). Vor einer Castle stimmt
+  das nicht, siehe den nächsten Abschnitt.
 
 ### M, K42 gegen FairAI V170 (Zufallskarten 72×72, `rm1`, Startwert 9500; nach 17 von 48 Partien angehalten)
 
@@ -801,6 +808,155 @@ gegen 1,0; Heldenstufe 10,4 gegen 9,4. Im Feld gewann unser Hauptheld 20 von 21 
 13 von 15 (verloren bei 0,96 und 1,33); unter 1,5-facher Stärke kostete eine Burg 52 bis 88 % des Heeres. Der Hauptheld verbringt 47 % der
 Tage 1 bis 42 ohne Kampf und ohne Fund, 11 von 41 Tagesmärschen gehen heim, um Truppen zu holen. Die erste neutrale Stadt sieht er an Tag 7
 bis 33.
+
+## 29.12.2026 – Vorsprung nutzen und M absichern (Paket K51)
+
+**Auftrag:** Punkt 2 (Vorsprung nutzen: Besatzungen, „nicht untätig im Turmfeuer") und Punkt 3 (M absichern). Dazu das Wort des Nutzers von
+01:22: Jede neue Fassung wird nicht nur gegen FairAI geprüft, sondern auch gegen Nullkiller2 + MMAI und Nullkiller2 + BattleAI.
+
+**Vorweg ein Messfehler, behoben 01:25:** Hieß der Gegner „Nullkiller2+…", gab `run_tournament.py` auch unserer Seite die BattleAI statt der
+eigenen Kampf-KI. Betroffen waren nur Läufe dieser Nacht; sie sind verworfen. Die Zahlen von K42 (137 von 144) sind richtig gemessen.
+
+### Burgen: unsere Suche wartete im Turmfeuer (`siegeOverrun 0.2`)
+
+Punkt 2 des Auftrags war zu schnell abgehakt. Gegen sich selbst belagert die KI fast nie eine ausgebaute Burg, gegen Nullkiller2 ständig:
+K50 verlor dort 7 von 31 Angriffen auf eine Castle, bei 3- bis 10-facher Übermacht. Die eigene Suche rechnet zwei Runden voraus und wartet vor
+der Mauer auf einen besseren Augenblick, während die Türme schießen. VCMIs BattleAI schickt alles auf einmal hinein und verliert die Hälfte.
+Seitdem spielt sie unsere Truppen, solange die Verteidiger höchstens ein Fünftel unseres Heeres wert sind; darüber bleibt die Suche besser.
+
+| S gegen Nullkiller2 + BattleAI, dieselben 48 Partien (`rt8`, Startwert 9600) | gewonnen : verloren | Angriffe auf eine Castle ab 5-facher Stärke |
+|---|---|---|
+| K50 | 43 : 5 | 18, davon 3 verloren, Verlust im Mittel 35 % |
+| K50 mit Sturmregel (Test B1, vorab festgelegt) | **48 : 0** | 27, keiner verloren, Verlust im Mittel 13 % |
+
+### Fehler, die beim Durchsehen verlorener Partien auffielen
+
+| Schalter | Fehler |
+|---|---|
+| `homeSteady` | Der bedrohte Hauptheld lief einen Schritt heim und denselben Schritt zurück, tagelang |
+| `clearDoors` | Eigene Helden, die abends auf einem Monolith oder Gate stehen, sperren den Weg für alle. Auf M fand der Hauptheld deshalb an 42 Morgen in 28 Partien keinen Weg nach Hause |
+| `courierDone` | Kuriere liefen nach der Übergabe tagelang neben dem Haupthelden her |
+| `wayChain` | Zwei Späher hintereinander im Pass: keiner konnte ausweichen, der Hauptheld stand |
+| `siegeAfter` | Angriff auf eine Burg, obwohl ein Heer, das den Rest schlägt, einen Tag daneben steht |
+| `huntDoors` | „Kein Weg zur Stadt des Gegners": Der Weg durch ein unbekanntes Gate oder einen Monolith zählte nicht als Weg |
+| `uniteWeek 2` | Vor Wochenbeginn ging der Hauptheld heim, um das neue Wachstum zu holen, obwohl der Bauplan das Gold für das Capitol zurücklegte: 26 von 29 solchen Wegen in Woche 1 brachten weniger als ein Drittel der erwarteten Truppen |
+
+### M gegen FairAI: warum Partien verloren gehen
+
+(Auf den Karten `rm2` 19 gewonnen, 10 verloren, 10 offen nach 39 Partien; auf `rm1` 12 : 3.)
+
+1. **Knappe Angriffe auf eine Castle.** 1.042 protokollierte Belagerungen mit Heeren ab 5.000: Bei 1,15- bis 1,5-facher Stärke fielen
+   41 von 42 Citadels (Verlust 46 %), aber nur 8 von 20 Castles (Verlust 83 %); ab 1,5-facher Stärke 45 von 51. In sieben der zehn nicht
+   gewonnenen Partien steckt ein solcher Angriff. → `siegeEdgeCastle 1.5`
+2. **`strikeDays 3.5`** hält den Hauptheld davon ab, die bekannte Startstadt anzugreifen: Auf M liegt sie im Mittel 4,2 Tage entfernt
+   (62 Morgen in 17 von 28 Partien, bei der 1,95-fachen der verlangten Stärke). → `strikeDays 7` auf M
+3. **Gestellt vom bekannten stärkeren Gegner.** 35 Hauptheere gingen in 66 M-Partien an einen Angreifer verloren. In 20 Fällen stand er abends
+   höchstens 12 Felder entfernt, und wir kannten seine Stärke (Schätzung im Mittel 3 % unter der Wahrheit). Meist lief der Hauptheld
+   seit Tagen „nach Hause", quer durch die Reichweite des Gegners. → `safeNights`
+4. **Wege.** An den Tagen 15 bis 28 gehen 35 % der Bewegung des Haupthelden nach Hause, um Truppen zu holen (FairAI: 26 %), und noch
+   einmal so viel zurück. Ein Drittel dieser Wege wird unterwegs abgebrochen.
+
+### Der Weg zur Startstadt des Gegners (`huntTolls 2`, `uniteHunt`, `homePrior`)
+
+**Ein Fehler, der auch K50 auf S betraf:** Auf dem Weg zur vermuteten Startstadt verglich die KI zwei Wege, einen um alle Wachen herum und einen
+durch alle hindurch. War die erste Wache des zweiten Weges zu teuer, hieß es „kein Weg weiter" und drei Tage Pause, auch wenn ein dritter Weg
+nur an Wachen vorbeiführte, die nichts kosten (vorhergesagter Verlust 0 bis 16). In 48 von 87 Partien auf S gegen Nullkiller2 kam das
+mindestens einmal vor. Mit `huntTolls` wird der Weg geplant wie ein Angriff auf eine bekannte Stadt: Jede Wache hat den Preis ihres Kampfes,
+unbekannte Gates und Monolithen zählen als Türen, und die erste Wache, Tür oder unbekannte Stelle auf diesem Weg ist das nächste Ziel.
+Stufe 2 nimmt von allen wahrscheinlichen Orten den mit der höchsten Aussicht je Tag Weg; neues Land zählt als Fortschritt.
+
+**`uniteHunt`:** Einen Tag vor der Stadt des Gegners wurde der Hauptheld vier Tage nach Hause gerufen, um Truppen zu holen. Solange er nicht
+schwächer ist als der Gegner und die Stadt näher liegt als das eigene Zuhause, bleibt er dabei.
+
+**`homePrior`:** Wo auf einer Zufallskarte für zwei die andere Startstadt liegt, weiß ein erfahrener Spieler ungefähr: 0,3 bis 0,6 Kartenbreiten von
+der eigenen, rund ein Sechstel der Breite vom Rand, auf der Ebene und auf dem Boden, die zu ihrer Stadt gehören (gemessen an 162 Karten). Der so
+geratene Ort liegt ab Tag 8 auf drei von vier geprüften Karten im Mittel 4 bis 9 Felder neben der wahren Stadt, auf der vierten 14 bis 21.
+
+**Solo-Läufe** (gegen die untätige EmptyAI, M, 43 Tage, rund 170 Partien) taugen nur, um Fehler zu finden: Einzelne Karten streuen um 20 Tage. Und was
+dort hilft, kann im Ernstfall schaden: `homePrior` fand die Stadt dort früher, in echten Partien stand der Hauptheld dann mit zu schwachem Heer davor.
+
+### Kuriere ruhten, während der Gegner neu rüstete (`restTowns`)
+
+`restSupply 3` lässt ab Tag 28 keinen Kurier mehr gehen, solange der Hauptheld dreimal so stark ist wie jeder gesehene Held des Gegners. Gezählt
+werden aber nur Helden, die wir gesehen und nicht geschlagen haben. Nach einem Sieg wächst das nächste Heer in einer Stadt, die wir nicht sehen.
+In 65 Partien auf M galt die Regel an 23 % der Abende ab Tag 28. An vier Fünfteln davon hatte der Gegner noch eine Stadt, sein stärkster Held führte
+dann im Mittel 54.500 gegen unsere 88.200, dreifach überlegen waren wir wirklich nur in 22 % der Fälle, und 36.600 Truppen warteten in unseren Städten.
+Ab jetzt ruhen Kuriere erst, wenn kein Gegner mehr eine Stadt hat.
+
+### Frühe Kämpfe um einen Black Tower (`bankEarly`)
+
+Auf der M-Karte 91002 griff der Hauptheld in 11 von 11 Partien an Tag 3 oder 4 den roten Drachen eines Black Tower an, für 2.250 Gold und ein kleines
+Artefakt: vorhergesagt 26 % des Heeres, verloren 40 bis 50 %. In 17 solchen Kämpfen bis Tag 14 lag der Verlust bei 22 % statt vorhergesagter 13 %.
+
+### Hauptheld gegen Hauptheld auf M
+
+189 Schlachten mit mindestens 8.000 auf beiden Seiten (71 Partien gegen FairAI), nach dem wahren Verhältnis der Stärke:
+
+| Wir greifen an bei | Schlachten | gewonnen | eigener Verlust |
+|---|---|---|---|
+| unter 1,0 | 12 | 17 % | 80 % |
+| 1,0 bis 1,2 | 16 | 75 % | 62 % |
+| 1,2 bis 1,6 | 23 | 96 % | 39 % |
+| ab 1,6 | 82 | 99 % | 9 % |
+
+Mittelgroße Heere (15.000 bis 80.000), die wir angreifen, sind im Mittel 10 bis 15 % stärker als geschätzt (`foeShare 0.33`); deshalb geschehen die zwölf
+Angriffe unter 1,0 überhaupt.
+
+### Vergleich f4 auf M gegen FairAI (`rm2`, Startwert 9700, 47 Partien, alle mit den Änderungen oben)
+
+32 gewonnen, 2 verloren, 13 offen: Sieganteil 0,82. Auf denselben Startplätzen (0, 3, 4, 7, je 32 Partien) 0,750 statt 0,594 im Vergleich davor.
+Verlorene Hauptheere: 5 in 43 Partien (0,12 je Partie), vorher 35 in 66 (0,53); FairAI verlor 1,23 je Partie. Das ist vor allem das Nachtlager
+(`safeNights`). Acht Fassungen spielten dieselben Karten, sieben weitere Änderungen waren darin je zur Hälfte an und aus (± = ein Standardfehler):
+
+| Änderung | Sieganteil | eigene Truppen an Tag 28 | Folge |
+|---|---|---|---|
+| Wachen vor unbekanntem Land als Auswege (`exits`) | −0,13 ± 0,13 | −12 % ± 5 % | entfernt |
+| Nächstes Heer des Gegners nach einem Sieg kleiner geschätzt, Ziele nach Nähe zur Hauptstadt (`foe`) | +0,03 | −10 % ± 5 % | entfernt |
+| Lohnende Umwege auf dem Weg zu den Truppen (`uniteBudget`) | −0,13 ± 0,13 | −5 % ± 5 % | offen, Schalter aus |
+| Startstadt des Gegners aus der Lage der eigenen geraten (`homePrior`, `uniteHunt`) | +0,03 | −6 % ± 5 % | offen, Schalter aus |
+| Truppen erst holen, wenn es sich lohnt (`uniteCalm`) | +0,03 | +1 % (Tag 42: +13 % ± 9 %) | offen, Schalter aus |
+| Reichweite der gegnerischen Helden aus beobachteten Wegen (`nightReach 4`) | +0,03 | −9 % ± 5 % | Schalter bleibt aus |
+| Helden auch dann anheuern, wenn das Gold für Truppen gebraucht wird (`hirePlan 0`) | +0,03 | −7 % ± 5 % | es bleibt bei 1 |
+
+Ins Profil kommen für M und größer (Abschnitt `sizes`): `strikeDays 7`, `safeNights 1.1`.
+
+### Aus den Prüfungen: was noch behoben wurde und was nicht
+
+* **Ohne eigene Stadt sammelt der Hauptheld nicht mehr ein** (`townless`, k51_nk2b_s/30): Nach dem Verlust der einzigen Stadt hat er sieben Tage. An Tag 5
+  stand er mit 17.222 zwei Felder vor der Stadt des Gegners (11.642), aber die Regel „was unbewacht in der Nähe liegt, wird zuerst genommen" leerte seine
+  Zielliste. Übrig blieb die Suche nach der Stadt über unbekanntes Land, und die führte ihn drei Tage lang zwischen zwei Feldern vor dem Tor hin und her.
+* **Kleine Heere vor einer Castle: keine Änderung.** In k51_nk2b_s/37 stand an Tag 12 ein Heer von 26.227 mit nur 1.691 Lebenspunkten (Moral −2) elf Runden
+  vor einer Castle mit 7.591 Verteidigern und wurde von den Türmen erschossen. Die Vermutung, kleine Heere sollten auch bei mehr als einem Fünftel
+  Verteidigern stürmen, hielt nicht: 36 echte Belagerungen, auf 1.000 bis 2.000 Lebenspunkte verkleinert und mit gleichen Würfeln nachgespielt, kosteten
+  im Sturm 60 % des Heeres (72 % gewonnen), mit der eigenen Suche 48 % (92 % gewonnen). Dieselbe Belagerung noch einmal gespielt wurde gewonnen.
+* **Der Hauptheld floh aus Schlachten, die nicht verloren waren** (`siegeFlee 0.6`, seit K40; behoben in der letzten Fassung n37). Die Regel „eine verlorene
+  Belagerung verlassen, um den Helden zu retten" rechnete zweimal falsch: Jeder Stack, von dem noch eine einzige Kreatur lebte, zählte in seiner
+  Anfangsstärke, und Angriff und Verteidigung der beiden Helden zählten gar nicht. In 95 geprüften Partien gegen FairAI (24 S, 71 M) verließ er zwölf Belagerungen, und
+  gerade die großen zu Unrecht: k51_fair_m/8 an Tag 49, 95 und 119 (119.000, 215.000 und 206.000 Truppen gegen 155.000, 265.000 und 329.000, nach Heldenwerten
+  1,2 bis 1,4 zu 1 für uns), k51_fair_s/10 an Tag 66 (85.000 im ersten Zug), f4 an Tag 73 (76.000 übrig gegen 55.000). Jedes Mal war das Hauptheer weg und
+  der Gegner fast unversehrt. Gegen Nullkiller2 auf S kam es in 144 Partien einmal vor, und dort zu Recht. Nachgestellt (56 echte Belagerungen mit ähnlich starken
+  Heeren, ohne Flucht gespielt): Wo die berichtigte Rechnung am Anfang mindestens Gleichstand sieht, wurden 49 von 50 gewonnen; von denen, die unter 0,6 fielen,
+  keine von dreien. Die Schwelle bleibt. Auf M (k51_fair_m, 20 Partien) waren alle vier verlorenen eigenen Angriffe
+  mit mindestens 15.000 auf beiden Seiten solche Fluchten; die übrigen 38 hat er gewonnen. **Folge für später:** `siegeEdgeCastle 1.5` stammt aus Belagerungen,
+  in denen diese Fluchten mitzählten. Nachgestellt fielen 13 von 14 Castles schon bei 0,8- bis 1,4-facher Stärke (nach dieser Rechnung, die Mauern mitgezählt); die Schwelle gehört neu gemessen.
+
+### Prüfung der fertigen Fassung (Ziele vorab festgelegt 05:29, 06:17 und 06:33, Karten unberührt, beide Sitze, höchstens 140 Tage)
+
+| Gegner | Karten | Partien | gewonnen : verloren : offen | Ziel |
+|---|---|---|---|---|
+| Nullkiller2 + BattleAI | S, `rt7`, Startwert 9607 | 48 | 44 : 4 : 0 | mindestens 44 |
+| Nullkiller2 + MMAI | S, `rt7`, Startwert 9607 | 48 | 47 : 1 : 0 | mindestens 42 |
+| Nullkiller2 + BattleAI | S, `rt9`, Startwert 9609 | 48 | 47 : 1 : 0 | mindestens 44 |
+| FairAI V170 | S, `rt9`, Startwert 9609 | 24 | 22 : 1 : 1 | höchstens 2 verloren |
+| FairAI V170 | M, `rm3`, Startwert 9703 | 24 | 21 : 0 : 3 | Sieganteil mindestens 0,70 |
+| Nullkiller2 + BattleAI | M, `rm3`, Startwert 9703 | 24 | läuft | mindestens 21 gewonnen |
+| Nullkiller2 + MMAI | M, `rm3`, Startwert 9703 | 24 | läuft | mindestens 20 gewonnen |
+
+Welche Fassung was spielte: Die ersten beiden Läufe hatten den Abschnitt für M und die Korrektur „ohne eigene Stadt" noch nicht; auf sechs S-Partien spielt die
+fertige Fassung Zug für Zug wie sie, und mit ausgeschalteten Neuerungen wie K50. Die Berichtigung der Flucht (06:35) kam nach den S-Läufen und nach M gegen
+FairAI. Sie wirkt nur in Partien, in denen unser Held eine Belagerung verlässt; deshalb wurden genau diese mit der fertigen Fassung noch einmal gespielt. Auf S wurde aus einer
+der beiden Niederlagen gegen FairAI eine offene Partie, sonst blieb jedes Ergebnis gleich. FairAI spielt als Gegner mit den Grundwerten ihres Codes (V170). Verfehlt M gegen
+Nullkiller2 sein Ziel, kommt der Abschnitt `sizes` wieder heraus.
 
 ## Warum Partien offen bleiben (24.12.2026 abends)
 

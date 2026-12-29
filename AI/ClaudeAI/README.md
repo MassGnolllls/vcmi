@@ -19,7 +19,8 @@ purpose. The log lines keep the prefixes `FairAI ...` and `FairBattleAI: ...` so
 - **Play profile as a readable file:** `config/ai/claudeai/profile.json` (a copy is built into the
   library). Layers: profile -> `CAI_PARAMS` (environment) -> the arena's per-player parameters.
   `"useProfile": 0` leaves the profile out. Unknown parameter names are errors in the log.
-  The profile's section `"factions"` holds what a town plays differently, as data.
+  The profile's section `"sizes"` holds what counts on larger maps only (`"72"`: from 72 tiles width on),
+  its section `"factions"` what a town plays differently, as data.
 - **Fixes (on):** a battle in a town without a fort is played by our own search (`fieldTowns`);
   Bloodlust goes to units that fight hand to hand, Precision to shooters (`casterTargets`); the
   draw for random blessings is repeatable; what the simulator knows beyond plain damage belongs to

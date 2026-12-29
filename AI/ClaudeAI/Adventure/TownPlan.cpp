@@ -544,6 +544,8 @@ void AdventureAI::updateBuildPlan()
 	const plan::Order best = planner.search(starts, tries, static_cast<uint32_t>(today * 7919 + me.getNum()));
 	const bool wanted = logAi->isDebugEnabled() && planLogDay != today;
 	const plan::Outcome outcome = planner.run(best, wanted);
+	planArmy.assign(outcome.army.begin(), outcome.army.begin() + std::min(planner.days, plan::MAX_DAYS));
+	planArmyDay = today;
 
 	// ---- what it says for today, and what we go on from tomorrow
 	planItems.clear();

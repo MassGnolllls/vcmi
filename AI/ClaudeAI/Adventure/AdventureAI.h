@@ -69,6 +69,7 @@ struct SimSwitches;
 }
 
 class Perception;
+class KnownObjects;
 class FairAIGateway;
 struct ObservedObject;
 struct ObservedStack;
@@ -415,6 +416,7 @@ private:
 	void updateResourcePlan();
 	double scarcity(GameResID res) const;
 	std::set<ObjectInstanceID> heroesLastTurn;
+	std::set<std::pair<int, ObjectInstanceID>> siegeAfterLog; ///< (siegeAfter) once a day and town
 	std::map<ObjectInstanceID, int> townGainedDay;        ///< (townHeroes) town of ours -> the day it became ours (the first towns: long ago)
 	std::map<ObjectInstanceID, ObjectInstanceID> postOf;  ///< (townHeroes) hero -> the town of ours it is moving to
 	std::map<ObjectInstanceID, int> postSince;            ///< (townHeroes) hero -> the day it reached the town it moved to
@@ -546,6 +548,7 @@ private:
 		std::optional<int3> deliveryStage; ///< A safe overnight stop off the direct route, never a permission to enter the gate.
 		int holdDay = -1;     ///< (courierHolds) the last day it stayed on the road because there was no way ...
 		int holds = 0;        ///< ... and how many days in a row
+		int metDay = -1;      ///< (courierDone) the last day it met the leader
 		bool upgrading = false; ///< (supplyUpgrade) `town` is where its troops are upgraded; it goes there once in a run
 		bool arts = false;    ///< (artRun) it brings artifacts
 		ObjectInstanceID breach; ///< (openRoad) the guard it beats first, to get out
@@ -564,6 +567,7 @@ private:
 	bool supplyUnderWay() const;                                ///< is any run on the road?
 	void focusSupply(ObjectInstanceID courier);                 ///< makes the run of this courier the one being looked at
 	void planSupplyRuns();
+	void logWaitingTroops() const;                              ///< what waits in our towns for the main hero, and why no courier takes it
 	struct Comer
 	{
 		ObjectInstanceID id;
@@ -595,14 +599,19 @@ private:
 		int3 tile = int3(-1, -1, -1);
 		double mass = 0;  ///< how much of what the signs say lies within four tiles of it
 		double total = 0;
+		double prior = 0; ///< (homePrior) the part of the total that needs no sign
 		int signs = 0;
 		bool valid() const { return tile.x >= 0; }
 	};
 	BaseGuess baseGuess;    ///< (baseHunt) ... as of baseGuessDay
 	int baseGuessDay = -1;
 	int3 baseHuntPlace = int3(-1, -1, -1); ///< (baseHunt) the place the main hero is on its way to ...
+	double baseHuntDays = 1e9;  ///< (huntTolls) days that were left to it at the last look
+	int baseHuntLand = 0;       ///< (huntTolls) tiles of the map we had seen when it last got nearer
+	std::map<int3, int> huntWalls; ///< (huntTolls) tiles on the way to it that the hero could not enter: until which day they count as rock
 	double baseHuntLeft = 1e9;  ///< ... the fewest days that were left to it
 	int baseHuntGain = -100;    ///< ... and the day on which that was so
+	size_t baseHuntDoors = 0;   ///< (huntDoors) ... and how many gates and monoliths we had used by then
 	std::vector<std::pair<int3, int>> baseGivenUp; ///< (baseHunt) places it does not get to: until which day they do not count
 	int strikePause = -1;                   ///< (strike) no strike before this day: there was no way that could be paid
 	ObjectInstanceID strikeTown;            ///< (strike) the town the main hero goes for ...
@@ -614,7 +623,15 @@ private:
 	int strikeWhy = -1;                     ///< (strikeHold) told once a day why a strike is over
 	bool strikeHome(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target, double sure = 0); ///< (strike) straight to the enemy's town, through the guards that can be paid for; sure: only when it is this many times as strong as that asks for
 	bool huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target, bool homeless = false); ///< (baseHunt) the next stretch of the way to that place, or the guard that bars it
-	BaseGuess guessBase() const; ///< (baseHunt) where in the land we have not seen the enemy's home most likely lies
+	std::map<ObjectInstanceID, double> huntPrices(const CGHeroInstance * hero, double own, std::map<ObjectInstanceID, double> * losses = nullptr) const; ///< (huntTolls) what each guard costs on the way, in tiles, < 0: a wall
+	void nearGuess(const CGHeroInstance * hero, double own, const std::vector<double> & mass); ///< (huntTolls) of the likely places the one that is worth the way first
+	double huntWay(const CGHeroInstance * hero, const CPathsInfo & paths, const int3 & place, double own, Target & next); ///< (huntTolls) days to that place with every guard at its price, and the next thing to do on the way (next.score 0: nothing)
+	BaseGuess guessBase(std::vector<double> * likely = nullptr) const; ///< (baseHunt) where in the land we have not seen the enemy's home most likely lies (likely: ... for every tile)
+	std::vector<double> foeHomePrior() const; ///< (homePrior) for every tile how likely the enemy's home is there, before any sign of it
+	void updateFoeHome();
+	double foeHomeAt(const int3 & tile) const; ///< (homePrior) how likely the enemy's home is to be seen from there, 1: from the best place
+	std::vector<float> foeHomeNear; ///< (homePrior) ... for every tile, as of foeHomeDay
+	int foeHomeDay = -1;
 	double raidersNear(const CGTownInstance * town) const; ///< (raiderGuard) what holds that town against the small enemy heroes about, in troops behind its walls
 	double leaveCheapest(ObjectInstanceID heroId, const CGTownInstance * town, double need); ///< the hero leaves its cheapest creatures until the town holds so much; returns what it holds
 	void guardAgainstRaiders(ObjectInstanceID courier, const CGTownInstance * town); ///< (raiderGuard) a loaded courier leaves a small garrison
@@ -749,7 +766,8 @@ private:
 	/// validation mode (FAI_CHECK_REACH): unexplored land blocks and our towns do not stop the walk,
 	/// so that the result can be compared with the game's pathfinder for one of our own heroes
 	/// \p tolls (strike): what passing a known monster costs, in tiles, < 0: it cannot be passed - instead of \p strength; the way back is kept as well
-	void computeReach(ReachMap & reach, const int3 & from, double strength, double maxTiles, bool validation = false, const std::map<ObjectInstanceID, double> * tolls = nullptr) const;
+	void computeReach(ReachMap & reach, const int3 & from, double strength, double maxTiles, bool validation = false, const std::map<ObjectInstanceID, double> * tolls = nullptr, bool doors = false) const;
+	bool endUnknown(ObjectInstanceID id, const KnownObjects & known) const; ///< a gate or a two-way monolith of which we have seen no other end
 	void checkReachAgainstEngine(const CGHeroInstance * hero);
 	mutable std::map<std::pair<int, int3>, ReachMap> reachCache;
 	/// teleporter -> its channel, remembered while we see it (static, so it stays valid)
@@ -770,6 +788,8 @@ private:
 	int breakoutLogDay = -1;
 	int lookBehindLogDay = -1;
 	std::set<ObjectInstanceID> fledToday;       ///< heroes that fled from a threat today: they do not turn round for home the same day
+	int safeNightLog = -1;                      ///< (safeNights) one line a day
+	std::set<ObjectInstanceID> marchingHome;    ///< (homeSteady) heroes that set out for home today because nothing in reach is safe
 	int mainSlackDays = 0;                   ///< (breakout 3) days in a row on which the main hero found nothing worth its army to do
 	double mainBestValueToday = 0;           ///< (breakout 3) the most valuable target the main hero went for today (ways out not counted)
 	int breakoutPauseUntil = 0;              ///< (breakout 2) no ways out are forced before this day: one has just been opened
@@ -786,7 +806,11 @@ private:
 	std::set<ObjectInstanceID> pendingCollectors; ///< secondary heroes not yet given their turn today
 	/// Strength our hero is expected to lose to moat and arrow towers before the walls fall
 	double siegeOverhead(const CGHeroInstance * hero, int fortLevel) const;
+	bool townsHold(const CGHeroInstance * hero) const;                  ///< (uniteEnoughDays) no known town of theirs falls to this hero
 	double siegeDanger(const CGHeroInstance * hero, double defenders, int fortLevel) const; ///< (siegeModel) what the defenders of a town with these walls are worth against this hero's army, in field strength
+	double siegeEdgeAt(int fortLevel) const; ///< (siegeEdge, siegeEdgeCastle) how many times what siegeDanger asks our field strength must be before these walls
+	double siegeRest(double own, double defenders, int fortLevel, double danger) const; ///< (siegeModel 2) the share of our army left after a siege of a town that asks for `danger`
+	double threatOutside(const int3 & town) const; ///< (siegeAfter) the strongest enemy hero who can be at that town the next day, whoever stands in it now left out
 	void rememberStaticObjects();
 
 	// ---- what we know about enemy heroes (fair: battles we fought, the thieves' guild, their class)
@@ -854,6 +878,7 @@ private:
 	std::map<int, int> defeatedDay;             ///< hero type -> day we beat it
 	int decisiveVictoryDay = -1;                ///< the day we beat what was the strongest enemy army we knew of
 	double oppositionHeroes = 0; ///< strongest enemy hero seen in the last three weeks (0: none)
+	double seenHeroes = 0; ///< the same without what foePrior reckons with
 	double hiddenMain = 0;        ///< strongest of those we cannot see today: it may sit in a town (parameter townAmbush)
 	std::vector<int3> ambushTowns; ///< enemy towns we know of
 	bool ambushCounts = true;     ///< (townAmbush) false while targets are collected for a hero with next to nothing to lose
@@ -910,6 +935,17 @@ private:
 	/// expected loss (gold) of attacking an enemy hero in the open field, by simulating the battle with
 	/// the hero's estimated attack and defence on its troops; -1: leave it alone (parameter heroForecast)
 	double heroFightLoss(const CGHeroInstance * hero, const ObservedObject & enemy, double * shareOut = nullptr) const;
+	/// (safeNights) the way to the refuge ends today where an enemy that beats this hero can reach it: a better place for the night, or `wait` where it stands
+	std::optional<Target> nightPlace(const CGHeroInstance * hero, const CPathsInfo & paths, const int3 & refuge, bool & wait);
+	/// (awaitTroops) what couriers and the rally's hero within that many days bring to this hero; `source`: the one to go and meet
+	double loadUnderWay(const CGHeroInstance * hero, const CPathsInfo & paths, ObjectInstanceID * source = nullptr) const;
+	/// the share of its army an attack on this enemy hero or town is likely to cost the hero; negative: not known or nobody there
+	double battleBill(const CGHeroInstance * hero, const ObservedObject & object) const;
+	/// (massFirst) puts off costly battles until the troops on their way are here, and sends the main hero to meet them
+	void massBeforeBattle(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets);
+	std::set<ObjectInstanceID> putOff; ///< (massFirst) whom the main hero does not attack today
+	int massSince = -1;                ///< (massFirst) the day it began to wait ...
+	int massDay = -1;                  ///< ... and the last day it did
 	/// (heroDuel) owner's rule 1 of 5.12.2026: the enemy hero to attack today, or the town to go home to
 	std::optional<Target> duelTarget(const CGHeroInstance * hero, const CPathsInfo & paths, std::vector<Target> & targets, bool & stay);
 	std::optional<Target> shelterDetour(const CGHeroInstance * hero, const CPathsInfo & paths, const int3 & home, bool & stay) const;
@@ -1010,6 +1046,8 @@ private:
 	std::map<ObjectInstanceID, BuildingID> planToday;           ///< what goes up today
 	ResourceSet planHeld;                                       ///< what is kept back for the buildings of the next days
 	int planHeldDay = -100;
+	std::vector<float> planArmy;                                ///< (uniteWeek 2) all our troops as the plan has them grow, by days from its day on
+	int planArmyDay = -100;
 	std::map<GameResID, int> planBought;                        ///< wood, ore ... that today's buildings lack and the plan pays for in gold
 	int planLogDay = -1;
 	int planThoroughDay = -1;
@@ -1350,7 +1388,9 @@ private:
 	/// Moves the hero one step towards `tile`. Returns false if no step could be made.
 	bool stepTowards(const CGHeroInstance * hero, const int3 & tile, const CPathsInfo & paths);
 	/// (passOwn) `blocker`, a hero of ours standing on the way of `mover`, steps off that way; true if it moved
-	bool makeWay(const CGHeroInstance * blocker, const CGHeroInstance * mover, const CGPath & way, int laneSteps = 0);
+	bool makeWay(const CGHeroInstance * blocker, const CGHeroInstance * mover, const CGPath & way, int laneSteps = 0, int behind = 0);
+	/// (clearDoors) heroes of ours that ended their day on a monolith or a gate step off it before anybody plans the day
+	void clearDoors();
 	bool makingWay = false; ///< a hero is being moved aside: its steps do not ask others to make way in turn
 	std::set<int3> wedgedToday; ///< (passOwn) tiles where a hero of ours stands that could not step aside today: no way past it today
 	bool madeWay = false;   ///< the last step moved another hero out of the way (progress, though the hero itself stands where it stood)

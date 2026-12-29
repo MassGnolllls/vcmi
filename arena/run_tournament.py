@@ -249,7 +249,9 @@ def play_match(args, match_id: int, map_name: str, ai_red, ai_blue: str, seed: i
             ai_args += ["--ai", label.partition("+")[0]]
         if any("+" in label for label in labels):
             for label in labels:
-                ai_args += ["--arena-battle-ai", label.partition("+")[2] or "BattleAI"]
+                # without "+" an AI keeps its own combat module; Nullkiller2 has none
+                own = label if label in ("FairAI", "ClaudeAI") else "BattleAI"
+                ai_args += ["--arena-battle-ai", label.partition("+")[2] or own]
     cmd = [args.client, "--headless", "--testmap", map_name, *ai_args,
            "--arena-result", str(result_file),
            "--arena-max-days", str(getattr(args, "max_days", 120)),

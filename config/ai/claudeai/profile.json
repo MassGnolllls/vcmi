@@ -182,7 +182,7 @@
 	"unite" : 1,
 	"uniteNear" : 0.08,
 	"uniteBase" : 0.12,
-	"uniteWeek" : 1,
+	"uniteWeek" : 2, // (1 until package K50, see group 8)
 	"uniteEnough" : 2.0,
 	"townFirst" : 2.5,
 	"reunite" : 0.25,
@@ -322,7 +322,45 @@
 	//          that is a match for it (raceFree), and finishes a trip that leaves time for the way back into the town (dayTrip)
 	"dayTrip" : 1,
 
-	// --- 8. What a town plays differently, by the name the game gives the player's own town. Read after
+	// --- 8. Lessons of games against other AIs (package K51, 29.12.2026). Against itself this AI hardly ever storms a full
+	//        castle and never meets an army like Nullkiller2's; these entries come from games lost against Nullkiller2 and
+	//        FairAI, each looked at one by one. Figures and tests: STATUS.md, 29.12.2026.
+	//        - castles: up to a fifth of our strength behind the walls VCMI's BattleAI storms at once, our own search waited
+	//          in the towers' fire (48 : 0 instead of 43 : 5 on the same 48 games against Nullkiller2 + BattleAI); a Castle is
+	//          attacked from 1.5 times what it asks for on (8 of 20 fell below that), and not when an army that beats what
+	//          would be left stands a day away
+	"siegeOverrun" : 0.2,
+	"siegeEdgeCastle" : 1.5,
+	"siegeAfter" : 0.5,
+	//        - defects on the road: heroes of ours step off gates and monoliths in the morning and make way for the main hero
+	//          one after the other; couriers go back to work once they have delivered; a threatened main hero does not turn
+	//          round every other step
+	"clearDoors" : 1,
+	"wayChain" : 2,
+	"courierDone" : 1,
+	"homeSteady" : 1,
+	//        - the way to the enemy's home is planned like a strike, with every guard on it at the price of the fight and with
+	//          the doors whose other end we do not know; before, a guard too dear on one way meant there was no way at all
+	"huntDoors" : 1,
+	"huntTolls" : 2,
+	//        - troops: the main hero goes home for the new week's growth only as far as the build plan buys it (uniteWeek), and
+	//          couriers rest only once no enemy has a town left: their next army grows where we do not see it (restTowns)
+	"restTowns" : 1,
+
+	// --- 9. What the size of the map changes: every section holds from that width on (72: medium maps and larger).
+	"sizes" :
+	{
+		// Medium maps. The enemy's home lies four to six days away there (3.5 was the limit for a march on it), and the main hero does not
+		// spend a night on its way where an enemy hero 1.1 times as strong can reach it: 5 main armies lost in 43 games, before
+		// it was 35 in 66
+		"72" :
+		{
+			"strikeDays" : 7,
+			"safeNights" : 1.1
+		}
+	},
+
+	// --- 10. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town
 	//        belongs here as data, not into the code as a test of the town's name.
 	"factions" :

@@ -1237,7 +1237,9 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	fallback->initBattleInterface(ENV, CB, preferences);
 
 	Params params;
-	params.loadOverrides(playerID.getNum(), startFaction(env && env->game() ? env->game()->getStartInfo() : nullptr, playerID));
+	const auto * game = env ? env->game() : nullptr;
+	const int3 mapSize = game ? game->getMapSize() : int3(0, 0, 0);
+	params.loadOverrides(playerID.getNum(), startFaction(game ? game->getStartInfo() : nullptr, playerID), std::max(mapSize.x, mapSize.y));
 	spellSearch = params.spellSearch != 0;
 	spellMode = params.spellSearch;
 	manaShare = params.manaShare;
@@ -1295,6 +1297,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeFire = params.siegeFire;
 	siegeCommit = params.siegeCommit;
 	siegeFlee = params.siegeFlee;
+	siegeOverrun = params.siegeOverrun;
 	siegeApproach = params.siegeApproach;
 	siegePath = params.siegePath;
 	siegeStorm = params.siegeStorm;
@@ -2479,6 +2482,33 @@ std::optional<BattleAction> FairBattleAI::siegeWallShot(const BattleID & battleI
 	return shot;
 }
 
+bool FairBattleAI::overrunsTown(const BattleID & battleID)
+{
+	const auto battle = cb->getBattle(battleID);
+	if(siegeOverrun <= 0 || side != BattleSide::ATTACKER || !walled(*battle))
+		return false;
+	double own = 0;
+	double foe = 0;
+	for(const auto * unit : battle->battleGetAllStacks(false))
+	{
+		if(unit->alive() && !unit->hasBonusOfType(BonusType::SIEGE_WEAPON))
+			(unit->unitSide() == side ? own : foe) += static_cast<double>(unit->getCount()) * unit->unitType()->getAIValue();
+	}
+	// Decided once: our own search finishes a siege it has begun better than a storm late in the battle does.
+	if(!overrunJudged)
+	{
+		overrunJudged = true;
+		overrunning = foe <= siegeOverrun * own;
+		logAi->debug("FairAI %s: siege: %s - defenders %.0f, our army %.0f", playerID.toString(), overrunning ? "storm" : "no storm", foe, own);
+	}
+	else if(overrunning && foe > 1.75 * siegeOverrun * own)
+	{
+		overrunning = false;
+		logAi->debug("FairAI %s: siege, round %d: the storm is broken off - defenders %.0f, our army %.0f", playerID.toString(), battle->battleGetRound(), foe, own);
+	}
+	return overrunning;
+}
+
 double FairBattleAI::siegeOutlook(const BattleID & battleID) const
 {
 	const auto battle = cb->getBattle(battleID);
@@ -2488,22 +2518,33 @@ double FairBattleAI::siegeOutlook(const BattleID & battleID) const
 	double health = 0;
 	double foes = 0;
 	int walkers = 0;
+	const CGHeroInstance * enemyHero = nullptr;
 	for(const auto * unit : battle->battleGetAllStacks(false))
 	{
 		if(!unit->alive() || unit->isTurret() || unit->hasBonusOfType(BonusType::SIEGE_WEAPON))
 			continue;
-		const double value = static_cast<double>(unit->getTotalHealth()) / std::max<double>(1.0, unit->getMaxHealth()) * unit->creatureId().toCreature()->getAIValue();
+		const double value = static_cast<double>(unit->getAvailableHealth()) / std::max<double>(1.0, unit->getMaxHealth()) * unit->creatureId().toCreature()->getAIValue();
 		if(unit->unitSide() != side)
 		{
 			foes += value;
+			enemyHero = battle->battleGetOwnerHero(unit);
 			continue;
 		}
 		own += value;
-		health += static_cast<double>(unit->getTotalHealth());
+		health += static_cast<double>(unit->getAvailableHealth());
 		walkers += !unit->hasBonusOfType(BonusType::FLYING) && !unit->isShooter() ? 1 : 0;
 	}
 	if(foes <= 0 || own <= 0 || health <= 0)
 		return 99;
+	// attack and defence of both heroes, as everybody at the table sees them, and the offence and armourer of our own
+	if(const auto * hero = battle->battleGetMyHero())
+	{
+		const double melee = hero->valOfBonuses(BonusType::PERCENTAGE_DAMAGE_BOOST, BonusSubtypeID(BonusCustomSubtype::damageTypeMelee)) / 100.0;
+		const double armour = std::clamp(hero->valOfBonuses(BonusType::GENERAL_DAMAGE_REDUCTION) / 100.0, 0.0, 0.7);
+		own *= hero->getFightingStrength() * std::sqrt((1.0 + std::max(0.0, melee)) / (1.0 - armour));
+	}
+	if(enemyHero)
+		own /= enemyHero->getFightingStrength();
 	// the towers shoot for some three rounds more once there is a way in, for some six before; the moat takes its toll of
 	// two of the stacks that walk; behind the walls the defenders count a quarter more
 	const double fire = (simSwitches.towerKeep + simSwitches.towerSide[0] + simSwitches.towerSide[1]) * (wayIn(*battle) ? 3 : 6) + simSwitches.moatDamage * std::min(2, walkers);
@@ -2759,6 +2800,11 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 					logAi->info("FairAI forecast: failed in a siege (%s)", e.what());
 				}
 			}
+		}
+		if(overrunsTown(battleID))
+		{
+			fallback->activeStack(battleID, stack);
+			return;
 		}
 		// (siegeShots) ... and that our cyclops shoot at the gate
 		if(siegeShots > 0 && walled(*cb->getBattle(battleID)))
