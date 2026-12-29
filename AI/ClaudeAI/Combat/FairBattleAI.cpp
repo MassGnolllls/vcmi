@@ -1471,8 +1471,6 @@ void FairBattleAI::yourTacticPhase(const BattleID & battleID, int distance)
 		for(const CStack * stack : battle->battleGetAllStacks())
 			if(stack && stack->alive() && stack->unitSide() != side && stack->hasBonusOfType(BonusType::SPELL_LIKE_ATTACK))
 				spread = true;
-		if(battle->battleGetFightingHero(side == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER))
-			spread = true;
 		// Once the battle has started, upgraded guards and their attack
 		// shapes are visible. Do not pack the corner with extra targets.
 		if((wolfTactics & 128) && !spread && !shooters.empty() && !shields.empty())

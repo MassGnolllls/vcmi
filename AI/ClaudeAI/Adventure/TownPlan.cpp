@@ -272,6 +272,11 @@ void AdventureAI::updateBuildPlan()
 		const int f = factionOf[factionId];
 		plan::Town entry;
 		entry.faction = f;
+		if(params.planHall)
+			for(const auto & [id, building] : info->buildings) // (planHall) what stands from the start is not in the list, but pays every day
+				if(!slotOf[f].count(id) && town->hasBuilt(id))
+					for(int r = 0; r < plan::RESOURCES; ++r)
+						state.income[r] += static_cast<float>(building->produce[GameResID(r)]);
 		int walls = 0;
 		for(const auto & [id, slot] : slotOf[f])
 		{

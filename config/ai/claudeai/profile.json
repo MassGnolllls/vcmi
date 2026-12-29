@@ -250,7 +250,6 @@
 	//          and without a town the main hero goes for the nearest one it can take
 	"townGrab" : 1.0,
 	"raiderGuard" : 1,
-	"townless" : 1,
 
 	// --- 7. Lessons of the owner's game of 27.12.2026 (package K40): on a random S map (template 2SM4d, two levels, strong
 	//        monsters, 15,000 gold on either side) he beat package K26 on day 18. Every switch is explained in Params.h. Measured
@@ -284,7 +283,6 @@
 	//          (siegeEdge 1.15 since package K42: towns refused between 1.15 and 1.5 times what they ask for were stronger, not
 	//          weaker, a few days later, and sieges at that edge are won four times out of five; siegeFire 2: the towers shoot at
 	//          the troops that wait outside, not at the catapult)
-	"siegeModel" : 2,
 	"siegeSlow" : 1.5,
 	"siegeEdge" : 1.15,
 	"siegeFire" : 2,
@@ -347,7 +345,54 @@
 	//          couriers rest only once no enemy has a town left: their next army grows where we do not see it (restTowns)
 	"restTowns" : 1,
 
-	// --- 9. What the size of the map changes: every section holds from that width on (72: medium maps and larger).
+	// --- 9. Roads, the search and the main hero's time (package K52, 29.12.2026). Until then every test map had no roads, the
+	//        lobby lays them. Each entry comes from lost or slow games looked at one by one; figures and tests: STATUS.md, 29.12.2026.
+	//        - roads: roads lead to towns, so a guard on a road is worth a higher loss; what lies about does not hold the main
+	//          hero up on the way there
+	"roadSigns" : 0.5,
+	"roadLoss" : 0.2,
+	"roadDay" : 1,
+	"roadWeek" : 0.5,
+	"mustPickLead" : 1,
+	//        - ways out: how strong the guards of random maps are
+	"guardNumbers" : 1,
+	//        - the main hero's time: it takes a hero's only stack in exchange for its weakest
+	"swapLast" : 1,
+	//        - losses: what a guard costs is fitted to 8,481 fights: a weak one half of what we reckoned, one as strong as we are
+	//          up to twice; the forecast knows breath and further heads; a dragon in a building waits until the army has grown
+	"lossFit" : 0.5,
+	"forecastReach" : 1,
+	"bankEarly" : 0.2,
+	//        - sieges: rounds and tower fire fitted to 222 real and staged sieges; no town with walls for more than half of the
+	//          army
+	"siegeModel" : 3,
+	"siegeMost" : 0.5,
+	//        - without a town, or with the last one: it stays with one town as its goal and storms at bad odds only from the
+	//          fourth day on; no chase after a scout while an army marches on our town; the main hero and what stands in a town
+	//          hold it together
+	"townless" : 3,
+	"desperateDay" : 4,
+	"raceDuel" : 1,
+	"raceJoint" : 0.8,
+	//        - the enemy: where start towns lie on random maps, for the guess and for exploring; signs seen underground count
+	//          through a gate: start towns lie on the surface; no duel with a scout beside an open town of theirs; no march on the
+	//          enemy's home without most of our troops in the first week
+	"guessPrior" : 0.5,
+	"guessGate" : 12.0,
+	"duelTown" : 1,
+	"huntEarly" : 0.75,
+	//        - the march on a town of theirs: a town it took since, or did not go for the day before, is a new march (until
+	//          package K51 an old record put a third of the marches off by three days); who takes a guarded town goes in, buys
+	//          there and leaves somebody (until package K51 it went on from the gate, and scouts took the town back)
+	"strikeFresh" : 1,
+	"enterTown" : 1,
+	//        - the first day: the main hero takes the troops of the second hero hired along: the enemy leads all of its troops in
+	//          one army from day 2 on
+	"hireFirst" : 2,
+	//        - the build plan: it counts the 500 gold a day of every Village Hall (until package K51 it did not know them)
+	"planHall" : 1,
+
+	// --- 10. What the size of the map changes: every section holds from that width on (72: medium maps and larger).
 	"sizes" :
 	{
 		// Medium maps. The enemy's home lies four to six days away there (3.5 was the limit for a march on it), and the main hero does not
@@ -356,11 +401,64 @@
 		"72" :
 		{
 			"strikeDays" : 7,
-			"safeNights" : 1.1
+			"safeNights" : 1.1,
+			//        - ways out: by what chance a guard leads on; only a guard that cannot be walked round bars a way; a gate that was
+			//          used is no way into the unknown; guards around our own towns mostly stand before a niche; places that show land
+			//          count by the land they show
+			"wayChance" : 1.0,
+			"trueBar" : 1,
+			"gateMark" : 2,
+			"ringChance" : 0.2,
+			"towerView" : 1.0,
+			//        - the main hero's time: detours are measured over the land we know; called to a town for troops it first does what
+			//          pays better, up to a day in all; one that is about to win a town is not called home; troops that wait for it do
+			//          not end its search; it keeps the artifacts it would only fetch back
+			"realDetour" : 1,
+			"meetDetour" : 0.3,
+			"uniteBudget" : 1.0,
+			"uniteStay" : 4.0,
+			"uniteStayNear" : 1,
+			"uniteFront" : 1.5,
+			"readyCalled" : 1,
+			"awaitWorth" : 1,
+			"artKeep" : 1,
+			//        - without a town, or with the last one: the last town is not left open
+			"raceLast" : 3.0,
+			//        - the enemy: a hero that left our sight stays a threat; where start towns lie on random maps, for the guess and for
+			//          exploring
+			"vanished" : 2,
+			"homePrior" : 3.0,
+			//        - the first day: small maps only: on larger ones no enemy is near that early, and the scout would set out later
+			"hireFirst" : 0,
+			//        - the build plan: what no building needs is sold on every map; how far ahead it looks on larger maps
+			"planSell" : 2,
+			"planDays" : 42,
+			"planRipe" : 42
+		},
+		// Large maps
+		"108" :
+		{
+			//        - ways out: a door has a guard at both ends
+			"farGuard" : 1,
+			//        - the main hero's time: land that scouts can look at is left to them; one twice as strong as any enemy hero does
+			//          not walk for troops
+			"mainExplore" : 0.3,
+			"uniteEnoughDays" : 0.5,
+			//        - losses: limits are shares of the troops, also while gold is plentiful and the forecast prices troops up to twice
+			//          as high
+			"lossInTroops" : 1,
+			//        - the enemy: a main army we beat no longer counts; signs that a town we know explains do not lead to another one
+			"foeBeaten" : 1,
+			"signTowns" : 1,
+			//        - scouts: more of them from the first days on; their price does not matter there, what they see does
+			"heroesByWork" : 0,
+			"hirePlan" : 0,
+			"scouts" : 4,
+			"heroGoldReserve" : 0
 		}
 	},
 
-	// --- 10. What a town plays differently, by the name the game gives the player's own town. Read after
+	// --- 11. What a town plays differently, by the name the game gives the player's own town. Read after
 	//        the values above, before CAI_PARAMS and the arena's parameters. Knowledge about a town
 	//        belongs here as data, not into the code as a test of the town's name.
 	"factions" :

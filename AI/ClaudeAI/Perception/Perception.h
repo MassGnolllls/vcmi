@@ -52,6 +52,16 @@ struct ObservedStack
 	bool exact = false;
 };
 
+/// What the ranges a map guard showed so far tell about its number
+struct GuardNumber
+{
+	int first = 1;                                     ///< at the start of the game it had at least so many creatures ...
+	int last = std::numeric_limits<int>::max();        ///< ... and at most so many
+	double growth = 0;                                 ///< at the last sighting: the growth since the start,
+	std::pair<int, int> shown;                         ///< the range the game showed,
+	std::pair<int, int> likely;                        ///< and the numbers likely behind it
+};
+
 /// Army as a human would perceive it.
 struct ObservedArmy
 {
@@ -66,6 +76,9 @@ struct ObservedArmy
 	static ObservedArmy fromDescriptor(const ArmyDescriptor & descriptor);
 	/// Exact copy - only legal for our own armies
 	static ObservedArmy exactOwn(const CArmedInstance * army);
+	/// Map guards: from the range the game shows to the numbers likely behind it. growth: what the weeks have added so far
+	/// (1.1 = one week); number: what is known of this guard, kept from sighting to sighting
+	void narrow(double growth, GuardNumber & number);
 	/// Quantity category (1 = Few ... 9 = Legion) to count range, as shown by the game
 	static std::pair<int, int> quantityRange(int quantityId);
 };
@@ -171,6 +184,9 @@ class Perception
 public:
 	Perception(std::shared_ptr<CCallback> cb, PlayerColor me);
 
+	/// Count map guards by what random maps have, not evenly over the range the game shows
+	void setGuessNumbers(bool on) { guessNumbers = on; }
+
 	/// ---- own side (full knowledge) ----
 	std::vector<const CGHeroInstance *> ownHeroes() const;
 	std::vector<const CGTownInstance *> ownTowns() const;
@@ -210,12 +226,16 @@ public:
 private:
 	std::shared_ptr<CCallback> cb;
 	PlayerColor me;
+	bool guessNumbers = false;
 
 	mutable std::mutex mx;
 	std::shared_ptr<KnownObjects::Map> objects = std::make_shared<KnownObjects::Map>();
 	/// for changes (with mx held): nobody else holds the map afterwards
 	KnownObjects::Map & changeObjects();
 	std::set<int3> hiddenAgain;
+
+	mutable std::mutex numbersMx;
+	mutable std::map<ObjectInstanceID, GuardNumber> guardNumbers;
 
 	mutable std::mutex tableMx;
 	mutable std::map<std::pair<int, int>, std::shared_ptr<const RewardTable>> tables; ///< object type, subtype -> table (nullptr: none)

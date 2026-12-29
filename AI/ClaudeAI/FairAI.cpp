@@ -229,7 +229,9 @@ void FairAIGateway::yourTurn(QueryID queryID)
 		catch(const std::exception & e)
 		{
 			logAi->error("FairAI: turn failed with exception: %s", e.what());
-			// Never leave the game hanging: end the turn even after an internal error.
+			// Never leave the game hanging: end the turn even after an internal error. (A request gives the
+			// lock up while it waits for its answer, so this thread must hold it: without it the game stood still.)
+			std::shared_lock gsLock(CGameState::mutex);
 			endTurn(serial);
 		}
 	});

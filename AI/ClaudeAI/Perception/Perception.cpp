@@ -100,6 +100,59 @@ ObservedArmy ObservedArmy::exactOwn(const CArmedInstance * army)
 	return result;
 }
 
+void ObservedArmy::narrow(double growth, GuardNumber & number)
+{
+	// How much the guards of random maps are worth at the start (number times AI value): shares in steps of a tenth
+	// of the decimal logarithm, from 1,200 on (10,583 guards on 98 maps of 27 templates with strong monsters). The
+	// number behind "20 to 49" follows from it: 20 to 25 mammoths, but 30 to 45 goblins. All guards grow alike week by
+	// week, so what one showed in earlier weeks counts as well: "10 to 19" last week and "20 to 49" today is 20.
+	// On other maps the danger of guards worth more than 25,000 came out 38 per cent too high before; with this it
+	// is 15 per cent in the first week, 7 in the third, 2 in the sixth.
+	static constexpr double least = 1200;
+	static constexpr double step = 0.1;
+	static const std::array<double, 21> shares = {0.0004, 0.0129, 0.0344, 0.0720, 0.1536, 0.2105, 0.1176, 0.0712, 0.0642, 0.0461, 0.0211,
+		0.0474, 0.0743, 0.0402, 0.0183, 0.0063, 0.0016, 0.0003, 0.0027, 0.0032, 0.0016};
+	const auto weight = [&](double worth)
+	{
+		const double at = std::clamp(std::log10(std::max(worth, least) / least) / step - 0.5, 0.0, shares.size() - 1.001);
+		const auto cell = static_cast<size_t>(at);
+		return shares[cell] + (at - cell) * (shares[cell + 1] - shares[cell]);
+	};
+	const auto today = [growth](int first) { return static_cast<int>(first * growth + 1e-6); };
+
+	if(units.size() != 1)
+		return;
+	ObservedStack & unit = units.front();
+	const CCreature * creature = unit.creature.toCreature();
+	if(unit.exact || !creature || creature->getAIValue() <= 0 || unit.minCount < 1)
+		return;
+	const std::pair<int, int> shown(unit.minCount, unit.maxCount);
+	if(number.shown != shown || number.growth != growth)
+	{
+		int first = std::max(1, static_cast<int>(shown.first / growth));
+		while(today(first) < shown.first)
+			++first;
+		int last = std::max(first, static_cast<int>((shown.second + 1) / growth) + 1);
+		while(last > first && today(last) > shown.second)
+			--last;
+		// (somebody fought it since: only what it shows today counts)
+		if(std::max(first, number.first) <= std::min(last, number.last))
+		{
+			first = std::max(first, number.first);
+			last = std::min(last, number.last);
+		}
+		std::vector<double> below; // weight of all numbers up to this one
+		for(int count = first; count <= last; ++count)
+			below.push_back((below.empty() ? 0.0 : below.back()) + weight(static_cast<double>(creature->getAIValue()) * count) / count);
+		const auto at = [&](double share)
+		{
+			return today(first + static_cast<int>(std::lower_bound(below.begin(), below.end(), share * below.back()) - below.begin()));
+		};
+		number = {first, last, growth, shown, {at(0.05), at(0.9)}};
+	}
+	std::tie(unit.minCount, unit.maxCount) = number.likely;
+}
+
 static uint64_t strengthOf(const ObservedStack & s, int count)
 {
 	const CCreature * creature = s.creature.toCreature();
@@ -479,7 +532,13 @@ ObservedArmy Perception::observeArmy(const CArmedInstance * army) const
 	if(army->ID == Obj::MONSTER || army->ID == Obj::GARRISON || army->ID == Obj::GARRISON2)
 	{
 		// A human sees the creature type and the quantity category when inspecting these
-		return ObservedArmy::fromDescriptor(ArmyDescriptor(army, false));
+		ObservedArmy seen = ObservedArmy::fromDescriptor(ArmyDescriptor(army, false));
+		if(guessNumbers && army->ID == Obj::MONSTER)
+		{
+			std::lock_guard<std::mutex> lock(numbersMx);
+			seen.narrow(std::pow(1.0 + 0.01 * cb->getSettings().getInteger(EGameSettings::CREATURES_WEEKLY_GROWTH_PERCENT), (cb->getDate(Date::DAY) - 1) / 7), guardNumbers[army->id]);
+		}
+		return seen;
 	}
 
 	// Creature banks, dwellings, mines etc.: guards are not shown to a human in advance

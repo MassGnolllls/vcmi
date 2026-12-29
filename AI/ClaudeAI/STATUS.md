@@ -886,7 +886,8 @@ Ab jetzt ruhen Kuriere erst, wenn kein Gegner mehr eine Stadt hat.
 ### Frühe Kämpfe um einen Black Tower (`bankEarly`)
 
 Auf der M-Karte 91002 griff der Hauptheld in 11 von 11 Partien an Tag 3 oder 4 den roten Drachen eines Black Tower an, für 2.250 Gold und ein kleines
-Artefakt: vorhergesagt 26 % des Heeres, verloren 40 bis 50 %. In 17 solchen Kämpfen bis Tag 14 lag der Verlust bei 22 % statt vorhergesagter 13 %.
+Artefakt: vorhergesagt 26 % des Heeres, verloren 40 bis 50 %. In 17 solchen Kämpfen bis Tag 14 lag der Verlust bei 22 % statt vorhergesagter 13 %. Ursache
+und Behebung: „Drachen in der ersten Woche“ weiter unten.
 
 ### Hauptheld gegen Hauptheld auf M
 
@@ -984,6 +985,267 @@ Stadt. Von jeder Startstadt erreichen die Straßen alle neutralen Städte und de
 Beide Seiten breiten sich spät aus: An Tag 14 haben wir 1,7 Städte, an Tag 28 2,5, die dritte erst an Tag 29 (Median), obwohl drei neutrale Städte nur 36 bis 43 Felder entfernt hinter zwei bis drei
 schwachen Wachen liegen. In Woche 1 verbringt der Hauptheld die Hälfte seiner Bewegung mit dem Einsammeln unbewachter Dinge. Und nach der ersten Stadt des Gegners sucht er im Mittel noch
 20 Tage lang nach den übrigen.
+
+### Die Vorlagen der Lobby (`mkpool.py`)
+
+Ohne feste Vorlage zieht die Lobby für zwei Spieler und zwei Ebenen auf S aus 27, auf M aus 43 und auf L aus 31 Vorlagen. Die früheren Kartensätze (`rt*`, `rm*`, `rs1` bis `rs5`) stammen alle aus
+einer einzigen, 2SM4d. Je eine Karte aus jeder Vorlage: `rsx` (S, 99001 bis 99027), `rmx` (M, 92000 bis 92042), `rlx` (L, 93000 bis 93030).
+
+Wo Städte liegen (gleiche Karten, W = Kartenbreite): die nächste Stadt auf derselben Ebene nie näher als 0,20 W, im Median 0,40 bis 0,50 W; 60 bis 68 % der neutralen Städte unter der Erde;
+Startstädte von Oberflächen-Fraktionen immer an der Oberfläche, 0,33 bis 0,62 W auseinander. Vereinzelt mauert der Generator eine Startstadt ein (rt3 83007, rt5 86011, rsx 99020 in einer ersten Fassung).
+
+### Was Suche und Wege des Haupthelden bremste (Partien auf M und L, Tag für Tag durchgesehen)
+
+| Befund | Schalter |
+|---|---|
+| Wachen, Gates und Monolithen an einer Straße führen zur nächsten Stadt | `roadSigns 0.5`, `roadLoss 0.2`, `roadDay 1`, `roadWeek 0.5` |
+| Eine Wache zählte als Ausweg nach dem Nebel hinter ihr. Auf L schlug der Hauptheld mit 70.000 in zehn Tagen elf Wachen, jede öffnete 6 bis 11 Felder. Jetzt nach der Chance, dass sie weiterführt: Straße, offenes Land dahinter, nichts zum Aufheben, ringsum Nebel | `wayChance 1` |
+| Was hinter mehreren Wachen liegt, bekam die falsche gutgeschrieben (Umwege nicht geprüft) | `trueBar 1` |
+| Ein schon benutztes Subterranean Gate galt weiter als unerforscht, weil beide Enden an derselben Stelle liegen (8 von 100 Tagen auf M und L) | `gateMark 2` |
+| 66 von 158 Wachen auf L wurden nur geschlagen, weil sie im Ring um eine eigene Stadt standen, die meisten vor einer Nische | `ringChance 0.2` |
+| Kurz vor dem Ziel nach Hause gerufen, um neue Truppen zu holen | `uniteStay 4`, `uniteStayNear 1`, `uniteFront 1.5` |
+| Truppen in der Stadt schalteten die Suche ab (jeder vierte Tag auf M und L) | `readyCalled 1` |
+| Fünf Tage auf Kuriere gewartet, um 3 % weniger zu verlieren | `awaitWorth 1` |
+| Ein Artefakt im Wert von 15.000 abgegeben und ihm dann sechs von zwölf Tagen hinterhergelaufen | `artKeep 1` |
+| Aussichtstürme zählten höchstens 6.000, zeigen auf M aber ein Zehntel der Karte | `towerView 1` |
+| Umwege zu Lernorten wurden in Luftlinie gemessen | `realDetour 1`, `meetDetour 0.3` |
+| Die Vermutung, wo der Gegner wohnt, lag an jedem dritten Tag unter der Erde | `guessPrior 0.5` |
+| Bauplan auf M mit dem Horizont der kleinen Karten, Verkauf brachliegender Rohstoffe auch dort: Truppen an Tag 10 +66 %, an Tag 14 +16 %, danach gleich; Städte an Tag 28 4,0 statt 3,0 | `planSell 2`, `planDays 28`, `planRipe 21` |
+
+Ohne Gewinn geprüft und wieder ausgebaut: Späher auf der Fährte des Gegners, zusätzliche Späher, Kuriere als Zugpferd, Suche nach dem wahrscheinlichsten Ort (`homePrior`, auf L schädlich mit der damals falschen Annahme, siehe unten), Vorschau
+auf Land hinter mehreren Wachen, früheres oder teureres Suchen (`searchEarly 0.10`, `searchDay 8`), Vorrang der Stadtwerte, längerer Atem des Bauplans.
+
+### Karten der Größe L (16 Lobby-Vorlagen allein auf der Karte, erste echte Partien)
+
+- Türen: Auf 101 Zufallskarten, eine je Lobby-Vorlage, sind 93 bis 98 % der 932 Paare aus Monolithen oder Gates an beiden Enden bewacht, keines nur an einem. Die stärkere Wache ist im Median 1,17-mal so stark
+  wie die schwächere (90 % unter 1,44). Bisher zählte nur die Wache vor der Tür: Karte 93001, Tag 3, erst 13 % des Heeres, hinter dem Monolithen noch einmal 39 %. `farGuard 1` rechnet beide (`arena`-Karten, `doorguards.py`).
+- Auskundschaften: In Woche 1 bis 3 gingen 87, 55 und 91 % der Schritte des Haupthelden ins Aufdecken von Land, das Späher erreichen. `mainExplore 0.3` zählt solches Land für ihn nur zu einem Teil, solange Späher da sind.
+- Mehr Späher (`scouts 4`, `heroesByWork 0`, `hirePlan 0`, `heroGoldReserve 0`): an Tag 14 15 statt 11 % der Karte gesehen, gleich viele Truppen an Tag 14 bis 35. Gold liegt ab Woche 4 brach (Einnahmen 52.000 bis 56.000 je Woche,
+  Zuwachs 24.000 bis 28.000).
+- Truppen unterwegs: an Tag 22 bis 28 trugen Kuriere im Mittel 53 % dessen, was der Hauptheld führt; 37 von 72 Lieferungen dauerten 5 bis 12 Tage (`chase.py`).
+- Zweites Heer: `handOver` galt auch für den zweiten Anführer, er lief zum Haupthelden, statt zu kämpfen (behoben). Ohne Grenze schadet es: Karte 93001 gegen Nullkiller2, beide Fassungen mit 136.000 bis 140.000 Truppen an Tag 35,
+  der Hauptheld führt mit drei Nebenheeren 59.000, ohne 116.000; das Hauptheer des Gegners zählt an Tag 39 106.000. Auch auf eines begrenzt (`secondMost`, `secondLoad`, `uniteReach`, `secondAhead`) halfen sie nicht; ausgebaut.
+
+### Zahl hinter „20 bis 49" (`guardNumbers`)
+
+Die Lobby-Karten setzen starke Kreaturen in kleinen, schwache in großen Zahlen: „20 bis 49" sind bei starken meist 20 bis 25, bei schwachen eher 40. Die Mitte der Spanne überschätzt starke Wachen um 30 % und mehr.
+Aus der Verteilung der Wachenwerte und den in früheren Wochen gezeigten Spannen schätzt `ObservedArmy::narrow` die Zahl; die wahre Zahl liest niemand.
+
+### Belagerungen (`siegeModel 3`, `siegeMost 0.5`)
+
+Neu angepasst an 174 Belagerungen einer Castle und 48 einer Citadel aus Partien und nachgestellten Kämpfen. Entscheidend ist die Stärke von Fliegern und Mauerschützen geteilt durch die der Verteidiger: ab 1,5 kostet eine Castle 18 bis 31 %,
+unter 0,5 über 60 % und oft das Heer. Eine Stadt mit Mauern, die mehr als die Hälfte des Heeres kosten würde, ist kein Ziel mehr. Sturm statt eigener Suche: bei 30 echten Belagerungen mit kleinen Heeren eigene Suche 30 von 30 gewonnen
+(Verlust 0,256), Sturm immer 28 von 30 (0,287); `siegeOverrun 0.2` bleibt.
+
+Berichtigt (Stand n91): Bei fast leeren Städten rechnete die Formel mit mindestens zweieinhalb Runden Turmfeuer. 49 echte Belagerungen einer Castle mit höchstens 2 % Verteidigern und einem kleinen Heer: vorhergesagt 58 % Verlust,
+tatsächlich 7 %, und `siegeMost` strich die Stadt. In zwei Partien stand die Startstadt des Gegners so mehrere Tage offen (283 gegen 23.322). Die Dauer zählt jetzt mal (Verteidiger / 10 % unserer Stärke) hoch 0,75;
+über 1.179 Belagerungen fällt der mittlere Fehler von 0,17 auf 0,11, zu Unrecht gestrichen würde noch eine statt 28.
+
+**Die Grenze `siegeMost 0.5` hält den Haupthelden auch von der letzten Stadt fern (geprüft und verworfen: `siegeLast 0.7`, `homePinned`).** In 30 von 80 S-Partien der Stände n91 und n92 (Gegner meist mit 50 % mehr Einkommen und Wachstum) gab es Tage, an denen nur diese Grenze eine Belagerung verhinderte (`refused.py`), in der Hälfte davon war es die einzige bekannte Stadt des Gegners.
+Beispiel rsx-Partie 4 (`tb`): Tag 11, die Hauptschlacht vor der Startstadt des Gegners ist gewonnen (18.299 vernichtet), in der Stadt stehen 3.809; unser Hauptheld (12.167) irrt sechs Tage umher und geht heim, an Tag 24 hat der Gegner 53.000, die Partie geht verloren.
+Was die Vorhersage über 0,5 wert ist (`siegerisk.py`, 841 belagerte Castles, 338 Citadels): bei einer Castle 17 von 22 gewonnen (0,5 bis 0,6 zehn von zwölf), bei einer Citadel 7 von 11, alle vier darunter mit weniger als 1.000 Gesundheit.
+Mit der einzigen Stadt verliert der Gegner, wovon sein nächstes Heer kommt; `siegeLast 0.7` erlaubte dort mehr. Für den Marsch zur Stadt verlangt `siegeEdgeCastle 1.5` ohnehin, dass die Vorhersage bei einem Drittel Verteidigern unter etwa 0,6 bleibt.
+
+`homePinned`: Steht ein gegnerischer Held in seiner Stadt und unser stärkerer Hauptheld höchstens 12 Felder davor, hielt er zu Hause keine Truppen mehr zurück (`keepHome`). Dieselbe Partie: 5.500, später 12.300 warteten zu Hause wegen eines Helden mit 4.500, den der Hauptheld eingeschlossen hatte. Selten (4 von 133 Partien).
+Beides zusammen brachte in 208 Partien nichts (0,000 ± 0,059, siehe „Drei Regeln für S“) und ist wieder ausgebaut.
+
+### Behobene Fehler, die auch in K51 stecken
+
+- Tritt im Zug der KI ein interner Fehler auf, blieb die Partie stehen. Jetzt endet der Zug (ohne Schalter). In 36 durchgesehenen Partien mit K51 kam es nicht vor.
+- Ohne eigene Stadt ging der Hauptheld zwischen zwei Zielen hin und her, bis die sieben Tage um waren (4 von 260 Partien auf S verloren): `townless 3`, `desperateDay 4`.
+- Er trat für einen Späher mit 130 zur Seite und blieb zwei Felder vor der einzigen, offenen Stadt des Gegners stehen: `duelTown 1`.
+- Er marschierte in Woche 1 mit halbem Heer auf die Heimat des Gegners: `huntEarly 0.75`.
+- Gesehene Gegner waren vergessen, sobald sie aus dem Blick gingen: `vanished 2`.
+- `swapLast 1`: Ein Held muss eine Truppe behalten. War das Heer des Haupthelden mit sieben Truppen voll und hatte der andere Held nur eine, wurde sie deshalb nie übergeben, auch wenn sie stärker war als die schwächste des Haupthelden; ein Tausch lässt beiden eine. Beispiel rsx-Partie 0, Tag 11: 10 Ogres (4.352) neben einem Haupthelden mit 6 Dwarves (830) unter seinen sieben Truppen, 16 % seines Heeres; an Tag 14 verlor er die Schlacht um diese Größenordnung.
+  In 19 von 1.186 Truppenberichten (122 S-Partien) stand so ein Held mit mindestens 15 % des Hauptheeres daneben; wie oft der Bewertung wegen gar kein Kurier losging, ist nicht gezählt.
+
+### Belagerungen nach Heeresgröße, Sturm gegen eigene Suche
+
+436 Belagerungen einer Citadel oder Castle mit mindestens doppelter Übermacht aus 520 S-Partien: 24 kosteten mehr als das halbe Heer, 5 gingen verloren. Der Verlust hängt weniger an der Übermacht als an der Gesamtgesundheit
+unseres Heeres (viele kleine Heere stehen zu lange unter den Türmen):
+
+| Gesundheit unseres Heeres | Citadel | Castle |
+|---|---|---|
+| 600 bis 1.000 | 0,23 | – |
+| 1.000 bis 1.500 | 0,25 | 0,24 (3 von 31 verloren) |
+| 1.500 bis 2.500 | 0,17 | 0,22 |
+| 2.500 bis 5.000 | 0,09 | 0,13 |
+| darüber | 0,03 | 0,09 |
+
+Die 34 teuersten (mindestens 40 % Verlust) noch einmal nachgestellt (`k6`, Startwert 7001, Mittel der Verluste): eigene Suche 0,507 (91 % gewonnen), `siegeApproach 1` 0,482 (±0,033, kein gesicherter Gewinn), `siegeFinish 8` 0,550,
+`siegeStorm 2` 0,556, `siegeStall 1` 0,608, `siegeCommit 3` 0,612, `siegeStorm 1` 0,656, Sturm immer 0,640. Auch auf 28 gewöhnlichen Castle-Belagerungen (`k5`) verliert die eigene Suche weniger: 0,223 gegen 0,270. Es bleibt bei der eigenen Suche.
+
+`useTactics 2` (Aufstellung mit Tactics auch gegen Fernkämpfer): 32 von 63 nachgestellten Kämpfen gewonnen gegen 35 von 64 mit `useTactics 1`, kein Gewinn.
+
+### Nach einer gewonnenen Hauptschlacht (`foeBeaten 1`)
+
+Von Tag 5 bis 35 zählt das Hauptheer des Gegners mindestens so viel, wie es an diesem Tag üblich ist, solange es niemand gesehen hat. Das galt auch, wenn wir es gerade geschlagen hatten (nur zwei Wochen Pause nach einem Entscheidungssieg).
+`foeBeaten` zieht die geschlagenen Heere vom üblichen Wert ab. An den fünf Tagen nach 15 solchen Siegen gegen den stärkeren Gegner war das stärkste Heer in Wahrheit 18.100, 21.000, 31.400, 44.900 und 55.700; angenommen wurden 14.500 bis 44.300.
+Gegen den gewöhnlichen Gegner ist die Annahme vorsichtig: 13.200 bis 16.400, in Wahrheit 2.100 bis 11.000.
+
+### S: Hauptheld jagt einen Späher, während ein Heer vor der Stadt steht (`raceDuel 1`)
+
+Die Regel `race` bindet den Haupthelden an eine bedrohte Stadt; jedes Ziel, von dem er nicht rechtzeitig zurück ist, fällt weg. Nur ein Angriff auf einen gegnerischen Helden (`duel`) war davon ausgenommen, denn er wird erst nach der
+Zielsuche bestimmt. Beispiel rsx-Partie 33 (Karte 99019, blau), Tag 5: Gretchin mit 14.079 steht 0,4 Tage vor unserer einzigen Stadt, der Hauptheld (15.537) läuft 0,8 Tage weit zu einem Späher mit 130. Die Stadt fällt; drei von sechs Partien auf
+dieser Karte gingen so verloren. In 375 S-Partien kam das an 95 Tagen vor, in jedem fünften Fall fehlte am Tag danach eine Stadt. `raceDuel` lässt den Angriff nur zu, wenn der Hauptheld danach noch rechtzeitig in der Stadt ist (oder der
+Angegriffene selbst das Heer ist, das kommt).
+
+### L: Suche nach der letzten Stadt (`signTowns 1`)
+
+Wo der Gegner wohnt, schließt die KI aus den Stellen, an denen seine Helden aus dem Nebel kommen, und aus seinen Minen. Ist die Startstadt gefallen, zeigen diese Spuren weiter dorthin: Karte 93003, Startstadt (46 88 0) an Tag 57 genommen, die letzte
+Stadt lag bei (87 79 0); von Tag 58 bis 73 lief der Hauptheld zwischen x 7 und 35 hin und her. `signTowns` rechnet für jede Spur, wie gut eine Stadt, die wir kennen oder kannten, sie erklärt, verglichen mit einer weiteren Stadt irgendwo
+im Nebel, und zählt sie nur zu dem Teil, der übrig bleibt. Auch die Wahl der Ebene und der Anreiz beim Erkunden gehen dann nicht mehr nach der alten Heimat.
+
+Güte der Vermutung auf L (22 Partien, 739 Tage, Heimat noch unbekannt): Gewicht der Spuren 2 bis 3: richtige Ebene und höchstens 20 Felder daneben 74 %, 4 bis 6: 67 %, über 10: 36 % (dann meist, weil weitere Städte des Gegners Spuren liefern).
+
+### Verluste gegen Wachen, neu geeicht (`lossFit 0.5`)
+
+8.481 Kämpfe des Haupthelden gegen Wachen: Wachen unter der Hälfte unserer Stärke kosteten 0,6-mal so viel wie vorhergesagt, gleich starke 1,75-mal. Der Held sucht sich eben die Wachen aus, die in der Vorhersage zu gut aussehen.
+`lossFit` rechnet den Anteil als 0,5 × Stärkeverhältnis × Wurzel(Vorhersage + 0,006): mittlerer Fehler 0,061 statt 0,070 (5.932 Kämpfe mit der Spanne, die auf der Karte steht), in jeder Heeresgröße und Woche besser.
+
+### Hauptheld und Besatzung halten die Stadt zusammen (`raceJoint 0.8`)
+
+249 S-Partien: Die einzige Stadt wurde an 36 Tagen in 21 Partien aufgegeben („cannot be held"), obwohl der Hauptheld hinter den Mauern und die Besatzung zusammen stärker waren als der Angreifer; 8 dieser 21 Partien wurden gewonnen.
+`raceJoint` zählt beide zusammen; bei der einzigen Stadt genügen 80 % der Stärke des Angreifers, sonst gleiche Stärke.
+
+### Was eine Stadt wert ist
+
+648 S-Partien, logistische Rechnung des Ausgangs aus dem Stand an Tag 7 bis 28 (`worth.py`): Heer (Logarithmus des Verhältnisses) 2 bis 4,4, Einkommen 1,2 bis 2,4, Zahl der Städte 0 (± 0,25). Eine neutrale Stadt wiegt über ihr Einkommen rund 18 %
+des Heeres auf, eine des Gegners rund 38 %. Anlass: rsx-Partie 15, Tag 12: 17.400 gegen 5.151 in einer neutralen Castle, 67 % verloren, danach nahm das unversehrte Heer des Gegners alles zurück. Eine eigene Grenze für den Preis neutraler Städte (`siegeFree`) wurde gebaut, aber nicht gebraucht: `siegeMost` gilt für alle.
+
+### Lange S-Partien gehen an der Wirtschaft verloren (`planHall 1`)
+
+473 S-Partien gegen den gewöhnlichen Nullkiller2, Mittelwerte unser Wert : seiner:
+
+| | Tag 14 Truppen | Einkommen | Tag 21 Truppen | Einkommen | Tag 24 Truppen |
+|---|---|---|---|---|---|
+| gewonnen bis Tag 21 (241) | 26,6k : 7,1k | 2,7k : 1,7k | | | |
+| gewonnen Tag 22 bis 35 (116) | 27,2k : 10,2k | 2,5k : 2,7k | 42,6k : 15,5k | 4,3k : 3,1k | 61,7k : 20,8k |
+| verloren nach Tag 35 (26) | 23,2k : 15,0k | 2,1k : 4,1k | 33,5k : 32,1k | 2,4k : 6,0k | 45,5k : 57,9k |
+
+Der Kriegsplan (`smallWar 1`, 14 Tage voraus) setzt bis Tag 21 fast alles auf Truppen; Nullkiller2 kauft erst ab Tag 16 und hat dann das Capitol. Wer bis Tag 17 nicht gewonnen hat, wird überholt.
+
+Dazu kam ein Rechenfehler, seit es den Bauplan gibt (26.12.2026): Die Village Hall steht von Anfang an, kommt in der Liste der baubaren Gebäude nicht vor, und ihre 500 Gold am Tag fehlten im Plan, bei drei Städten 1.500 am Tag. `planHall 1` zählt sie.
+Labor (`lab/planbase3.cpp`, Stände aus S-Partien, jeden Tag neu geplant, 6.000 Versuche je Tag), Truppen in Tausend:
+
+| ab Tag 1 | Tag 7 | 10 | 14 | 17 | 21 | 24 | 28 | 35 |
+|---|---|---|---|---|---|---|---|---|
+| wie bisher | 11,1 | 20,1 | 21,7 | 32,7 | 33,0 | 44,3 | 44,4 | 55,9 |
+| richtig gerechnet | 12,4 | 21,7 | 24,8 | 34,9 | 36,8 | 47,4 | 49,0 | 60,1 |
+| 28 Tage voraus, reif ab 14 | 11,1 | 20,8 | 23,1 | 34,7 | 37,2 | 48,9 | 51,5 | 66,8 |
+| 28 Tage voraus, reif ab 21 | 8,9 | 15,3 | 18,2 | 24,8 | 34,8 | 52,4 | 65,0 | 95,2 |
+| 35 Tage voraus, reif ab 28 | 6,1 | 6,7 | 15,4 | 30,9 | 37,2 | 58,9 | 71,2 | 104,6 |
+
+Die letzte Zeile ist ungefähr das, was Nullkiller2 tut (Tag 16 15k, Tag 24 46k, Tag 28 66k).
+Partien ohne Weg zum Gegner an Tag 10 endeten im Median an Tag 24 (89 Partien, 36 % nach Tag 28), mit Weg an Tag 17 (14 %).
+
+### Wo der Gegner wohnt: die Annahme stimmte nur für eine Vorlage (`guessPrior`, `guessGate 12`, `homePrior`)
+
+Ist die Startstadt des Gegners unbekannt, schätzt die KI ihre Lage aus Spuren (wo seine Helden aus dem Nebel kommen, seine Minen) und daraus, wo Startstädte auf Zufallskarten liegen. Zwei Fehler steckten darin:
+
+1. **Abstand der Startstädte.** Die Annahme (0,33 bis 0,57 Kartenbreiten, darüber fast nie) stammte von 162 Karten der einen Vorlage 2SM4d. Auf den 97 Karten der Lobby-Vorlagen liegt der Median bei 0,57 bis 0,61, ein Viertel
+   über 0,67 (S) bis 0,83 (L), das Äußerste bei 1,17. Gemessen in Nats je Karte gegenüber „überall gleich wahrscheinlich": die alte Annahme +0,33 auf S, −0,33 auf M, −0,50 auf L, also auf M und L schlechter als gar keine.
+   Neu angepasst (`homefit.py`, über Karten kreuzgeprüft): +1,00, +1,18 und +0,64. Beispiel: rlx-Partie 11 (Karte 93005, Startstädte 0,97 Breiten auseinander), die Heimat an Tag 107 noch nicht gefunden, die Vermutung stets 60 bis 90 Felder daneben.
+2. **Ebene.** Eine Stronghold startet nie unter der Erde (194 von 194 Startstädten oben). Nullkiller2s Helden sind auf S aber ab Tag 8 zu 46 % der Tage unter der Erde (`foeroam.py`), und eine Spur dort verteilte ihr Gewicht nur dort. Ohne `guessPrior`
+   lag die Vermutung auf S an 41 bis 66 % der Tage auf der falschen Ebene, mit ihm noch an 22 bis 36 %. Beispiel: rsx-Partie 13, Vermutung (26 20 1), Heimat (26 19 0), genau darüber; gefunden erst an Tag 17.
+   `guessGate` rechnet eine Spur auf der anderen Ebene durch ein noch unbekanntes Gate: Luftlinie plus 12 Felder.
+
+Dichte der Helden von Nullkiller2 nach Abstand von ihrer Heimat: auf S fällt sie auf 9 bis 12 Feldern um den Faktor e, auf L bis Tag 42 auf rund 15, danach auf rund 40. Der Kern exp(−Felder/14) bleibt, auf M und L zählt ein Zehntel mit exp(−Felder/(0,42 Breiten)).
+
+### Vom Fund der Heimat bis zu ihr (`strikeFresh 1`, Marschregeln)
+
+101 S-Partien (rsx, neuere Fassungen): Die Heimat des Gegners war in 89 bekannt und wurde in 82 erreicht, im Median 6, im Mittel 8,1 Tage später (bis 2 Tage 22-mal, 3 bis 5 19-mal, 6 bis 10 18-mal, über 10 23-mal, nie 7-mal). Das Fenster dafür sind die Tage 8 bis 16: Nullkiller2 kauft seine Truppen erst ab Tag 16.
+An Tagen, an denen der Hauptheld 1,3-mal so stark war wie der stärkste bekannte Held des Gegners, ging er nur in 29 bis 35 % der Zeit zur Heimat, sonst 16 % in eigene und freie Städte (Truppen holen), 13,5 % in andere Städte des Gegners, 11 % in Wachen.
+
+**Fehler (auch in K51): der veraltete Marsch.** `strikeHome` merkt sich die Stadt und die kürzeste Entfernung bisher; kommt der Hauptheld drei Tage lang nicht näher, wird der Angriff bis Tag +3 verschoben. Der Eintrag wurde nie erneuert: Hatte der Held die Stadt inzwischen genommen oder war er seit Tagen anderswo unterwegs,
+galt der alte kürzeste Abstand weiter, und der neue Marsch fiel sofort unter „kommt der Stadt nicht näher". 26-mal in 21 von 95 Partien, an 15 dieser Tage war er gar nicht auf dem Weg gewesen. `strikeFresh 1`: Eine Stadt, die er seither nahm oder am Vortag nicht ansteuerte, ist ein neuer Marsch.
+Die Zeile „strike - not yet: <Grund>" nennt einmal am Tag, was einen Angriff aufhält (Auswertung `whynot.py`).
+
+### Drei Regeln für S gegen einen stärkeren Gegner (Reihe t95: 52 Partien je Fassung, alle Lobby-Vorlagen, Nullkiller2 + BattleAI mit 50 % mehr Einkommen und Wachstum)
+
+Halber Versuchsplan, jede Regel in der Hälfte der vier Fassungen; Wirkung auf den Sieganteil, ± ein Standardfehler:
+
+| Regel | Wirkung | Entscheidung |
+|---|---|---|
+| Marsch ohne Umkehr (`strikeHeart 1`, `strikeHold 1`, `strikeFetch 1.3`, `strikeDuel 0.25`, `foeBeaten 1`) | 0,000 ± 0,052 | die vier Schalter (seit K40 aus) ausgebaut |
+| Letzte Stadt des Gegners darf mehr kosten, eingeschlossener Held hält nichts zurück (`siegeLast 0.7`, `homePinned`) | 0,000 ± 0,059 | ausgebaut |
+| Wirtschaft zuerst, bis jemand den Gegner sieht (`warMeet 1`, 35 Tage voraus) | −0,020 ± 0,059, Siege 3 bis 4 Tage später | nur auf geschlossenen Karten sinnvoll, siehe unten |
+
+Die vier Fassungen gewannen 39 : 13 (keine der drei Regeln), 38 : 13, 39 : 12 und 38 : 14. K51 stand gegen denselben Gegner bei 21 : 19.
+
+### Nach einer gewonnenen Belagerung ging niemand in die Stadt (`enterTown 1`)
+
+Wer in VCMI eine verteidigte Stadt nimmt, steht nach der Schlacht noch vor dem Tor. Unser Hauptheld rechnete damit nicht und zog weiter: Er kaufte in
+der eroberten Stadt nichts und ließ niemanden zurück. In S-Partien (Reihen s92, s94, s95, s97, Gegner mit 50 % mehr Einkommen und Wachstum) standen 179 von
+198 eroberten Städten in der folgenden Nacht leer, 69 davon gehörten binnen drei Tagen wieder dem Gegner. In 20 von 55 geprüften Fällen genügte ihm dafür
+ein Späher mit weniger als 1.000 Truppenwert; danach kostete dieselbe Burg erneut mehrere Tausend. Die Regel vom 28.12. (`raiderGuard`, `towerGuard`:
+im Durchgang die billigsten Truppen dalassen) kam gar nicht erst an die Reihe. Seit K52 geht der Sieger sofort hinein, kauft ein und lässt nach einer
+Eroberung vom Gegner mindestens 1.500 oder ein Zwölftel seines Heeres da. Der Fehler steckt auch in K51.
+
+### Drachen in der ersten Woche (`forecastReach 1`, `bankEarly 0.2`)
+
+Verschiedene Kämpfe um bewachte Gebäude auf S (467 Partien, Vorhersage und wirklicher Verlust als Anteil am Heer):
+
+| Wachen | Tage | Kämpfe | vorhergesagt | wirklich |
+|---|---|---|---|---|
+| Drachen (Black Tower) | 1–7 | 19 | 0,20 | 0,41 |
+| Drachen (Black Tower) | 8–14 | 5 | 0,09 | 0,17 |
+| Drachen (Black Tower) | ab 15 | 7 | 0,10 | 0,10 |
+| alle anderen | 1–14 | 110 | 0,10 | 0,07 |
+| alle anderen | ab 15 | 150 | 0,05 | 0,03 |
+
+Die Vorhersage kannte den Feueratem nicht, der auch die Einheit hinter dem Ziel trifft; `forecastReach` lehrt sie ihn (Beispiel Tag 3, goldener Drache:
+0,27 wird 0,35, verloren gingen 0,53). Weil auch das kleine Heere noch zu gut wegkommen lässt, darf ein Drache den Haupthelden in den ersten zwei Wochen
+höchstens ein Fünftel des Heeres kosten. Der Turm läuft nicht weg. Vier Karten bis Tag 8 mit beiden Regeln gespielt: Wer an Tag 3 oder 4 umkehrte, führte bis
+zum Wochenwechsel 14.000 bis 16.000 statt 8.000 bis 9.000 und an Tag 9 ebenso viel wie nach dem Kampf, trotz 2.250 bis 3.500 Gold weniger.
+
+Beide Korrekturen (`enterTown`, `forecastReach` mit `bankEarly`) zusammen in ganzen Partien (Reihe t96, 52 Partien, Nullkiller2 + BattleAI mit 50 % mehr Einkommen und
+Wachstum): 40 : 12, ohne sie 39 : 13 (t95); auf 8 Karten besser, auf 6 schlechter. Kein messbarer Gewinn an Siegen, aber auch kein Schaden; sie bleiben, weil sie Fehler beheben.
+
+### Der Hauptheld nimmt den dritten Helden mit, bevor er die Stadt verlässt (`hireFirst 2`)
+
+Nullkiller2 führt an Tag 2 alle Truppen in einer Hand (Median 12.700), unser Hauptheld 6.000 bis 10.000: Die Truppen des Helden, den die Taverne an Tag 1
+und 2 hergibt, standen in der Stadt, wenn er schon unterwegs war. In 22 von 558 S-Partien wurde er bis Tag 5 geschlagen, die Hälfte davon ging verloren,
+darunter alle vier Niederlagen auf offenen Karten gegen den gewöhnlichen Nullkiller2. Mit `hireFirst 2` geht an Tag 1 und 2 zuerst der Held aus der Besatzung
+hinaus, der nächste wird sofort angeworben, übergibt im Tor seine Truppen, und erst dann bricht der Hauptheld auf.
+
+Reihe h98: 52 Kartenpaare auf rsx, Nullkiller2 + BattleAI mit 50 % mehr Einkommen und Wachstum, neun Tage, sonst gleiche Werte:
+
+| | ohne | mit | Unterschied |
+|---|---|---|---|
+| Heer des Haupthelden Tag 2 | 10.000 | 12.300 | +2.200 ± 300 |
+| Heer des Haupthelden Tag 3 | 9.600 | 11.900 | +2.300 ± 400 |
+| Heer des Haupthelden Tag 5 | 10.200 | 11.100 | +900 ± 400 |
+| Truppen aller Helden Tag 7 | 11.600 | 12.100 | +500 ± 400 |
+| Minen Tag 7 | 3,0 | 3,5 | +0,5 ± 0,2 |
+| gewonnen bis Tag 9 | 7 | 12 | |
+| verloren bis Tag 9 | 2 | 0 | |
+| Hauptheer bis Tag 9 mehr als halbiert | 6 | 3 | |
+
+Gegen den gewöhnlichen Nullkiller2 auf den sechs Kartenplätzen mit frühem Überfall (rsx 26, 27, 40, 41, 44, 45; Startwerte 9905 bis 9907): mit und ohne die
+Regel 17 : 1, aber das Hauptheer wurde bis Tag 5 in 0 statt 4 von 18 Partien geschlagen.
+
+Auf M bleibt es aus: Dort kostete es allein auf der Karte bis Tag 7 rund 1.000 Truppen, und ein Gegner steht so früh nicht vor der Tür.
+
+### Geschlossene Karten: Wirtschaft zuerst, bis jemand den Gegner sieht (`warMeet`, verworfen)
+
+Alle Partien der Fassungen n83 bis n92 auf rsx nach Karten getrennt: Auf zwei der 27 S-Vorlagen (99004 = 2SM2a, 99006 = 2SM2b) steht auf dem billigsten Weg zwischen den Startstädten eine Wache von 27.180 bzw. 25.536 (`homeway.py`), auf allen anderen höchstens 13.832.
+Gegen den gewöhnlichen Nullkiller2: offene Karten 100 : 4, geschlossene 38 : 8. Die vier Niederlagen auf offenen Karten fielen auf zwei Karten (99023 und 99025), alle vor Tag 9: Dort überrannte der vereinte Gegner den Haupthelden an Tag 2 bis 4.
+
+Auf den geschlossenen liegt der erste Kontakt (Stadt des Gegners bekannt oder Held gesehen, `contact.py`) im Median an Tag 24, auf offenen Karten an Tag 10 (ein Viertel bis Tag 4, alle bis Tag 14).
+Der Kriegsplan (`smallWar`, 14 Tage voraus) bleibt bis Tag 21 bei 2.000 Gold am Tag, während Nullkiller2 an Tag 5 bis 6 die City Hall und an Tag 12 bis 13 das Capitol hat. Idee: bis zum ersten Kontakt 35 Tage vorausplanen.
+
+Geprüft auf den vier Partien dieser Karten mit drei Startwerten (kd1 bis kd3, Nullkiller2 + BattleAI mit 50 % mehr Einkommen und Wachstum):
+
+| Fassung | gewonnen : verloren |
+|---|---|
+| Truppen zuerst wie bisher | 7 : 5 |
+| Wirtschaft zuerst von Tag 1 bis zum Kontakt | 6 : 6 |
+| Truppen in der ersten Woche, dann Wirtschaft bis zum Kontakt | 4 : 8 |
+
+Auf allen Karten (t95) kostete die Regel nichts an Siegen, aber drei bis vier Tage. Verlangt war ein klarer Gewinn auf den geschlossenen Karten; den gibt es nicht, der Schalter ist ausgebaut.
+In Woche 2 führen wir dort doppelt so viele Truppen wie der Gegner (Tag 10: 27.000 bis 33.000 gegen 13.000 bis 16.000), kommen aber an der Wache nicht vorbei: Gegen 25 War Mammoths verliert ein Heer von 26.700 im Simulator.
+Ab Tag 16 kauft der Gegner alles auf einmal und steht an Tag 24 bei 60.000 bis 100.000.
 
 ## Warum Partien offen bleiben (24.12.2026 abends)
 

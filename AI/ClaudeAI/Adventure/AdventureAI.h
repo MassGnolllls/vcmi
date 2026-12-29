@@ -494,7 +494,16 @@ private:
 	std::set<std::pair<int, int>> raceLogged;   ///< (day, town): the plan was written down
 	mutable int raceBoundDay = -1;              ///< the day the main hero last left a target aside for a race
 	mutable int raceBoundCount = 0;
+	std::map<ObjectInstanceID, int> takenDay; ///< (enterTown) the day we last took this town from an enemy
 	bool raceHolds = false;                                            ///< (dayTrip) a race sets the main hero a time to be back
+	struct RaceTime
+	{
+		ObjectInstanceID enemy;  ///< the army that comes
+		int3 gate;
+		double allowed = 1e9;    ///< days until the main hero has to be there
+		double own = 0;          ///< its way there
+	};
+	std::optional<RaceTime> raceTime; ///< (raceDuel) that race, as of the main hero's last look for targets
 	int bindSince = -1;          ///< (raceBind) the first day of the main hero's present spell of being held at home by a race
 	int bindLastDay = -1;        ///< (raceBind) the last day of it
 	int bindFreeUntil = -1;      ///< (raceBind) the main hero goes out until this day
@@ -592,6 +601,7 @@ private:
 	void planMeeting();     ///< (meetFoe) once a day: does the main hero go for an enemy hero on its way to a town of ours
 	int meetPlanned = -1;
 	int townlessLog = -1;
+	int3 townlessGoal{-1, -1, -1}; ///< (townless 3) the town the main hero has set out for
 	ObjectInstanceID meetEnemy; ///< (meetFoe) the hero it goes for ...
 	ObjectInstanceID meetTown;  ///< ... and the town that hero threatens
 	int meetType = -1;          ///< ... and its hero type
@@ -601,6 +611,14 @@ private:
 	int meetFreeUntil = -1;
 	std::map<ObjectInstanceID, int> keptHome; ///< (keepHome) heroes that stay in a town with its troops: the day of the decision
 	std::map<int, std::map<int, int3>> foeTracks; ///< (baseHunt) enemy hero type -> day -> where it stood at the start of our turn
+	struct FoeTown
+	{
+		int3 pos;
+		int day = -1;     ///< the last day we saw it in their hands
+		int faction = -1;
+	};
+	std::map<ObjectInstanceID, FoeTown> theirTowns; ///< (signTowns) the towns we have known in an enemy's hands
+	bool foeHomeFound() const; ///< (signTowns) ... among them the one it began with
 	void noteFoeTracks();   ///< (baseHunt) once a day
 	struct BaseGuess
 	{
@@ -627,16 +645,23 @@ private:
 	int strikeGain = -100;                  ///< ... and the day on which that was so
 	double reachShare(const CGHeroInstance * hero, const int3 & tile) const; ///< (leaveTown) how much of a day's march the nearest of the armies that beat ours needs to that tile (1: just as far as it comes)
 	void leaveLostTown(); ///< (leaveTown) the purchases are made: when the town still does not hold, the main hero takes its army out of the enemy's way
-	int strikeDay = -100;                   ///< (strikeHold) the last day on which the main hero went for the enemy's town
-	int strikeWhy = -1;                     ///< (strikeHold) told once a day why a strike is over
-	bool strikeHome(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target, double sure = 0); ///< (strike) straight to the enemy's town, through the guards that can be paid for; sure: only when it is this many times as strong as that asks for
+	int strikeDay = -100;                   ///< (strikeFresh) the last day on which the main hero went for the enemy's town
+	int strikeWhy = -1;                     ///< told once a day what puts a strike off
+	bool strikeHome(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target); ///< (strike) straight to the enemy's town, through the guards that can be paid for
 	bool huntBase(const CGHeroInstance * hero, const CPathsInfo & paths, Target & target, bool homeless = false); ///< (baseHunt) the next stretch of the way to that place, or the guard that bars it
 	std::map<ObjectInstanceID, double> huntPrices(const CGHeroInstance * hero, double own, std::map<ObjectInstanceID, double> * losses = nullptr) const; ///< (huntTolls) what each guard costs on the way, in tiles, < 0: a wall
 	void nearGuess(const CGHeroInstance * hero, double own, const std::vector<double> & mass); ///< (huntTolls) of the likely places the one that is worth the way first
 	double huntWay(const CGHeroInstance * hero, const CPathsInfo & paths, const int3 & place, double own, Target & next); ///< (huntTolls) days to that place with every guard at its price, and the next thing to do on the way (next.score 0: nothing)
 	BaseGuess guessBase(std::vector<double> * likely = nullptr) const; ///< (baseHunt) where in the land we have not seen the enemy's home most likely lies (likely: ... for every tile)
+	bool randomMap() const;    ///< (guessPrior) does the map's description say that the random map generator made it?
+	int foeHomeLevel() const;  ///< (guessPrior) the level the enemy's home lies on, -1: not known
 	std::vector<double> foeHomePrior() const; ///< (homePrior) for every tile how likely the enemy's home is there, before any sign of it
 	void updateFoeHome();
+	bool oneTownLeft = false; ///< (raceLast) one town left: races bind the main hero as long as the army that comes is no smaller than a raceLast-th of its own
+	int meetWayDay = -1;      ///< (meetDetour) the day and goal meetArrival belongs to
+	ObjectInstanceID meetWayGoal;
+	double meetArrival = 0;   ///< when it would have been there without a stop
+	double meetSpare = 0;     ///< the time left for stops
 	double foeHomeAt(const int3 & tile) const; ///< (homePrior) how likely the enemy's home is to be seen from there, 1: from the best place
 	std::vector<float> foeHomeNear; ///< (homePrior) ... for every tile, as of foeHomeDay
 	int foeHomeDay = -1;
@@ -776,6 +801,8 @@ private:
 	/// \p tolls (strike): what passing a known monster costs, in tiles, < 0: it cannot be passed - instead of \p strength; the way back is kept as well
 	void computeReach(ReachMap & reach, const int3 & from, double strength, double maxTiles, bool validation = false, const std::map<ObjectInstanceID, double> * tolls = nullptr, bool doors = false) const;
 	bool endUnknown(ObjectInstanceID id, const KnownObjects & known) const; ///< a gate or a two-way monolith of which we have seen no other end
+	/// (farGuard) what the fight at the other end of the door costs that `guard` stands before; below zero: not to be won
+	double farGuardLoss(const CGHeroInstance * hero, ObjectInstanceID guard, ObjectInstanceID door, const KnownObjects & known) const;
 	void checkReachAgainstEngine(const CGHeroInstance * hero);
 	mutable std::map<std::pair<int, int3>, ReachMap> reachCache;
 	/// teleporter -> its channel, remembered while we see it (static, so it stays valid)
@@ -804,6 +831,8 @@ private:
 	std::map<ObjectInstanceID, int3> exitGuards; ///< (lookBehind) guards with unseen land behind them at the last look of a leader, and where they stand
 	std::vector<std::pair<int3, int>> openedExits; ///< (lookBehind) places where the way into unseen land was opened, and the day
 	std::set<ObjectInstanceID> breakoutExits; ///< (breakout 2) the guards counted as ways out at the last look
+	std::map<ObjectInstanceID, double> exitChance; ///< (wayChance) guard -> how likely it leads on, as a leader last saw it
+	int exitChanceLog = -1;
 	std::map<int, int> seenTilesOn; ///< (breakout) tiles of the map uncovered at the start of each of our days
 	int mapTiles = 0;
 	bool exploringStalled() const;
@@ -815,7 +844,8 @@ private:
 	/// Strength our hero is expected to lose to moat and arrow towers before the walls fall
 	double siegeOverhead(const CGHeroInstance * hero, int fortLevel) const;
 	bool townsHold(const CGHeroInstance * hero) const;                  ///< (uniteEnoughDays) no known town of theirs falls to this hero
-	double siegeDanger(const CGHeroInstance * hero, double defenders, int fortLevel) const; ///< (siegeModel) what the defenders of a town with these walls are worth against this hero's army, in field strength
+	double siegeDanger(const CGHeroInstance * hero, double defenders, int fortLevel, double most) const; ///< (siegeModel) what the defenders of a town with these walls are worth against this hero's army, in field strength
+	double siegeHold(int fortLevel) const; ///< (siegeModel) what the walls add to the defenders
 	double siegeEdgeAt(int fortLevel) const; ///< (siegeEdge, siegeEdgeCastle) how many times what siegeDanger asks our field strength must be before these walls
 	double siegeRest(double own, double defenders, int fortLevel, double danger) const; ///< (siegeModel 2) the share of our army left after a siege of a town that asks for `danger`
 	double threatOutside(const int3 & town) const; ///< (siegeAfter) the strongest enemy hero who can be at that town the next day, whoever stands in it now left out
@@ -845,6 +875,8 @@ private:
 		int3 pos = int3(-1, -1, -1); ///< where
 		double army = 0;     ///< (for the log) the army as shown ...
 		double factor = 0;   ///< ... and the hero factor we gave it
+		double reach = 0;    ///< (vanished) tiles it may cover in a day
+		ObjectInstanceID id; ///< (vanished) its object
 	};
 	int oppositionHero = -1; ///< the hero type behind oppositionHeroes (for the log)
 	mutable std::set<int> heavyPartLog; ///< (safeParts) day and hero already logged
@@ -885,6 +917,8 @@ private:
 	std::map<int, double> ownFactorSeen; ///< (calibration) own hero (object id) -> its commander factor when last looked at
 	std::map<int, int> defeatedDay;             ///< hero type -> day we beat it
 	int decisiveVictoryDay = -1;                ///< the day we beat what was the strongest enemy army we knew of
+	double foeArmyBeaten = 0; ///< (foeBeaten) what the enemy main armies we beat were worth
+	double usualFoeArmy() const; ///< (foePrior) what the enemy's main army usually has by today, less foeArmyBeaten
 	double oppositionHeroes = 0; ///< strongest enemy hero seen in the last three weeks (0: none)
 	double seenHeroes = 0; ///< the same without what foePrior reckons with
 	double hiddenMain = 0;        ///< strongest of those we cannot see today: it may sit in a town (parameter townAmbush)
@@ -935,6 +969,14 @@ private:
 		std::set<int3> begun; ///< places it may see to first
 	};
 	UniteCall uniteCall;         ///< (uniteBudget)
+	struct FarGoal
+	{
+		ObjectInstanceID object;
+		int3 tile{-1, -1, -1};
+		double left = 0; ///< days to it when the main hero last chose it ...
+		int day = -100;  ///< ... and that day
+	};
+	FarGoal farGoal;             ///< (uniteStay) what the main hero was last on its way to, worth as much as a town
 	int musterLog = -1;
 	/// this hero is the main hero on campaign: long marches, the enemy's towns first, no errands
 	bool campaign(const CGHeroInstance * hero) const;
@@ -1010,7 +1052,6 @@ private:
 	/// scouts to explore the other islands and pick up treasure: by the map's size and how much of it is unseen
 	int expeditionScouts() const;
 	/// how many secondary heroes look at unseen land today
-	int scoutNumber() const;
 	/// a shipyard or boat we know of, or a town of ours that has or can have a Shipyard
 	bool seaWayKnown() const;
 	/// What calls the main hero back to the home island: an enemy there that our secondary heroes cannot
@@ -1133,6 +1174,7 @@ private:
 	double expeditionTownFactor(const CGHeroInstance * hero, const int3 & tile) const;
 	/// our hero's strength as it counts against another hero: army times what its attack and defence
 	/// add (parameter heroModel; else the game's total strength, which also counts spell power and knowledge)
+	double lossPrice() const; ///< gold per point of army value a limit on a fight's loss is measured in
 	double fieldStrength(const CGHeroInstance * hero) const;
 	/// What an enemy hero adds to its army (multiplier): attack and defence, spell power and knowledge,
 	/// as shown to us or as its class and the day suggest (parameter heroModel; else a flat factor)
@@ -1150,6 +1192,8 @@ private:
 	int leaderKeptLog = -1;
 	int courierFundDay = -100; ///< (courierFund) the last day troops waited for a courier we could not pay
 	bool isMain(const CGHeroInstance * hero) const;
+	/// (uniteStay) leads on - unseen land, a door, a guard, a town that is not ours - and is worth as much as an enemy town
+	bool worthATown(const Target & target) const;
 	/// the main hero, or (secondArmy) another hero strong enough to lead an army of its own
 	bool leads(const CGHeroInstance * hero) const;
 	/// a hero that is no leader and carries a real army (heavyPartValue, heavyPartShare of the main hero's)
