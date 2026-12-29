@@ -13,6 +13,7 @@
 
 #include "../../../lib/CBonusTypeHandler.h"
 #include "../../../lib/CCreatureHandler.h"
+#include "../../../lib/CSkillHandler.h"
 #include "../../../lib/battle/AccessibilityInfo.h"
 #include "../../../lib/battle/BattleAttackInfo.h"
 #include "../../../lib/battle/CObstacleInstance.h"
@@ -203,6 +204,11 @@ std::string effectKind(BonusType type)
 	case BonusType::PRIMARY_SKILL: return "PRIMARY_SKILL";
 	default: return std::string();
 	}
+}
+
+bool isMachine(const StackSpec & spec)
+{
+	return spec.type && spec.type->hasBonusOfType(BonusType::SIEGE_WEAPON);
 }
 
 /// attacks that reach beyond the target do not spare the attacker's own side
@@ -460,6 +466,38 @@ void DamageTable::buildDefence(const std::vector<const battle::Unit *> & units)
 	}
 }
 
+std::pair<int, double> artilleryEffect(int mastery)
+{
+	int shots = 0;
+	double chance = 0;
+	double power = 0;
+	if(mastery > 0)
+	{
+		for(const auto & effect : SecondarySkill(SecondarySkill::ARTILLERY).toSkill()->at(std::min(mastery, 3)).effects)
+		{
+			if(effect->subtype != BonusSubtypeID(CreatureID(CreatureID::BALLISTA)))
+				continue;
+			if(effect->type == BonusType::HERO_GRANTS_ATTACKS)
+				shots += effect->val;
+			else if(effect->type == BonusType::BONUS_DAMAGE_CHANCE)
+				chance = effect->val / 100.0;
+			else if(effect->type == BonusType::BONUS_DAMAGE_PERCENTAGE)
+				power = effect->val / 100.0;
+		}
+	}
+	return {shots, 1.0 + std::clamp(chance, 0.0, 1.0) * power};
+}
+
+StackSpec ballistaSpec(BattleSide side, int attack, int defence, int artillery)
+{
+	const CCreature * type = CreatureID(CreatureID::BALLISTA).toCreature();
+	const auto [shots, factor] = artilleryEffect(artillery);
+	StackSpec spec{type, type, 1, side, attack, defence};
+	spec.damageFactor = (attack + 1) * factor;
+	spec.extraShots = shots;
+	return spec;
+}
+
 void DamageTable::build(const std::vector<StackSpec> & stacks)
 {
 	n = stacks.size();
@@ -485,7 +523,7 @@ void DamageTable::build(const std::vector<StackSpec> & stacks)
 			const StackSpec & defender = stacks[d];
 			if(a == d || (attacker.side == defender.side && !hitsOwn))
 				continue;
-			meleeDmg[a * n + d] = formula(*attacker.bearer, attacker.type, *defender.bearer, defender.type, false, 0, attacker.attackBonus, defender.defenceBonus);
+			meleeDmg[a * n + d] = attacker.damageFactor * formula(*attacker.bearer, attacker.type, *defender.bearer, defender.type, false, 0, attacker.attackBonus, defender.defenceBonus);
 			if(bearer.hasBonusOfType(BonusType::JOUSTING))
 			{
 				if(chargeDmg.empty())
@@ -494,7 +532,7 @@ void DamageTable::build(const std::vector<StackSpec> & stacks)
 			}
 			if(shooter)
 			{
-				const double nearValue = formula(*attacker.bearer, attacker.type, *defender.bearer, defender.type, true, 0, attacker.attackBonus, defender.defenceBonus);
+				const double nearValue = attacker.damageFactor * formula(*attacker.bearer, attacker.type, *defender.bearer, defender.type, true, 0, attacker.attackBonus, defender.defenceBonus);
 				rangedNear[a * n + d] = nearValue;
 				rangedFar[a * n + d] = bearer.hasBonusOfType(BonusType::NO_DISTANCE_PENALTY) ? nearValue : nearValue / 2;
 			}
@@ -586,6 +624,12 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 			s.fireShield = 0;
 			s.returnsAfterStrike = false;
 			s.meleeFactor = s.rangedFactor = s.turnFactor = 1.0;
+		}
+		if(switches.machines && u->creatureId() == CreatureID::BALLISTA)
+		{
+			const int sideIndex = u->unitSide() == BattleSide::ATTACKER ? 0 : 1;
+			s.rangedAttacks += switches.ballistaShots[sideIndex];
+			s.rangedFactor *= switches.ballistaDamage[sideIndex];
 		}
 		s.pos = u->getPosition();
 		s.active = !u->hasBonusOfType(BonusType::NOT_ACTIVE);
@@ -920,7 +964,8 @@ void SimState::initForecast(const std::vector<StackSpec> & stacks, const DamageT
 
 	std::array<int, 2> stackCount = {0, 0};
 	for(const auto & spec : stacks)
-		stackCount[spec.side == BattleSide::ATTACKER ? 0 : 1]++;
+		if(!isMachine(spec))
+			stackCount[spec.side == BattleSide::ATTACKER ? 0 : 1]++;
 	std::array<int, 2> placed = {0, 0};
 	uint32_t nextId = 0;
 	for(const auto & spec : stacks)
@@ -957,9 +1002,13 @@ void SimState::initForecast(const std::vector<StackSpec> & stacks, const DamageT
 		// middle, the guards around us) lists one hex per stack instead
 		const JsonNode & rows = layout[sideIndex == 0 ? "attackerUnitsLoose" : "defenderUnitsLoose"];
 		const int formation = std::clamp(stackCount[sideIndex], 1, 7) - 1;
-		const int serial = std::min(placed[sideIndex]++, 6);
+		s.machine = isMachine(spec);
+		s.rangedAttacks += spec.extraShots;
+		const int serial = std::min(s.machine ? placed[sideIndex] : placed[sideIndex]++, 6);
 		const JsonNode & listed = rows.isNull() ? layout[sideIndex == 0 ? "attackerUnits" : "defenderUnits"][serial] : rows[formation][std::min(serial, formation)];
 		BattleHex pos = listed.isNull() ? BattleHex() : BattleHex(static_cast<int>(listed.Integer()));
+		if(s.machine) // (a ballista: the only war machine a forecast knows)
+			pos = BattleHex(static_cast<int>(layout[sideIndex == 0 ? "attackerWarMachines" : "defenderWarMachines"][0].Integer()));
 		if(!pos.isValid())
 			pos = BattleHex(sideIndex == 0 ? 1 : 15, 5);
 		s.pos = pos;
@@ -1008,7 +1057,7 @@ bool SimState::battleOver() const
 	bool defenderAlive = false;
 	for(const auto & u : units)
 	{
-		if(!u.alive())
+		if(!u.alive() || (switches.machines && u.machine))
 			continue;
 		if(u.side == BattleSide::ATTACKER)
 			attackerAlive = true;

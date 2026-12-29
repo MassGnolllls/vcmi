@@ -203,7 +203,14 @@ struct StackSpec
 	double speedFactor = 1.0; ///< (slowForecast) speed and initiative under a spell like Slow, for the whole battle
 	int speedBonus = 0;       ///< (castForecast) speed and initiative added by Haste or Prayer
 	bool blinded = false;     ///< (castForecast) blinded: it skips its turns until attacked
+	double damageFactor = 1.0; ///< (machines) a ballista: attack skill of its hero + 1, times what Artillery adds on average
+	int extraShots = 0;        ///< (machines) a ballista: shots a turn that Artillery adds
 };
+
+/// (machines) Artillery and the ballista: further shots a turn, and the average factor of a shot's damage
+std::pair<int, double> artilleryEffect(int mastery);
+/// (machines) a hero's ballista as a stack of a forecast
+StackSpec ballistaSpec(BattleSide side, int attack, int defence, int artillery);
 
 /// Expected damage per attacking creature, per unit pair
 /// What the simulator knows beyond plain damage. One set per AI player and battle: it travels with
@@ -232,6 +239,11 @@ struct SimSwitches
 	float moatDamage = 0;
 	/// (siegePath) a siege we lead: our walkers with nobody in reach go the way round the walls to the enemy, not as the crow flies
 	bool siegePath = false;
+	/// (machines) what Artillery gives a ballista of the attacker and of the defender - shots a turn and the average factor of its damage:
+	/// the engine adds both when it shoots, they are no bonuses of the unit -, and a side that has only war machines left has lost
+	bool machines = false;
+	std::array<int, 2> ballistaShots{0, 0};
+	std::array<float, 2> ballistaDamage{1.0f, 1.0f};
 };
 
 class DamageTable

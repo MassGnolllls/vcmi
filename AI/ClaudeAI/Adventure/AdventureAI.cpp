@@ -408,6 +408,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("siegeAfter", siegeAfter);
 	read("homeSteady", homeSteady);
 	read("safeNights", safeNights);
+	read("nightGain", nightGain);
 	read("shelterAccess", shelterAccess);
 	read("holdGate", holdGate);
 	read("relief", relief);
@@ -864,6 +865,10 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("leadClass", leadClass);
 	read("leadClassDays", leadClassDays);
 	read("leadClassMargin", leadClassMargin);
+	read("leadForeign", leadForeign);
+	read("leadMachine", leadMachine);
+	read("machines", machines);
+	read("machineWorth", machineWorth);
 	read("leadClassHeirDays", leadClassHeirDays);
 	read("leadClassHeirLevel", leadClassHeirLevel);
 	read("leadClassHeirMargin", leadClassHeirMargin);
@@ -1006,6 +1011,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("scoutSpreadMain", scoutSpreadMain);
 	read("fetchRoundTrip", fetchRoundTrip);
 	read("supplyShare", supplyShare);
+	read("supplyLeast", supplyLeast);
 	read("supplyDays", supplyDays);
 	read("seekTowns", seekTowns);
 	read("minSafetyRatio", minSafetyRatio);
@@ -2053,7 +2059,7 @@ void AdventureAI::playTurn()
 		{
 			// one that stands where troops wait for the main hero is their courier: planned once the main hero has moved
 			const auto * town = ownHero(light[i])->getVisitedTown();
-			if(!town || townTroops(town, leader) < std::max(1500.0, params.supplyShare * static_cast<double>(leader->getArmyStrength())))
+			if(!town || townTroops(town, leader) < std::max(0.5 * params.supplyLeast, params.supplyShare * static_cast<double>(leader->getArmyStrength())))
 				scoutsToday.insert(light[i]);
 		}
 		scouted = scoutsToday;
@@ -4296,7 +4302,9 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			// (noPingPong) The same goal from the same place again: the step went through a gate or a monolith, which costs
 			// no movement, and from the other side something else - a pile on the way - looked nearer. The way back and
 			// forth went on until the turn ended.
-			const int times = ++seenSteps[{hero->visitablePos(), best.tile}];
+			// (3) A step on which another hero of ours only made way does not count.
+			int & seen = seenSteps[{hero->visitablePos(), best.tile}];
+			const int times = params.noPingPong >= 3 && std::exchange(madeWay, false) && seen > 0 ? seen : ++seen;
 			// (2) The gate of a town of ours is never shut: the main hero needs it at night. What draws it back there
 			// from the next tile - troops it left behind, enemies seen near - counts no more today; if it still turns
 			// back, the place it leaves the town for is given up instead.
@@ -6037,7 +6045,10 @@ double AdventureAI::fieldStrength(const CGHeroInstance * hero) const
 	// count as they do for the enemy's hero
 	const double melee = hero->valOfBonuses(Selector::typeSubtype(BonusType::PERCENTAGE_DAMAGE_BOOST, BonusSubtypeID(BonusCustomSubtype::damageTypeMelee))) / 100.0;
 	const double armour = std::clamp(hero->valOfBonuses(BonusType::GENERAL_DAMAGE_REDUCTION) / 100.0, 0.0, 0.7);
-	strength = static_cast<double>(hero->getArmyStrength()) * hero->getFightingStrength() * std::sqrt((1.0 + std::max(0.0, melee)) / (1.0 - armour))
+	double army = static_cast<double>(hero->getArmyStrength());
+	if(params.machines && hero->hasArt(ArtifactID::BALLISTA))
+		army += ballistaWorth(hero->getPrimSkillLevel(PrimarySkill::ATTACK), hero->getSecSkillLevel(SecondarySkill::ARTILLERY));
+	strength = army * hero->getFightingStrength() * std::sqrt((1.0 + std::max(0.0, melee)) / (1.0 - armour))
 		* (params.magicWorth >= 2 ? ownMagicWorth(hero) : 1.0);
 	askedFor = std::move(key);
 	return strength;
@@ -6228,6 +6239,7 @@ AdventureAI::FightForecast AdventureAI::simulateMonsterFight(const CGHeroInstanc
 	{
 		const JsonNode & layout = cb->getSettings().getValue(EGameSettings::COMBAT_LAYOUTS)["default"];
 		Combat::HeroSpec spec;
+		addBallistas(stacks, layout, hero, nullptr);
 		const Combat::Forecast forecast = Combat::forecastBattle(stacks, BattleSide::ATTACKER, layout, 30, Combat::Stance::CHARGE, ownSpells(hero, spec), nullptr, guardForecastOptions());
 		const double pointShare = manaPointShare(hero);
 		const int plan = forecast.bestPlan(pointShare * forecast.ownBefore);
@@ -6594,6 +6606,7 @@ Combat::SimSwitches AdventureAI::simSwitches() const
 	switches.multiHex = params.simMultiHex != 0;
 	switches.afterHit = params.simAfterHit != 0;
 	switches.wholeCreatures = params.wholeCreatures != 0;
+	switches.machines = params.machines != 0;
 	return switches;
 }
 
@@ -7797,6 +7810,7 @@ AdventureAI::FightForecast AdventureAI::forecastGuards(const CGHeroInstance * he
 		const bool breath = params.bankBreath && breathes(guards);
 		const auto options = guardForecastOptions(breath && params.bankBreath >= 3);
 		Combat::HeroSpec spec;
+		addBallistas(stacks, layout, hero, nullptr);
 		const Combat::Forecast forecast = Combat::forecastBattle(stacks, BattleSide::ATTACKER, layout, 30, Combat::Stance::CHARGE, ownSpells(hero, spec), nullptr, options);
 		const double pointShare = manaPointShare(hero);
 		const int plan = forecast.bestPlan(pointShare * forecast.ownBefore);
@@ -9311,6 +9325,38 @@ std::array<double, 4> AdventureAI::heroSkillsEstimate(const ObservedObject & her
 	return skills;
 }
 
+int AdventureAI::enemyArtillery(const ObservedObject & hero) const
+{
+	const HeroTypeID type(hero.subtype.getNum());
+	const CHero * heroType = type.hasValue() ? type.toHeroType() : nullptr;
+	if(!heroType || std::none_of(heroType->initialArmy.begin(), heroType->initialArmy.end(), [](const auto & stack) { return stack.creature == CreatureID::BALLISTA; }))
+		return -1;
+	for(const auto & [skill, mastery] : heroType->secSkillsInit)
+		if(skill == SecondarySkill::ARTILLERY)
+			return mastery;
+	return 0;
+}
+
+double AdventureAI::ballistaWorth(double attack, int artillery) const
+{
+	const auto [shots, factor] = Combat::artilleryEffect(artillery);
+	return params.machineWorth * (attack + 1) * (1 + shots) * factor;
+}
+
+void AdventureAI::addBallistas(std::vector<Combat::StackSpec> & stacks, const JsonNode & layout, const CGHeroInstance * hero, const ObservedObject * enemy) const
+{
+	if(!params.machines || layout["attackerWarMachines"].isNull())
+		return;
+	if(hero->hasArt(ArtifactID::BALLISTA))
+		stacks.push_back(Combat::ballistaSpec(BattleSide::ATTACKER, hero->getPrimSkillLevel(PrimarySkill::ATTACK), hero->getPrimSkillLevel(PrimarySkill::DEFENSE),
+			hero->getSecSkillLevel(SecondarySkill::ARTILLERY)));
+	if(const int artillery = enemy ? enemyArtillery(*enemy) : -1; artillery >= 0)
+	{
+		const auto skills = heroSkillsEstimate(*enemy);
+		stacks.push_back(Combat::ballistaSpec(BattleSide::DEFENDER, static_cast<int>(std::lround(skills[0])), static_cast<int>(std::lround(skills[1])), artillery));
+	}
+}
+
 double AdventureAI::heroFactor(const ObservedObject & hero) const
 {
 	if(!params.heroModel)
@@ -9358,6 +9404,8 @@ double AdventureAI::heroFactor(const ObservedObject & hero) const
 				armour *= 1.0 + bonus->val / 100.0 * level;
 		}
 		factor *= std::sqrt((1.0 + melee) / std::max(0.3, 1.0 - armour));
+		if(const int artillery = params.machines ? enemyArtillery(hero) : -1; artillery >= 0)
+			factor *= 1.0 + ballistaWorth(skills[0], artillery) / std::max(1000.0, observedDanger(hero));
 	}
 	// Magic we have seen this hero cast. In the early battles of the log spells decided nothing; late
 	// in a game a hero that slows or hastens a whole army at once (a master of the school) wins
@@ -9579,6 +9627,7 @@ double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObj
 			Combat::ForecastOptions casting;
 			casting.switches = simSwitches();
 			casting.casters = params.casterForecast != 0; // (casterForecast) faerie dragons in an enemy hero's army cast too
+			addBallistas(stacks, layout, hero, &enemy);
 			const Combat::Forecast forecast = Combat::forecastBattle(stacks, BattleSide::ATTACKER, layout, 30, Combat::Stance::CHARGE, ownSpells(hero, ownSpec), enemySpells, casting);
 			// against a hero the spell points are well spent: the plan that keeps most of the army
 			const int plan = forecast.bestPlan(0);
@@ -10413,6 +10462,9 @@ std::optional<Target> AdventureAI::nightPlace(const CGHeroInstance * hero, const
 					bestRest = rest(tile);
 				}
 			}
+	// (nightGain) nowhere is out of their reach, and nowhere is much farther from them: on towards the walls
+	if(bestMarches < params.safeNights && bestMarches < exposed + params.nightGain)
+		return std::nullopt;
 	wait = best.tile == hero->visitablePos();
 	if(safeNightLog != today)
 		logAi->info("FairAI %s day %d: %s does not spend the night at %s on the way to %s, %.2f of a stronger enemy's march away, but at %s, %.2f away", me.toString(), today, hero->getNameTranslated(),
@@ -14948,8 +15000,8 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 		// (firstShooter) the first shooters of the faction wait here and the main hero has none of them:
 		// they go to it at once (owner's word of 3.12.2026)
 		if(params.firstShooter && firstShootersWaiting(town, leader))
-			stock = std::max(stock, std::max(carrier ? 1500.0 : 3000.0, params.supplyShare * army) + 1.0);
-		if(stock < std::max(carrier ? 1500.0 : 3000.0, params.supplyShare * army))
+			stock = std::max(stock, std::max(carrier ? 0.5 * params.supplyLeast : params.supplyLeast, params.supplyShare * army) + 1.0);
+		if(stock < std::max(carrier ? 0.5 * params.supplyLeast : params.supplyLeast, params.supplyShare * army))
 			continue;
 		// The town with the most troops may be behind a closed pass. A
 		// smaller load on a short open road can still reach the main army.
@@ -17611,6 +17663,8 @@ double AdventureAI::fightClass(const CGHeroInstance * hero, bool permanent) cons
 	// those of the artifacts it wears: they change hands with the army)
 	if(permanent)
 		points = hero->getBasePrimarySkillValue(PrimarySkill::ATTACK) + hero->getBasePrimarySkillValue(PrimarySkill::DEFENSE);
+	if(params.leadMachine > 0 && hero->getSecSkillLevel(SecondarySkill::ARTILLERY) > 0 && hero->hasArt(ArtifactID::BALLISTA))
+		points += params.leadMachine;
 	double perLevel = 0;
 	if(heroClass->primarySkillLowLevel.size() > static_cast<size_t>(PrimarySkill::DEFENSE.getNum()))
 		perLevel = (heroClass->primarySkillLowLevel[PrimarySkill::ATTACK.getNum()] + heroClass->primarySkillLowLevel[PrimarySkill::DEFENSE.getNum()]) / 100.0;
@@ -29176,7 +29230,7 @@ void AdventureAI::hireHeroes()
 			else if(!special && (classLeadHere || classHeirHere) && fightClass(candidate) >= classBar + classLevel * std::max(0, static_cast<int>(leaderNow->level) - static_cast<int>(candidate->level))
 				&& (!classLead || fightClass(candidate) > fightClass(classLead))
 				// (leadClass 2) only a hero of our towns' own faction: its specialty and the troops it brings fit our army
-				&& (params.leadClass < 2 || (candidate->getHeroClass() && candidate->getHeroClass()->faction == ownFaction(leaderNow))))
+				&& (params.leadClass < 2 || today <= params.leadForeign || (candidate->getHeroClass() && candidate->getHeroClass()->faction == ownFaction(leaderNow))))
 				classLead = candidate; // (leadClass) the better fighter by its class: it will lead
 			else if(!special && params.heroesByWork >= 2 && today <= 7 && candidate->stacksCount() <= 1)
 				oneStack = true; // (heroesByWork 2) in the first week a hero is hired for the army it brings (owner's word of 3.12.2026; the tavern shows it on a right click)

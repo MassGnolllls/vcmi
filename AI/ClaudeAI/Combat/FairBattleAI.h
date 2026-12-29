@@ -205,6 +205,9 @@ private:
 	std::array<double, 3> towerHealth{}; ///< (siegeFire) health the keep and the two side towers took from the besieger's troops in this battle ...
 	std::array<int, 3> towerShots{};     ///< ... in so many shots
 	void readSiegeFire(const BattleID & battleID); ///< (siegeFire) what the towers that stand shoot, for the simulator
+	void setArtillery(BattleSide which, int mastery); ///< (machines) what the ballista of this side does, for the simulator
+	int ballistaRound = -1; ///< (machines) the round of the last shot of the enemy's ballista ...
+	int ballistaSeen = 0;   ///< ... and its shots in that round
 	/// A battle behind walls. A town without a fort has none - neither moat nor towers.
 	bool walled(const CBattleInfoEssentials & battle) const;
 	Combat::SimSwitches simSwitches; ///< what this player's simulator knows beyond plain damage (simMultiHex, simAfterHit, wholeCreatures) - its own, not the process's

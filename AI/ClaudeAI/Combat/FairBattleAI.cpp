@@ -9,6 +9,7 @@
 #include "FairBattleAI.h"
 #include "DeepSearch.h"
 #include "DuelSearch.h"
+#include "../../../lib/entities/hero/CHero.h"
 #include "../../../lib/entities/building/TownFortifications.h"
 #include "Puppet.h"
 #include "../../../lib/battle/BattleStateInfoForRetreat.h"
@@ -487,6 +488,20 @@ void FairBattleAI::battleStacksAttacked(const BattleID & battleID, const std::ve
 					towerHealth[which] += static_cast<double>(hit.damageAmount);
 					++towerShots[which];
 				}
+	}
+	if(simSwitches.machines && ranged && cb && !bsa.empty())
+	{
+		// (machines) a ballista acts once a round: a second shot shows advanced Artillery
+		const auto battle = cb->getBattle(battleID);
+		const auto * shooter = battle ? battle->battleGetStackByID(bsa.front().attackerID, false) : nullptr;
+		if(shooter && shooter->unitSide() != side && shooter->creatureId() == CreatureID::BALLISTA)
+		{
+			const int round = battle->battleGetRound();
+			ballistaSeen = round == ballistaRound ? ballistaSeen + 1 : 1;
+			ballistaRound = round;
+			if(ballistaSeen == 2 && simSwitches.ballistaShots[shooter->unitSide() == BattleSide::ATTACKER ? 0 : 1] == 0)
+				setArtillery(shooter->unitSide(), 2);
+		}
 	}
 	if((tacticalTempo < 8 || tacticalTempo > 12) || !cb)
 		return;
@@ -1225,6 +1240,14 @@ void FairBattleAI::readSiegeFire(const BattleID & battleID)
 		simSwitches.towerSide[1] = shot(2, 24);
 }
 
+void FairBattleAI::setArtillery(BattleSide which, int mastery)
+{
+	const auto [shots, factor] = artilleryEffect(mastery);
+	const int index = which == BattleSide::ATTACKER ? 0 : 1;
+	simSwitches.ballistaShots[index] = shots;
+	simSwitches.ballistaDamage[index] = static_cast<float>(factor);
+}
+
 void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::shared_ptr<CBattleCallback> CB)
 {
 	env = ENV;
@@ -1249,6 +1272,7 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	simSwitches.afterHit = params.simAfterHit != 0;
 	simSwitches.wholeCreatures = params.wholeCreatures != 0;
 	simSwitches.siegePath = params.siegePath != 0;
+	simSwitches.machines = params.machines != 0;
 	battlePlan = params.battlePlan != 0;
 	areaAim = params.areaAim != 0;
 	useTactics = params.useTactics != 0;
@@ -1353,6 +1377,20 @@ void FairBattleAI::battleStart(const BattleID & battleID, const CCreatureSet * a
 		const CGHeroInstance * ours = Side == BattleSide::ATTACKER ? hero1 : hero2;
 		ourNecromancer = ours && ours->hasBonusOfType(BonusType::IMPROVED_NECROMANCY) && ours->valOfBonuses(BonusType::UNDEAD_RAISE_PERCENTAGE) > 0;
 		ourHero = ours;
+		if(simSwitches.machines)
+		{
+			// (machines) ours as it is; the enemy's as its hero type starts, until its ballista shows more
+			const CGHeroInstance * theirs = Side == BattleSide::ATTACKER ? hero2 : hero1;
+			int known = 0;
+			if(theirs)
+				for(const auto & [skill, mastery] : theirs->getHeroType()->secSkillsInit)
+					if(skill == SecondarySkill::ARTILLERY)
+						known = mastery;
+			setArtillery(Side, ours ? ours->getSecSkillLevel(SecondarySkill::ARTILLERY) : 0);
+			setArtillery(Side == BattleSide::ATTACKER ? BattleSide::DEFENDER : BattleSide::ATTACKER, known);
+			ballistaRound = -1;
+			ballistaSeen = 0;
+		}
 	}
 	towerHealth = {};
 	towerShots = {};

@@ -63,6 +63,7 @@ namespace CAI
 
 namespace Combat
 {
+struct StackSpec;
 struct HeroSpec;
 struct ForecastOptions;
 struct SimSwitches;
@@ -1194,6 +1195,9 @@ private:
 	/// What an enemy hero adds to its army (multiplier): attack and defence, spell power and knowledge,
 	/// as shown to us or as its class and the day suggest (parameter heroModel; else a flat factor)
 	double heroFactor(const ObservedObject & hero) const;
+	int enemyArtillery(const ObservedObject & hero) const; ///< (machines) its skill in Artillery as far as its type tells, -1: it starts without a ballista
+	double ballistaWorth(double attack, int artillery) const; ///< (machines) army value a hero's ballista stands for
+	void addBallistas(std::vector<Combat::StackSpec> & stacks, const JsonNode & layout, const CGHeroInstance * hero, const ObservedObject * enemy) const; ///< (machines) for a forecast
 	/// what walking back for troops is worth to the main hero, as a share of the troops' value (parameter leaderFocus)
 	double fetchFactor(const CGHeroInstance * hero) const;
 	/// the hero's strength over the strongest enemy hero seen lately; 0 if we have seen none
