@@ -1,6 +1,6 @@
 # Claude AI – Stand je Vorschlag
 
-Stand: 29.12.2026, 06:50. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
+Stand: 29.12.2026, 08:00. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
 `claude/evaluierung-fairai-stronghold-2026-12-23.md`). Die Kürzel (K1, A4, T3 …) stammen von dort.
 
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
@@ -53,7 +53,7 @@ Karten 26 : 20 (46 Partien, Kriterium knapp erfüllt); siehe Abschnitt „28.12.
 gestürmt statt belagert, knappe Angriffe auf eine Castle unterlassen, der Weg zur Startstadt des Gegners führt durch Wachen, Gates und Monolithen, die Wegfehler von
 Kurieren und Spähern sind behoben, und der Hauptheld flieht nicht mehr aus Belagerungen, die er gewinnen kann; auf M (Abschnitt `sizes`) greift der Hauptheld bis zu sieben Tage entfernte Städte an und übernachtet unterwegs nicht in
 Reichweite eines stärkeren Gegners. Auf S gegen Nullkiller2 + BattleAI 44 : 4 und auf frischen Karten 47 : 1, gegen Nullkiller2 + MMAI 47 : 1, gegen
-FairAI V170 22 : 1 : 1; auf M gegen FairAI V170 21 : 0 : 3, gegen Nullkiller2 läuft die Prüfung noch. Siehe Abschnitt „29.12.2026 – Vorsprung nutzen und M absichern".
+FairAI V170 22 : 1 : 1; auf M gegen FairAI V170 21 : 1 : 2, gegen Nullkiller2 + BattleAI 23 : 1 und + MMAI 24 : 0. Alle vorab festgelegten Ziele sind erreicht. Siehe Abschnitt „29.12.2026 – Vorsprung nutzen und M absichern".
 
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
@@ -948,15 +948,42 @@ Ins Profil kommen für M und größer (Abschnitt `sizes`): `strikeDays 7`, `safe
 | Nullkiller2 + MMAI | S, `rt7`, Startwert 9607 | 48 | 47 : 1 : 0 | mindestens 42 |
 | Nullkiller2 + BattleAI | S, `rt9`, Startwert 9609 | 48 | 47 : 1 : 0 | mindestens 44 |
 | FairAI V170 | S, `rt9`, Startwert 9609 | 24 | 22 : 1 : 1 | höchstens 2 verloren |
-| FairAI V170 | M, `rm3`, Startwert 9703 | 24 | 21 : 0 : 3 | Sieganteil mindestens 0,70 |
-| Nullkiller2 + BattleAI | M, `rm3`, Startwert 9703 | 24 | läuft | mindestens 21 gewonnen |
-| Nullkiller2 + MMAI | M, `rm3`, Startwert 9703 | 24 | läuft | mindestens 20 gewonnen |
+| FairAI V170 | M, `rm3`, Startwert 9703 | 24 | 21 : 1 : 2 | Sieganteil mindestens 0,70 |
+| Nullkiller2 + BattleAI | M, `rm3`, Startwert 9703 | 24 | 23 : 1 : 0 | mindestens 21 gewonnen |
+| Nullkiller2 + MMAI | M, `rm3`, Startwert 9703 | 24 | 24 : 0 : 0 | mindestens 20 gewonnen |
+| Nullkiller2 + BattleAI | S mit Straßen, `rs1`, Startwert 9900 | 46 | 44 : 2 : 0 | (Vergleichswert) |
+| FairAI V170 | S mit Straßen, `rs1`, Startwert 9900 | 24 | 24 : 0 : 0 | (Vergleichswert) |
 
 Welche Fassung was spielte: Die ersten beiden Läufe hatten den Abschnitt für M und die Korrektur „ohne eigene Stadt" noch nicht; auf sechs S-Partien spielt die
 fertige Fassung Zug für Zug wie sie, und mit ausgeschalteten Neuerungen wie K50. Die Berichtigung der Flucht (06:35) kam nach den S-Läufen und nach M gegen
 FairAI. Sie wirkt nur in Partien, in denen unser Held eine Belagerung verlässt; deshalb wurden genau diese mit der fertigen Fassung noch einmal gespielt. Auf S wurde aus einer
-der beiden Niederlagen gegen FairAI eine offene Partie, sonst blieb jedes Ergebnis gleich. FairAI spielt als Gegner mit den Grundwerten ihres Codes (V170). Verfehlt M gegen
-Nullkiller2 sein Ziel, kommt der Abschnitt `sizes` wieder heraus.
+der beiden Niederlagen gegen FairAI eine offene Partie, auf M ging eine der drei offenen Partien verloren (Partie 8, Tag 114), sonst blieb jedes Ergebnis gleich. Die Tabelle
+zeigt den Stand der fertigen Fassung. FairAI spielt als Gegner mit den Grundwerten ihres Codes (V170). Alle Ziele sind erreicht, der Abschnitt `sizes` bleibt.
+Auf M fällt der Sieg im Median an Tag 55 (FairAI), 61 (MMAI) und 68 (BattleAI), auf S an Tag 12 bis 14.
+
+## 29.12.2026 vormittags – Straßen und späte Ausbreitung (Vorarbeit für K52)
+
+### Alle bisherigen Zufallskarten der Arena hatten keine Straßen
+
+`genmaps` schaltete keine Straßenart ein; die Lobby von VCMI tut das von sich aus (dirt, gravel, cobblestone), und so spielt der Nutzer. Alle Karten bis einschließlich
+`rt9` und `rm3` haben deshalb kein einziges Straßenfeld. Neue Karten entstehen mit `genmaps --roads` (Grundwert aus, damit alte Karten wiederholbar bleiben): `rs1`, `rs3` (S),
+`rs2`, `rs4` (M), `rs5` (L). K51 spielt auf Karten mit Straßen so gut wie ohne (`rs1`: 44 : 2 gegen Nullkiller2 + BattleAI, 24 : 0 gegen FairAI).
+
+**Was Straßen verraten** (Kartengenerator nachgelesen, auf 47 Karten nachgemessen): Von der Stadt jeder Region führt eine Straße zu jedem bewachten Übergang, Gate und Monolith,
+hinter dem eine weitere Region mit Stadt liegt; Wachen vor Schätzen stehen nie an einer Straße. Wer eine Wache, ein Gate oder einen Monolith an einer Straße sieht, sieht also den Weg zur nächsten
+Stadt. Von jeder Startstadt erreichen die Straßen alle neutralen Städte und den Gegner:
+
+| Vorlage 2SM4d | S | M |
+|---|---|---|
+| nächste Stadt | 20 Felder, 2,4 Wachen, zusammen 8.050 wert | 40 Felder, 2,8 Wachen, 11.000 |
+| zweite Stadt | 34 Felder, 24.000 | 46 Felder, 19.000 |
+| Startstadt des Gegners | 24 Felder, 71.000 | 50 Felder, 74.500 |
+
+### Warum Partien auf M sechzig Tage dauern
+
+Beide Seiten breiten sich spät aus: An Tag 14 haben wir 1,7 Städte, an Tag 28 2,5, die dritte erst an Tag 29 (Median), obwohl drei neutrale Städte nur 36 bis 43 Felder entfernt hinter zwei bis drei
+schwachen Wachen liegen. In Woche 1 verbringt der Hauptheld die Hälfte seiner Bewegung mit dem Einsammeln unbewachter Dinge. Und nach der ersten Stadt des Gegners sucht er im Mittel noch
+20 Tage lang nach den übrigen.
 
 ## Warum Partien offen bleiben (24.12.2026 abends)
 

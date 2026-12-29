@@ -179,6 +179,8 @@ def cmd_genmaps(args) -> int:
         cmd = [args.client, "--headless", "--arena-genmap", str(out), "--arena-template", args.template,
                "--arena-size", args.size, "--arena-levels", str(args.levels), "--arena-seed", str(seed),
                "--arena-water", args.water, "--arena-monsters", args.monsters, "--arena-players", str(args.players)]
+        if args.roads:
+            cmd += ["--arena-roads"]
         if args.teams:
             cmd += ["--arena-teams", args.teams]
         if towns_cycle:
@@ -262,6 +264,10 @@ def play_match(args, match_id: int, map_name: str, ai_red, ai_blue: str, seed: i
            "--logLocation", str(log_dir)]
     if getattr(args, "allow_cheats", False):
         cmd.append("--arena-allow-cheats")
+    handicap = getattr(args, "opponent_handicap", 100)
+    if handicap != 100 and not battle_mode:
+        for i in range(last + 1):
+            cmd += ["--arena-handicap", "100,100" if COLORS[i] in mine else f"{handicap},{handicap}"]
     # FairAI parameters per seat: jobs come in pairs, odd match ids have the AI under test as blue
     ai_params = getattr(args, "ai_params", "") or ""
     opp_params = getattr(args, "opponent_params", "") or ""
@@ -756,6 +762,7 @@ def main() -> int:
     g.add_argument("--levels", type=int, default=1)
     g.add_argument("--water", default="none", choices=["none", "normal", "islands", "random"])
     g.add_argument("--monsters", default="normal", choices=["weak", "normal", "strong", "random"])
+    g.add_argument("--roads", action="store_true", help="lay roads, as the lobby does by default (pools made before 29.12.2026 have none)")
     g.add_argument("--seed", type=int, default=1000)
     g.add_argument("--force", action="store_true")
 
@@ -769,6 +776,7 @@ def main() -> int:
     p.add_argument("--max-maps", type=int, default=0)
     p.add_argument("--max-days", type=int, default=120)
     p.add_argument("--difficulty", type=int, default=4, help="0-4; both AIs get the same 'ai' start resources")
+    p.add_argument("--opponent-handicap", type=int, default=100, help="income and creature growth of the opponent in per cent: 150 makes it half as rich again, for tests an equal opponent no longer decides")
     p.add_argument("--allow-cheats", action="store_true", help="let the opponent use cheat codes (map reveal)")
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--timeout", type=int, default=3600, help="wall-clock limit per match in seconds")

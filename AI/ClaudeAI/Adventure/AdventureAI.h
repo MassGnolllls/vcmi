@@ -465,6 +465,14 @@ private:
 	mutable std::vector<float> unseenSums;
 	void refreshUnseen() const;
 	double unseenBox(const int3 & centre, int radius, double * share = nullptr) const; ///< unseen tiles in the square of side 2r+1 around a tile, and their share of it
+	/// (roadSigns) the roads in sight
+	struct Roads
+	{
+		int tiles = 0;
+		std::vector<int3> ends;        ///< where a road runs on into land we have not seen
+		std::set<ObjectInstanceID> on; ///< guards, gates and monoliths on a road or beside one
+	};
+	Roads readRoads() const;
 	double teleporterWorth(const CGHeroInstance * hero, const ObservedObject & object, double * shareOut = nullptr) const; ///< (scoutAll) what going through a gate or monolith we have not used shows us
 	bool doorToUnseen(const ObservedObject & object) const; ///< (scoutAll) a gate or monolith with unseen land behind it
 	bool statPlace(const CGHeroInstance * hero, const ObservedObject & object) const; ///< (statPlaces) a place whose visit raises attack, defence, spell power or knowledge for good
@@ -1001,6 +1009,8 @@ private:
 	mutable int expeditionLog = -100;
 	/// scouts to explore the other islands and pick up treasure: by the map's size and how much of it is unseen
 	int expeditionScouts() const;
+	/// how many secondary heroes look at unseen land today
+	int scoutNumber() const;
 	/// a shipyard or boat we know of, or a town of ours that has or can have a Shipyard
 	bool seaWayKnown() const;
 	/// What calls the main hero back to the home island: an enemy there that our secondary heroes cannot

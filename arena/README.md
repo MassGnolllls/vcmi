@@ -25,7 +25,7 @@ Werkzeuge, um VCMI-KIs objektiv gegeneinander zu messen. Grundlage für die Entw
 --arena-difficulty <0-4>                     Schwierigkeitsgrad (beide KIs bekommen dieselben Startressourcen)
 --arena-allow-cheats                         Cheat-Codes erlauben (Standard: verboten)
 --arena-genmap <datei.vmap> [--arena-template 2SM4d --arena-size s --arena-levels 1 --arena-seed n
-               --arena-water none --arena-monsters normal]   Zufallskarte erzeugen
+               --arena-water none --arena-monsters normal --arena-roads]   Zufallskarte erzeugen (mit --arena-roads Straßen wie in der Lobby)
 ```
 
 ## Ablauf

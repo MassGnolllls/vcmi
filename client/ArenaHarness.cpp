@@ -41,6 +41,7 @@
 #include "../lib/bonuses/Bonus.h"
 #include "../lib/CBonusTypeHandler.h"
 #include "../lib/CRandomGenerator.h"
+#include "../lib/RoadHandler.h"
 #include "../lib/CSkillHandler.h"
 #include "../lib/battle/BattleInfo.h"
 #include "../lib/entities/artifact/CArtifact.h"
@@ -223,6 +224,9 @@ void storeOptions(const po::variables_map & vm)
 		arena["seed"].Integer() = vm["arena-seed"].as<int>();
 	if(vm.count("arena-difficulty"))
 		arena["difficulty"].Integer() = vm["arena-difficulty"].as<int>();
+	if(vm.count("arena-handicap"))
+		for(const auto & text : vm["arena-handicap"].as<std::vector<std::string>>())
+			arena["handicap"].Vector().emplace_back(text);
 	if(vm.count("arena-stall-seconds"))
 		arena["stallSeconds"].Integer() = vm["arena-stall-seconds"].as<int>();
 	arena["cheatsAllowed"].Bool() = vm.count("arena-allow-cheats") > 0;
@@ -315,6 +319,15 @@ void configureLobby(CServerHandler & handler)
 	const JsonNode & arena = arenaSettings();
 	if(!arena["difficulty"].isNull())
 		handler.setDifficulty(static_cast<int>(arena["difficulty"].Integer()));
+
+	int player = 0;
+	for(const auto & text : arena["handicap"].Vector())
+	{
+		Handicap handicap;
+		if(std::sscanf(text.String().c_str(), "%d,%d", &handicap.percentIncome, &handicap.percentGrowth) != 2)
+			throw std::runtime_error("--arena-handicap wants INCOME,GROWTH, not " + text.String());
+		handler.setPlayerHandicap(PlayerColor(player++), handicap);
+	}
 
 	ExtraOptionsInfo options = handler.si->extraOptionsInfo;
 	options.cheatsAllowed = arena["cheatsAllowed"].Bool();
@@ -559,6 +572,9 @@ int generateMap(const po::variables_map & vm)
 		options.setCompOnlyPlayerCount(0);
 		options.setWaterContent(waters.at(water));
 		options.setMonsterStrength(strengths.at(monsters));
+		if(vm.count("arena-roads"))
+			for(const auto & road : LIBRARY->roadTypeHandler->objects)
+				options.setRoadEnabled(road->getId(), true);
 		for(int i = 0; i < players; ++i)
 			options.setPlayerTypeForStandardPlayer(PlayerColor(i), EPlayerType::HUMAN); // human or AI may take the seat
 		for(int i = 0; i < players && i < static_cast<int>(teams.size()); ++i)
