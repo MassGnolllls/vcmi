@@ -142,7 +142,6 @@ public:
 	int days = 35;
 	double endWeight = 7;     ///< what the last day and the growth after it count, in days
 	int ripeDay = 21;         ///< a day of the game before this one counts less: day / ripeDay
-	double frontWeight = 0;   ///< (planFront) what the army of today counts beyond its day, in days
 	double least = 8000;      ///< army value below which a day is measured against this instead of the first order's army
 	double upgradeRate = 0.2; ///< share of the plain creatures that pass an upgraded dwelling a day
 	bool mayWait = false;     ///< (warPlan) an order may also leave a day without a building, for the troops that wait
@@ -466,7 +465,6 @@ public:
 		out.score = 0;
 		for(int d = 0; d < horizon; ++d)
 			out.score += weight(d) * out.army[d] / reference[d];
-		out.score += frontWeight * out.army[0] / reference[0];
 		out.score += endWeight * (out.army[horizon - 1] + lastGrowth) / referenceEnd;
 		lastEnd = out.army[horizon - 1] + lastGrowth;
 		return out;

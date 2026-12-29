@@ -956,7 +956,6 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("smallWar", smallWar);
 	read("planSell", planSell);
 	read("planHall", planHall);
-	read("planFront", planFront);
 	read("hirePlan", hirePlan);
 	read("planForeign", planForeign);
 	read("uniteDetour", uniteDetour);
@@ -17849,7 +17848,24 @@ double AdventureAI::nextGrowth(const CGTownInstance * town) const
 	// (uniteWeek 2) ... and no more than the build plan buys in all our towns on that day
 	const size_t then = static_cast<size_t>(days + std::max(0, today - planArmyDay));
 	if(params.uniteWeek >= 2 && today - planArmyDay <= 1 && then < planArmy.size())
-		value = std::min(value, std::max(0.0, static_cast<double>(planArmy[then] - planArmy[then - 1])));
+	{
+		const double planned = std::max(0.0, static_cast<double>(planArmy[then] - planArmy[then - 1]));
+		if(params.uniteWeek < 3)
+			return std::min(value, planned);
+		// (uniteWeek 3) ... but just that, whatever gold there is today: each town by what grows there
+		const auto grows = [](const CGTownInstance * place)
+		{
+			double worth = 0;
+			for(int level = 0; level < static_cast<int>(place->creatures.size()); ++level)
+				if(const auto & kinds = place->creatures[level].second; !kinds.empty())
+					worth += static_cast<double>(place->creatureGrowth(level)) * kinds.back().toCreature()->getAIValue();
+			return worth;
+		};
+		double all = 0;
+		for(const auto * place : perception.ownTowns())
+			all += grows(place);
+		return all > 0 ? planned * grows(town) / all : 0.0;
+	}
 	return value;
 }
 

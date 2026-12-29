@@ -182,7 +182,7 @@
 	"unite" : 1,
 	"uniteNear" : 0.08,
 	"uniteBase" : 0.12,
-	"uniteWeek" : 2, // (1 until package K50, see group 8)
+	"uniteWeek" : 3, // (1 until package K50, 2 in K51, see groups 8 and 9)
 	"uniteEnough" : 2.0,
 	"townFirst" : 2.5,
 	"reunite" : 0.25,
@@ -398,11 +398,10 @@
 	//        - the first day: the main hero takes the troops of the second hero hired along: the enemy leads all of its troops in
 	//          one army from day 2 on
 	"hireFirst" : 2,
-	//        - the build plan: it counts the 500 gold a day of every Village Hall (until package K51 it did not know them), and on
-	//          small maps what is there on the days the main hero fetches troops weighs more: planned anew every day, the plan put
-	//          purchases off day after day
+	//        - the first day of a week: called home for what grows then, the main hero counts on what the build plan buys, whatever gold
+	//          there is today (uniteWeek 3, see above; until package K51 it forgot the call as soon as the town had spent its gold)
+	//        - the build plan: it counts the 500 gold a day of every Village Hall (until package K51 it did not know them)
 	"planHall" : 1,
-	"planFront" : 40,
 
 	// --- 10. What the size of the map changes: every section holds from that width on (72: medium maps and larger).
 	"sizes" :
@@ -431,6 +430,7 @@
 			"uniteStay" : 4.0,
 			"uniteStayNear" : 1,
 			"uniteFront" : 1.5,
+			"uniteWeek" : 2,
 			"readyCalled" : 1,
 			"awaitWorth" : 1,
 			"artKeep" : 1,
