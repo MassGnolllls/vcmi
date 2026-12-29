@@ -1,6 +1,6 @@
 # Claude AI – Stand je Vorschlag
 
-Stand: 29.12.2026, 08:00. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
+Stand: 30.12.2026. Grundlage ist die Evaluierung vom 23.12.2026 (Projekt-Unterlage
 `claude/evaluierung-fairai-stronghold-2026-12-23.md`). Die Kürzel (K1, A4, T3 …) stammen von dort.
 
 **Regel:** Neues ist schaltbar und steht im Spielprofil (`config/ai/claudeai/profile.json`) erst, wenn ein
@@ -54,6 +54,11 @@ gestürmt statt belagert, knappe Angriffe auf eine Castle unterlassen, der Weg z
 Kurieren und Spähern sind behoben, und der Hauptheld flieht nicht mehr aus Belagerungen, die er gewinnen kann; auf M (Abschnitt `sizes`) greift der Hauptheld bis zu sieben Tage entfernte Städte an und übernachtet unterwegs nicht in
 Reichweite eines stärkeren Gegners. Auf S gegen Nullkiller2 + BattleAI 44 : 4 und auf frischen Karten 47 : 1, gegen Nullkiller2 + MMAI 47 : 1, gegen
 FairAI V170 22 : 1 : 1; auf M gegen FairAI V170 21 : 1 : 2, gegen Nullkiller2 + BattleAI 23 : 1 und + MMAI 24 : 0. Alle vorab festgelegten Ziele sind erreicht. Siehe Abschnitt „29.12.2026 – Vorsprung nutzen und M absichern".
+
+**Seit 29.12.2026 22:36 UTC** (Gruppe 9 des Profils, dazu Einträge in den Abschnitten für M und L): das Paket „K52" – L angehen, und was dabei an S und M auffiel. Alle Testkarten davor
+hatten keine Straßen; die Lobby legt welche an, und an ihnen stehen die Wachen vor den Städten. Der Hauptheld sucht die Startstadt des Gegners dort, wo Lobby-Karten sie hinlegen, geht
+in eroberte Städte hinein und lässt jemanden da, zieht auf S an Tag 1 mit allen Truppen los, kennt den wahren Preis von Wachen, Drachen und Belagerungen und lässt sich vor der eigenen Stadt nicht mehr
+von Spähern weglocken; der Bauplan kennt die 500 Gold jeder Village Hall. Auf L decken Späher das Land auf, und bei Türen zählen beide Wachen. Drei neue Regeln, die das Abholen der Truppen aufschieben (`uniteBudget`, `readyCalled`, `awaitWorth`), schaden auf M und gelten nur auf L. Auf 27 frischen S-Karten gewann sie 51 : 1 gegen Nullkiller2 + BattleAI, 50 : 2 gegen Nullkiller2 + MMAI, 24 : 2 gegen FairAI V170, 28 : 24 gegen K51 und 44 : 8 gegen Nullkiller2 mit 50 % mehr Einkommen und Wachstum, alle Ziele erreicht; die Prüfungen auf M und L laufen noch. Siehe Abschnitt „29.12.2026 vormittags – Straßen und späte Ausbreitung" und die folgenden.
 
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
@@ -1004,13 +1009,13 @@ Startstädte von Oberflächen-Fraktionen immer an der Oberfläche, 0,33 bis 0,62
 | Ein schon benutztes Subterranean Gate galt weiter als unerforscht, weil beide Enden an derselben Stelle liegen (8 von 100 Tagen auf M und L) | `gateMark 2` |
 | 66 von 158 Wachen auf L wurden nur geschlagen, weil sie im Ring um eine eigene Stadt standen, die meisten vor einer Nische | `ringChance 0.2` |
 | Kurz vor dem Ziel nach Hause gerufen, um neue Truppen zu holen | `uniteStay 4`, `uniteStayNear 1`, `uniteFront 1.5` |
-| Truppen in der Stadt schalteten die Suche ab (jeder vierte Tag auf M und L) | `readyCalled 1` |
-| Fünf Tage auf Kuriere gewartet, um 3 % weniger zu verlieren | `awaitWorth 1` |
+| Truppen in der Stadt schalteten die Suche ab (jeder vierte Tag auf M und L) | `readyCalled 1`, seit 29.12. abends nur auf L |
+| Fünf Tage auf Kuriere gewartet, um 3 % weniger zu verlieren | `awaitWorth 1`, seit 29.12. abends nur auf L |
 | Ein Artefakt im Wert von 15.000 abgegeben und ihm dann sechs von zwölf Tagen hinterhergelaufen | `artKeep 1` |
 | Aussichtstürme zählten höchstens 6.000, zeigen auf M aber ein Zehntel der Karte | `towerView 1` |
 | Umwege zu Lernorten wurden in Luftlinie gemessen | `realDetour 1`, `meetDetour 0.3` |
 | Die Vermutung, wo der Gegner wohnt, lag an jedem dritten Tag unter der Erde | `guessPrior 0.5` |
-| Bauplan auf M mit dem Horizont der kleinen Karten, Verkauf brachliegender Rohstoffe auch dort: Truppen an Tag 10 +66 %, an Tag 14 +16 %, danach gleich; Städte an Tag 28 4,0 statt 3,0 | `planSell 2`, `planDays 28`, `planRipe 21` |
+| Bauplan auf M mit dem Horizont der kleinen Karten, Verkauf brachliegender Rohstoffe auch dort: Truppen an Tag 10 +66 %, an Tag 14 +16 %, danach gleich; Städte an Tag 28 4,0 statt 3,0 | `planSell 2`, `planDays 28`, `planRipe 21` (seit dem Mittag 42 und 42, siehe unten) |
 
 Ohne Gewinn geprüft und wieder ausgebaut: Späher auf der Fährte des Gegners, zusätzliche Späher, Kuriere als Zugpferd, Suche nach dem wahrscheinlichsten Ort (`homePrior`, auf L schädlich mit der damals falschen Annahme, siehe unten), Vorschau
 auf Land hinter mehreren Wachen, früheres oder teureres Suchen (`searchEarly 0.10`, `searchDay 8`), Vorrang der Stadtwerte, längerer Atem des Bauplans.
@@ -1152,7 +1157,7 @@ Ist die Startstadt des Gegners unbekannt, schätzt die KI ihre Lage aus Spuren (
 
 Dichte der Helden von Nullkiller2 nach Abstand von ihrer Heimat: auf S fällt sie auf 9 bis 12 Feldern um den Faktor e, auf L bis Tag 42 auf rund 15, danach auf rund 40. Der Kern exp(−Felder/14) bleibt, auf M und L zählt ein Zehntel mit exp(−Felder/(0,42 Breiten)).
 
-### Vom Fund der Heimat bis zu ihr (`strikeFresh 1`, Marschregeln)
+### Vom Fund der Heimat bis zu ihr (`strikeFresh 1`; Marschregeln verworfen)
 
 101 S-Partien (rsx, neuere Fassungen): Die Heimat des Gegners war in 89 bekannt und wurde in 82 erreicht, im Median 6, im Mittel 8,1 Tage später (bis 2 Tage 22-mal, 3 bis 5 19-mal, 6 bis 10 18-mal, über 10 23-mal, nie 7-mal). Das Fenster dafür sind die Tage 8 bis 16: Nullkiller2 kauft seine Truppen erst ab Tag 16.
 An Tagen, an denen der Hauptheld 1,3-mal so stark war wie der stärkste bekannte Held des Gegners, ging er nur in 29 bis 35 % der Zeit zur Heimat, sonst 16 % in eigene und freie Städte (Truppen holen), 13,5 % in andere Städte des Gegners, 11 % in Wachen.
@@ -1250,6 +1255,417 @@ Geprüft auf den vier Partien dieser Karten mit drei Startwerten (kd1 bis kd3, N
 Auf allen Karten (t95) kostete die Regel nichts an Siegen, aber drei bis vier Tage. Verlangt war ein klarer Gewinn auf den geschlossenen Karten; den gibt es nicht, der Schalter ist ausgebaut.
 In Woche 2 führen wir dort doppelt so viele Truppen wie der Gegner (Tag 10: 27.000 bis 33.000 gegen 13.000 bis 16.000), kommen aber an der Wache nicht vorbei: Gegen 25 War Mammoths verliert ein Heer von 26.700 im Simulator.
 Ab Tag 16 kauft der Gegner alles auf einmal und steht an Tag 24 bei 60.000 bis 100.000.
+
+### Vorprüfung des Kandidaten (Stände `k52`, `k52b`, `k52c`)
+
+Das fertige Profil ohne Werte von außen, rsx/rmx/rlx mit Straßen, Startwert 9900. Diese Karten dienten auch der Entwicklung; sie prüfen auf Fehler, nicht auf Spielstärke.
+
+| Größe | Gegner | Partien | gewonnen : verloren (offen) | Sieg im Median |
+|---|---|---|---|---|
+| S | Nullkiller2 + BattleAI, 50 % mehr Einkommen und Wachstum | 52 | 42 : 10 (K51 21 : 19 auf 40) | Tag 16 |
+| S, nur geschlossene Karten (Startwerte 9901 bis 9903) | Nullkiller2 + BattleAI | 12 | 11 : 0 (1) | Tag 27 |
+| S | FairAI | 26 | 25 : 1 | Tag 17 |
+| S | Nullkiller2 + MMAI | 26 | 26 : 0 | Tag 16 |
+| S | Claude AI mit dem Profil von K51 | 52 | 30 : 22 | Tag 18 |
+| L | Nullkiller2 + BattleAI | 5 | 4 : 0 (1 nach einer Stunde Rechenzeit) | Tag 59 |
+
+Drei Funde daraus:
+
+- **Leer übernommene Städte** (`k52b`): siehe oben bei `enterTown`.
+- **Alles auf eine Karte bei Gleichstand** (`k52c`, `siegeFort 1.2`): Gegen FairAI auf 99016 griff der Hauptheld an Tag 3 die einzige Stadt des Gegners an, 15.394 gegen 15.049
+  mit Mauern, und verlor das ganze Heer. Die einzige Stadt eines Gegners zählt seit `finish` so viel wie die Partie, die Hürde war aber nur Gleichstand. 161 solche Belagerungen in 405
+  Partien (`lastworth.py`): Vorsprung unter 10 % eine von vier gewonnen, darüber 156 von 157. Städte mit Fort ohne Türme und einem Helden darin (`fortedge.py`): bei 1,0- bis 1,2-facher
+  Feldstärke sechs von neun gewonnen, Verlust 63 %, ab 1,2 alle 23. Ein Fort zählt darum jetzt ein Fünftel statt ein Zehntel.
+- **Die unentschiedene Partie** (kq3, geschlossene Karte 99004, Rot): Der Hauptheld brach an Tag 22 bis 36 drei Türen auf und fand den Gegner erst, als der doppelt so stark war. Danach stand der
+  Gegner 90 Tage vor unserer letzten Stadt, ohne sie anzugreifen.
+
+### Was Mauern und der erste Schlag wert sind (`wallsWorth`, `wallsNow`)
+
+Anlass: 52 Partien der neuen Werte gegen K51 selbst (d99, rsx, Startwert 9900) gingen nur 30 : 22 aus. K51 greift den Haupthelden an, was Nullkiller2 kaum tut (40 Angriffe auf ein Heer von
+6.000 und mehr in 52 Partien, gegen Nullkiller2 14 in 78). Vierzehnmal stand der Hauptheld dabei in einer Stadt von uns, die er für haltbar hielt, und verlor alle vierzehn. Tests nur gegen
+Nullkiller2 verdecken das; darum spielt jede neue Fassung jetzt auch gegen die vorige.
+
+**Was entscheidet** (`firstclash.py`): Wer das erste Treffen zweier Heere ab 5.000 gewinnt, gewinnt 93 % der Partien, wer es verliert, 6 %. Der Angreifer gewinnt es (wir griffen 28-mal an, 25 Siege;
+wurden 23-mal angegriffen, 3 Siege). Gab ein Hauptheld die Stadt auf, um das Heer zu retten, ging die Partie in 95 von 95 Fällen verloren.
+
+**Mauern** (`wallset.py`, `wallfit.py`): 68 Heldenkämpfe dieser Partien (beide Heere ab 5.000, Verhältnis 0,6 bis 1,7) nachgestellt, einmal im Feld und einmal vor einer Stadt des Verteidigers mit
+Fort, Citadel und Castle, je zwei Würfelreihen, beide Seiten mit unserer Kampf-KI. Zusammen 654 Kämpfe.
+
+| Verteidiger steht | Angreifer gewinnt die Hälfte bei | bisher gerechnet |
+|---|---|---|
+| im Feld | 0,84-facher Stärke | 1,0 |
+| hinter einem Fort | 0,83 | 1,3 |
+| hinter einer Citadel | 1,42 | 1,25 |
+| hinter einem Castle | 2,03 | 1,25 |
+
+Gegen kleine Heere sind die Türme mehr wert als gegen große, weil sie jede Runde gleich viel schießen: Citadel 1,5 bis 1,6 bis 13.000, 1,15 ab 45.000; Castle 2 und mehr, 1,7 ab 45.000. Echte
+Belagerungen großer Heere (50.000 bis 230.000) vor einem Castle mit Held: ab 1,1-facher Stärke gewonnen. `wallsWorth` rechnet so. `wallsNow` baut Citadel oder Castle am selben Tag, wenn das Heer des
+Gegners morgen vor dem Tor stehen kann und der Hauptheld die Stadt nur damit hält. (Die erste Fassung baute schon bei 1,9 Tagen Abstand; das Gold fehlte dann im Heer.)
+
+**Der erste Schlag** (`duelOdds`, `duelLast`, verworfen und ausgebaut): Die 0,84 im Feld verführen dazu, bei fast gleicher Stärke immer zuerst anzugreifen. Sie gilt aber nur für Kämpfe, zu denen es
+wirklich kam, also für die, vor denen die durchgespielte Schlacht einen Sieg sah. Dieselben 68 Paare auf feste Verhältnisse gebracht (`wallscale.py`, 425 Kämpfe): Der Angreifer gewinnt bei 0,70
+4 %, bei 0,85 12 %, bei 1,0 41 %, bei 1,15 76 %, bei 1,35 alle. Was die Schlachtvorhersage dazu sagt (`fcinfo.py`):
+
+| Stärke des Angreifers | Vorhersage: gewinnt | Vorhersage: verliert |
+|---|---|---|
+| 0,80 bis 0,95 | 55 % von 11 | 9 % von 65 |
+| 0,95 bis 1,08 | 62 % von 63 | 20 % von 54 |
+| 1,08 bis 1,25 | 91 % von 47 | 27 % von 15 |
+
+Die Vorhersage trennt also besser als das Verhältnis allein, und am besten sind beide zusammen: Chance = 1/(1 + e^(0,41 − 5,82·ln(Verhältnis) − 3,98·Vorsprung)), Vorsprung = was die Vorhersage uns lässt,
+weniger was sie dem Gegner lässt, geteilt durch das größere Heer. Danach richtet sich der Hauptheld beim Angriff seit `heroDuel 2`. Offen für K53: dieselbe Rechnung für die Nacht, also ob der Gegner
+uns schlagen würde, wenn er angreift; heute zählt dort nur das Verhältnis.
+
+**Ergebnis** (`e06`, dieselben 52 Partien gegen K51): 34 : 18 statt 30 : 22. Vier Partien werden gewonnen statt verloren (rsx 4, 8, 11, 45), keine geht dafür verloren. Ein Heer von uns ab 5.000 wurde
+15-mal statt 26-mal in einer eigenen Stadt angegriffen; gehalten hat es weiterhin keine. Beide Regeln stehen im Profil.
+
+### Was der Hauptheld für einen Abstecher aufschob, blieb den ganzen Tag gesperrt (`detourBack`)
+
+Ein Fehler, der auch in K51 steckt. `antiOscillation` verbietet dem Hauptheld für den Rest des Tages jedes Ziel, das er für ein anderes aufgegeben hat, damit er nicht zwischen zwei gleich guten Zielen
+hin- und herläuft. Das Verbot blieb aber auch stehen, wenn er das andere Ziel erreicht hatte. In 16 S-Partien (`banback.py`) nahm er 23-mal unterwegs eine Mine, eine Bank oder einen Haufen mit, lief danach
+in eine andere Richtung und kehrte am nächsten Morgen zum gesperrten Ziel um.
+
+Beispiel (rsx 6, Tag 10, gegen K51): Die Wache vor dem Ausweg, bis zu 73.000 wert, wurde für eine Drachenbank in 0,3 Tagen Entfernung aufgeschoben. Danach lief der Hauptheld nach Hause und kam zwei
+Tage später wieder; die Partie ging verloren. Mit `detourBack 1` fällt das Verbot, sobald er hat, wofür er abbog (das Ziel ist genommen, er steht darauf, oder das unbekannte Land ist aufgedeckt).
+
+**Ergebnis** (`e07`, dieselben 52 Partien gegen K51): 33 : 19, ohne die Änderung 34 : 18 (zwei gewonnen statt verloren, drei umgekehrt). An den Siegen ist nichts zu messen; als behobener Fehler steht die
+Änderung trotzdem im Profil.
+
+### Was heute an Truppen da ist, zählt mehr (`planFront`, verworfen)
+
+Der Bauplan zählt die Truppen aller Städte je Tag, 14 Tage voraus, und wird jeden Tag neu gesucht. Dabei schob er auf: In 17 von 92 S-Partien gegen K51 lagen an Tag 8 mindestens 40 Holz und Erz herum,
+während Truppen für 1.000 Gold und mehr ungekauft blieben (`idle2.py`). Am deutlichsten war es in einer verlorenen Partie (rsx 42, drei Städte gegen eine): Rohstoffe für 10.400 Gold lagen an Tag 15 im
+Lager, Truppen für 7.245 Gold blieben stehen. Der Plan wollte in einer Woche verkaufen, dann mit drei Marketplaces und besserem Kurs, und wollte das am nächsten Tag wieder erst in einer Woche.
+Mehr Versuche je Suche helfen nicht (24.000 und 96.000 statt 6.000: der einzelne Plan wird 4 bis 6 % besser, Tag für Tag weitergespielt bleiben 1 bis 2 %).
+
+Dazu kennt er den Aufbruch des Haupthelden nicht: Was an Tag 2 gekauft wird, sieht der erst Tage später. In 60 % der Partien stellte er an Tag 1 die Town Hall und an Tag 2 das Cliff Nest (`dayone.py`, 52
+Partien gegen K51):
+
+| Heer des Haupthelden | Tag 2 | Tag 3 | Tag 4 | Tag 5 | Tag 6 | Partien gewonnen |
+|---|---|---|---|---|---|---|
+| Cliff Nest zuerst | 14.139 | 13.645 | 12.238 | 11.547 | 10.573 | 65 % von 20 |
+| Town Hall zuerst | 10.913 | 10.815 | 10.196 | 9.892 | 9.088 | 52 % von 31 |
+
+Mit `planFront` zählt das Heer des heutigen Tages so viele Tage mehr, wenn der Hauptheld heute Truppen holt: an Tagen, die er in einer Stadt von uns beginnt, und an den ersten beiden Tagen jeder Woche (nur im
+Kriegsplan auf S). Außerdem probiert die Suche einen Marketplace in jeder Stadt sofort. Nachgerechnet im Labor (`planrolltries2.cpp`, 75 gespeicherte Spielstände der Tage 1 bis 8, jeden Tag neu
+geplant bis Tag 23, Truppen gegenüber dem alten Plan in Prozent, mit Standardfehler):
+
+| Gewicht | Tag 4 | Tag 8 | Tag 9 | Tag 12 | Tag 15 | Tag 19 | Tag 22 |
+|---|---|---|---|---|---|---|---|
+| 3, jeden Tag | +7,2 ± 2,8 | +3,4 ± 1,2 | +2,2 ± 1,0 | +1,7 ± 0,9 | +1,4 ± 1,1 | +0,3 ± 0,7 | +1,5 ± 0,9 |
+| 20, jeden Tag | +7,6 ± 2,8 | +6,0 ± 1,3 | +4,0 ± 1,1 | +3,0 ± 0,9 | +2,3 ± 1,1 | +2,2 ± 0,8 | +2,2 ± 1,0 |
+| 40, jeden Tag | +10,3 ± 3,0 | +5,7 ± 1,4 | +3,9 ± 1,2 | +3,6 ± 1,0 | +0,8 ± 1,3 | +1,3 ± 1,2 | −0,9 ± 1,4 |
+| 160, jeden Tag | +9,7 ± 3,0 | +4,0 ± 1,4 | +1,8 ± 1,1 | +1,7 ± 1,0 | −3,2 ± 1,1 | −0,8 ± 1,1 | −4,6 ± 1,2 |
+| 20, nur Wochenanfang | +4,6 ± 2,9 | +5,5 ± 1,3 | +3,1 ± 1,0 | +0,6 ± 0,8 | +2,8 ± 0,9 | +0,3 ± 0,7 | +2,2 ± 1,0 |
+| **40, nur Wochenanfang** | +3,4 ± 2,9 | +6,3 ± 1,3 | +3,9 ± 1,0 | +1,3 ± 0,8 | +3,2 ± 1,0 | +0,8 ± 0,8 | +2,8 ± 1,1 |
+| 160, nur Wochenanfang | +2,9 ± 2,5 | +6,8 ± 1,3 | +4,4 ± 1,0 | +1,3 ± 0,8 | +3,4 ± 1,0 | +0,7 ± 0,8 | +2,2 ± 1,0 |
+
+Das Gewicht an jedem Tag bringt mehr Truppen in der Mitte der Woche, aber die liegen dann in der Stadt: In den ersten Partien damit (`c20`) standen an Tag 4 3.000 statt 1.300 in der Garnison, der Hauptheld
+führte nicht mehr, und die Town Hall kam drei Tage später. Der Marketplace in jeder Stadt als Ausgangspunkt bringt allein nichts bis Tag 16 und 2,6 ± 0,8 % an Tag 22. Auf M, mit dem Plan über 42 Tage,
+kostet schon ein Gewicht von 3 ab Tag 22 8 % der Truppen; dort blieb es von Anfang an aus.
+
+**In echten Partien kein Gewinn** (e13, `c40` gegen `d6`, dieselben 52 S-Partien gegen K51, rsx, Startwert 9900): 29 : 23 statt 33 : 19 (sechs gewonnen statt verloren, zehn umgekehrt).
+
+| Tag | 2 | 3 | 4 | 5 | 7 | 8 | 10 | 14 |
+|---|---|---|---|---|---|---|---|---|
+| Hauptheld mit `planFront 40` | 13.854 | 12.838 | 11.706 | 10.209 | 8.991 | 9.775 | 17.624 | 17.518 |
+| ohne | 12.188 | 11.963 | 11.166 | 10.630 | 10.157 | 11.145 | 18.742 | 16.683 |
+| Einkommen mit / ohne | 632 / 930 | 1.185 / 1.262 | 1.320 / 1.387 | 1.492 / 1.482 | 1.452 / 1.552 | 1.470 / 1.545 | 1.539 / 1.663 | 2.127 / 1.879 |
+
+Der Vorsprung vom zweiten Tag ist am fünften weg: Der Hauptheld verliert ihn an Wachen und im ersten Treffen, und die Town Hall fehlt. Der Schalter bleibt aus.
+
+### Am ersten Tag der Woche zu Hause (zwei Fassungen geprüft, beide verworfen)
+
+An Tag 8 wächst in den Städten so viel nach, dass sich das Heer des Haupthelden fast verdoppelt. 193 verschiedene S-Partien gegen K51 (`fetchday.py`), in denen beide Haupthelden an Tag 7 noch 5.000 und mehr führten,
+nach dem Tag, an dem unserer diese Truppen abholte:
+
+| Tag | 7 | 8 | 9 | 10 | 11 und später |
+|---|---|---|---|---|---|
+| Partien | 6 | 121 | 36 | 17 | 13 |
+| gewonnen | 5 | 88 (73 %) | 19 (53 %) | 10 (59 %) | 9 |
+
+Wer vor dem Gegner da ist, gewinnt 37 von 48, am selben Tag 59 von 87, nach ihm 27 von 49. Zwei Dinge halten den Haupthelden auf, beide auch in K51:
+
+1. **Der Ruf nach Hause geht am selben Tag wieder verloren** (`uniteWeek 3`, ausgebaut). Was an Tag 8 zu kaufen sein wird, rechnet die Regel aus dem Gold von heute. e07 d6/20: An Tag 7 wird er für 6.076 gerufen, die Stadt
+   baut eine Citadel, das Gold ist weg, und er geht einem Monolithen nach, weg von zu Hause. An Tag 8 verkauft die Stadt herumliegende Rohstoffe für 6.095 Gold und kauft Truppen für 9.460; er holt sie an Tag 9.
+   `uniteWeek 3` nahm stattdessen, was der Bauplan für diesen Tag vorsieht, der die Verkäufe mitrechnet. Er kam damit früher nach Hause, gewann aber nicht öfter: 29 : 23 statt 33 : 19 auf denselben 52 Partien.
+2. **Zu spät gerufen** (`uniteFrom 5`, ausgebaut). Die Regel beginnt an Tag 7; in den Partien, in denen er zu spät kam, stand er da meist noch 1,9 bis 2,9 Tage entfernt (`latefetch.py`). Mit `uniteFrom 5` brach er von Tag 5 an
+   auf, sobald der Weg so lang ist wie die Zeit bis zum Wochenwechsel: 27 : 19 nach 46 Partien, die Fassung ohne sie lag auf denselben bei 30 : 16.
+
+Die Zahlen der Tabelle zeigen also einen Zusammenhang, keine Ursache: Wer an Tag 8 zu Hause ist, dem ging es meist schon vorher gut.
+
+### Woche 1 gegen einen Gegner, der selbst angreift (29.12. abends)
+
+Das erste Treffen zweier Heere über 5.000 entscheidet 93 % der Partien. Gegen K51 fällt es in 15 von 52 S-Partien schon bis Tag 9 (`earlyloss.py`, `clashplace.py`, Fassung `d6`, rsx, Startwert 9900):
+
+| | Partien |
+|---|---|
+| unser Hauptheer an Tag 3 bis 6 geschlagen | 8 (5, 9, 23, 26, 27, 28, 29, 53), davon 7 verloren |
+| K51s Hauptheer an Tag 3 bis 6 geschlagen | 3 (22, 44, 47) |
+
+Näher an der Startstadt des Gegners als an unserer gewinnen wir 2 von 8 ersten Treffen, näher an unserer 7 von 10, dazwischen 2 von 3: Wer zu Hause steht, hat die Truppen aus den neuen Dwellings schon bei sich, wer
+marschiert ist, hat sie in der Garnison liegen. Vier Ursachen stehen in den Logs, alle auch in K51:
+
+1. **Auf S vergisst die KI einen Gegner, sobald er außer Sicht ist** (`vanished -1`; auf M und L 2). Partie 26: An Tag 3 flieht der Hauptheld vor 13.894, an Tag 4 geht er bis auf fünf Felder vor die Stadt desselben Gegners
+   zurück („known threat 434") und wird geschlagen.
+2. **Ein Heer, das niemand gesehen hat, zählt bis Tag 4 als null**, und die Suche nach der Heimat des Gegners beginnt an Tag 2 (`baseHuntDay`). Partien 5, 28 und 29; in 27 steht der Hauptheld an Tag 2 mit 15.394 vor der Stadt
+   des Gegners, der 15.982 hat.
+3. **Viele kleine Wachen**: Vier bis sechs Wachen, die „einen Weg öffnen" (Wert 40.000 bis 88.000 Gold), kosten bis Tag 4 7 bis 22 % des Heeres (5: aus 15.247 werden 11.937).
+4. **Truppen, die zurückbleiben**: Partie 9: K51 kommt an Tag 3 zu unserer Stadt, während 4.145 in Garnisonen liegen. Partie 29: beide Seiten haben 12.300, bei K51 stehen alle im Heer, bei uns 3.081 in der Stadt.
+
+**Versuch dazu** (Reihe e20, `fe.py`): sieben Änderungen auf einmal in einem Plan aus acht, später zwölf Fassungen, rsx mit neuem Startwert, abgebrochen an Tag 17; der Rest der Partie ist nach dem Verhältnis aller Truppen
+geschätzt (Steigung und Lage aus 274 ganzen Partien). Wirkung auf die Siegchance nach 178 Partien, in Punkten:
+
+| Änderung | alle | Startstädte bis 45 Felder | weiter |
+|---|---|---|---|
+| ohne die Straßenregel (`roadSigns 0`, wie K51) | −27 ± 6 | −26 ± 7 | −25 ± 11 |
+| Straßen noch stärker (`roadSigns 1`, `roadLoss 0.3`, `roadScout 0.5`) | −5 ± 5 | 0 ± 7 | −10 ± 7 |
+| `vanished 2` (Gegner außer Sicht bleibt eine Gefahr) | +2 ± 4 | +1 ± 6 | +2 ± 6 |
+| `foeWeek 0.8`, `foeJoin 1` (Wochenwuchs des Gegners) | +1 ± 4 | 0 ± 6 | +1 ± 6 |
+| höchstens 10 und 15 % des Heeres je Woche für Wege und Straßen | +1 ± 4 | −4 ± 6 | +7 ± 6 |
+| Suche nach der Heimat des Gegners erst ab Tag 5 | −1 ± 4 | −3 ± 6 | 0 ± 6 |
+| `townAmbush 1` (vor Städten des Gegners mit seinem Hauptheer rechnen) | +4 ± 4 | +2 ± 6 | +6 ± 6 |
+| Verluste 2,5-mal so teuer | +2 ± 4 | +2 ± 6 | +3 ± 6 |
+
+Die Straßenregel ist also das Beste an K52, auch bei nahen Städten; gegen die frühen Niederlagen hilft keine der Vorsichtsregeln messbar. In den verlorenen frühen Treffen hatte unser Held bis dahin im Mittel 2.300 Truppen an Wachen
+verloren, der von K51 500; dieser Rückstand ist fast genau der Unterschied der beiden Heere beim Treffen, aber was er dafür bekommt (an Tag 5 1,7 Städte gegen 1,1 und 1.490 Gold am Tag gegen 1.070), wiegt mehr.
+
+Zuletzt spielten zwei Fassungen auf neuen Zufallswerten (Startwert 9902) je 52 ganze Partien gegen K51: die bisherige Fassung `d6` 30 : 22, dieselbe mit `vanished 2`, `foeWeek 0.8`, `foeJoin 1` und `fitLimit 0.35` (`s2`) 28 : 24. Die
+Regel stand vorher fest: nur bei mindestens so vielen Siegen. S spielt deshalb ohne die drei ersten Ergänzungen; `fitLimit` bleibt, es stellt nur eine alte Grenze wieder her. Mit Startwert 9900 (33 : 19) steht `d6` gegen K51 bei 63 : 41.
+
+### Nahe Startstädte sind der offene Punkt auf S (29.12. abends)
+
+Alle Fassungen von K52 gegen K51 auf rsx (`nearstart.py`, 716 Partien der Reihen e01 bis e19; viele davon sind Wiederholungen derselben 52 Lagen, die Zahl der unabhängigen Fälle ist also viel kleiner), nach der Weglänge zwischen
+den beiden Startstädten:
+
+| Weg zwischen den Startstädten | Partien | gewonnen |
+|---|---|---|
+| bis 30 Felder | 85 | 49 % |
+| 31 bis 45 | 322 | 57 % |
+| 46 bis 80 | 265 | 73 % |
+| über 80 | 44 | 73 % |
+
+Bei nahen Städten treffen sich die Haupthelden in den ersten sechs Tagen, bevor Straßen, zweite Stadt und Bauplan wirken; dann ist K52 nicht besser als K51. Sechs der 52 Lagen hat keine Fassung je gewonnen (9, 27, 28, 29, 36, 50).
+In vier davon gewinnt K52 dafür den anderen Sitz, die Karte bevorzugt also eine Seite; nur 99017 (28 und 29, Städte 21 Felder auseinander) geht von beiden Sitzen verloren. Dort steht unser Hauptheld am Abend von Tag 2 oder 3 mit
+9.800 bis 10.800 in der Kartenmitte, sieben Felder vor einem Hauptheer von 12.000 bis 13.900, das er nicht gesehen hat, und wird angegriffen: Zwei Wachen haben 1.200 bis 1.450 Truppen gekostet, weitere 1.344 liegen neu gekauft
+in der Stadt.
+
+Hinweis für K53, noch kein Beweis: Cliff Nest als erstes Gebäude brachte bei höchstens 30 Feldern 29 ± 15 Punkte mehr Siege (27 Partien in sieben Lagen), bei 31 bis 45 Feldern 3 ± 10, darüber −2 ± 10. An Tag 1 weiß die KI nur
+nicht, wie nah der Gegner wohnt.
+
+### Sehr starke Wachen: die alte Obergrenze galt nicht mehr (`fitLimit 0.35`)
+
+`lossFit` halbiert den Verlust, den die durchgespielte Schlacht für eine Wache vorhersagt (im Mittel richtig, siehe oben). Die Grenze `maxLossShare 0.35`, ab der der Hauptheld eine Wache stehen lässt, war aber für den
+ungekürzten Wert gemacht. Seit `lossFit` nahm er also Kämpfe an, die K51 abgelehnt hätte. Alle 2.273 verschiedenen Wachenkämpfe unseres Hauptheeres aus 750 S-Partien (`dearfights.py`, `dearfit.py`):
+
+- Der gekürzte Wert stimmt überall, außer wo die Schlacht 60 % Verlust und mehr vorhersagt: 14 Kämpfe, für 0,23 gehalten, wirklich 0,33 ± 0,055.
+- Partien mit einem solchen Kampf wurden zu 32 % gewonnen, dieselben Lagen ohne ihn zu 76 % (`dearwin.py`, 19 Partien).
+
+`fitLimit` legt die Grenze wieder an den ungekürzten Wert an. Geprüft in den elf Lagen, in denen `d6` einen Kampf über 0,25 angenommen hatte (Reihe e23, gegen K51): `d6` 5 von 11 gewonnen, `fitLimit 0.35` 5, `fitLimit 0.25` 5. Die
+schlechten Kämpfe waren also Folge einer schlechten Lage, nicht ihre Ursache. Übernommen ist 0,35, weil es nur die alte Grenze wiederherstellt.
+
+### Der Gegner am ersten Tag der Woche (`foeWeek 0.8`, `foeJoin 1`)
+
+Alle Regeln für die Nacht und für den Wettlauf zu unseren Städten rechneten mit den Truppen, die ein Held des Gegners gestern führte. Am ersten Tag einer Woche kauft er aber alles, was in seinen Städten nachgewachsen ist, und
+kann noch am selben Tag angreifen. So wachsen die Truppen einer Seite an diesem Tag (`weekjump.py`, alle Heere und Garnisonen):
+
+| Tag | 8 | 15 | 22 | 29 | 36 |
+|---|---|---|---|---|---|
+| S, K51 | 13.870 + 5.989 | 20.169 + 8.404 | 24.905 + 5.388 | 23.215 + 5.067 | |
+| S, unsere | 13.216 + 8.056 | 22.191 + 10.483 | 28.891 + 10.257 | 39.522 + 5.178 | |
+| M, Nullkiller2 (6 Partien) | 7.319 + 7.279 | 9.042 + 8.088 | 27.934 + 24.772 | 44.590 + 25.032 | 63.271 + 26.914 |
+| M, unsere | 11.406 + 7.601 | 26.939 + 8.245 | 49.112 + 21.246 | 76.945 + 12.390 | 106.157 + 25.150 |
+
+Drei der 19 Niederlagen der Fassung `d6` gegen K51 begannen so (`nightweek.py`), ebenso die beiden nicht gewonnenen Partien am Anfang der Schlussprüfung M:
+
+| Partie | Tag | unser Hauptheer | stärkster Held des Gegners am Morgen | beim Angriff |
+|---|---|---|---|---|
+| rsx 17 | 8 | 11.281 | 8.270 | 13.634, vorher eine von uns eroberte Stadt zurückgeholt |
+| rsx 38 | 8 | 15.256 | 9.502 | 14.692 |
+| rsx 45 | 29 | 9.243 | 5.518 | 17.929 |
+| rmy 3 | 36 | 49.635 | 46.316 | 74.974, dazu das Heer eines zweiten Helden |
+| rmy 4 | 29 | 47.952 | 45.367 | 79.461 |
+
+Häufig ist das auf S nicht: In 190 S-Partien gegen K51 (`threatjoin.py`) wurde unser Hauptheer 183-mal angegriffen, in 165 Fällen von genau dem Heer, das am Morgen zu sehen war. In 11 war es um mehr als ein Viertel gewachsen, 10
+davon am ersten Tag einer Woche; in 7 davon war unser Hauptheer am Morgen noch mindestens gleich stark. Auf M (Anfang der Schlussprüfung) waren es 2 von 4 Angriffen.
+
+`foeWeek`: Steht der erste Zug des Gegners in einer neuen Woche bevor, zählt ein Held, der auf seinem Weg durch eine seiner Städte kommt (oder eine von uns nimmt, die er schlägt), von dort an mit vier Fünfteln dessen
+zusätzlich, was unser eigener Bauplan an diesem Tag kauft. Unser Zuwachs ist ein brauchbares Maß für seinen, siehe Tabelle. Für wen der erste Zug schon morgen kommt, hängt an der Reihenfolge der Farben. Die Zahl gilt
+für die Nacht, für den Rückzug, für den Wettlauf und für die Mauern (`wallsNow`). `foeJoin`: Helden desselben Gegners, die einander binnen eines Tages erreichen, zählen zusammen; nur der, den wir gerade angreifen, nicht.
+
+Auf S brachte das nichts: gegen K51 12 : 4 und 8 : 8 auf zweimal 16 ausgewählten Partien (e18, e19), in 178 kurzen Partien +1 ± 4 Punkte (e20), und auf allen 52 Starts 28 : 24, während dieselbe Fassung ohne die Regel 30 : 22 kam
+(Reihe e22 gegen e21). Dort bleibt sie aus. Auf M ist sie an: Der Zuwachs an diesem Tag ist dort größer, die beiden Partien oben gingen so verloren oder blieben offen, und auf den nachgespielten Karten gewann die Fassung mit der Regel
+die fünf Partien, die entschieden wurden (m17a 3 : 0, m17b 2 : 0).
+
+### M gegen K51: mehr Truppen, aber nicht beim Haupthelden (Reihe f1m)
+
+Die Werte für M waren bis dahin nur gegen Nullkiller2 geprüft. Der greift den Haupthelden selten an und bestraft es kaum, wenn ein Teil der Truppen in den Städten wartet. Gegen K51 sieht man es (`sharecmp.py`, angefangene
+und fertige Partien der Reihen k1m und k2m, 72×72, Straßen):
+
+| Tage | 8–14 | 15–21 | 22–28 | 29–35 | 36–42 |
+|---|---|---|---|---|---|
+| Anteil des Haupthelden an allen Truppen, unserer | 0,56 | 0,76 | 0,73 | 0,67 | 0,58 |
+| der von K51 | 0,84 | 0,82 | 0,81 | 0,79 | 0,72 |
+
+In der zweiten Woche haben wir 54 % mehr Truppen als K51 (24.481 gegen 15.879), aber das Hauptheer ist gleich groß (13.762 gegen 13.351). Unser Hauptheld verwendet in dieser Woche 40 % seiner Bewegung aufs Erkunden (K51 10 %)
+und 15 % auf Wege in unsere Städte (K51 29 %); wird er gerufen, ist er im Mittel 3,0 Tage entfernt (K51 0,9). Auf S gibt es den Unterschied nicht (0,86 gegen 0,86).
+
+Verdächtig waren die Regeln, die ihn seit K52 im Feld halten, und alles andere, worin sich M von K51 unterscheidet. Acht Änderungen in einem Plan aus 16 Fassungen, je Karte vier davon, alle 43 Vorlagen, gegen K51, bis Tag 35.
+Gewertet: Sieg 1, Niederlage 0, sonst nach dem Verhältnis aller Truppen und der stärksten Heere am letzten Tag. Die Regel stand vorher fest: eine Änderung kommt ab +0,05 ins Profil. Geplant waren 160 Partien; um 22:16 UTC auf 88
+gekürzt, dafür mit einer strengeren Regel (+0,05 und mindestens anderthalb Standardfehler).
+
+| Änderung | Wirkung auf das Maß | alle Truppen | Einkommen |
+|---|---|---|---|
+| `uniteBudget`, `readyCalled`, `awaitWorth` aus | +0,16 ± 0,06 | +63 % | +90 % |
+| Truppen früher holen (`uniteBase` 0,08, `uniteNear` 0,05) | +0,06 ± 0,06 | +30 % | +40 % |
+| `uniteStay`, `uniteStayNear`, `uniteFront` aus | +0,01 ± 0,06 | −11 % | +27 % |
+| Erfahrung zählt viermal so viel | −0,00 ± 0,06 | −1 % | +26 % |
+| Jagd auf die Heimat des Gegners erst mit drei Vierteln der Truppen | −0,00 ± 0,06 | +21 % | −9 % |
+| `raceLast` aus | −0,01 ± 0,06 | +5 % | +2 % |
+| Straßenregeln aus | −0,04 ± 0,06 | −23 % | −14 % |
+| Bauplan 35 statt 42 Tage voraus | −0,07 ± 0,06 | −23 % | −29 % |
+
+Nur die erste Zeile erfüllt die Regel. `uniteBudget` (auf dem Weg zu seinen Truppen darf er lohnende Umwege bis zu einem Tag machen), `readyCalled` (Truppen in der Stadt beenden die Suche nach der
+nächsten Stadt erst, wenn er gerufen ist) und `awaitWorth` (vor einer Wache wartet er nur auf Kuriere, die mehr sparen, als der Aufschub kostet) gelten seitdem nur noch auf L. Ohne sie steht es an Tag 35 88.400 : 81.700 Truppen und 2,45 : 1,97 Städte gegen K51, mit ihnen 88.100 : 102.400 und 2,33 : 2,35 (`f1mday.py noReady`). Der Anteil des Haupthelden an allen Truppen ändert sich
+dadurch kaum (0,75 an Tag 10); der Unterschied entsteht ab der dritten Woche. Bis Tag 14 haben wir 15 bis 20 % mehr Truppen als K51, danach holt es auf: K51 kämpft öfter gegen Wachen (Tag 14 9,2 gegen 7,5 Kämpfe, Tag 35 22,9 gegen 19,4) bei
+gleichen Verlusten, sein Hauptheld liegt eine Stufe höher, und es besitzt mehr äußere Behausungen. Das ist die nächste Aufgabe auf M.
+
+### Ein Held wählte dasselbe unerreichbare Ziel bis zu 290-mal hintereinander
+
+Kommt ein Held zu einem Ziel nicht durch, legt die Regel gegen das Hin und Her (`noPingPong`) es für den Rest des Tages beiseite. Vier Arten von Zielen fragen diese Liste nicht: „meet" (der Weg in die Stadt, wenn der Gegner
+kommt), „supply home", „retreat" und „towards". Sie wurden beiseitegelegt und im nächsten Schritt wieder gewählt, bis die 300 Schritte je Held verbraucht waren. Im Spiel ändert das nichts, der Held steht nur an derselben
+Stelle, aber der Zug dauert: 2 bis 8 Sekunden auf S, bis über eine Minute auf M (vier Kerne, voll ausgelastet). `pendcount.py`: in 25 von 52 S-Partien der Reihe e21 und in 13 von 41 auf M und L, meist an den Tagen 7, 14, 21
+und 28 („supply home"). Steckt auch in K51. Vier Partien der Reihe m17 brach die Arena deshalb als „stalled" ab (60 Sekunden ohne Fortschritt).
+
+Behoben: Wird ein Ziel unmittelbar nach dem Beiseitelegen noch einmal gewählt und wieder beiseitegelegt, ist der Zug des Helden zu Ende. Sieben S-Partien, vier M-Partien bis Tag 35 und zwei L-Partien über 40 Tage verlaufen damit Zug für Zug wie vorher.
+
+Dahinter steckt ein zweiter Fehler: Steht der Hauptheld schon in der Stadt, in der er den Gegner erwarten soll, gilt die Grenze für Abstecher (`meetDetour`) nicht, weil die Stadt dann kein Ziel mehr ist. Er geht
+zu einer Wache hinaus, wird draußen zurückgerufen und bleibt dazwischen stehen. In m17 (Partie 4) stand so ein Heer von 371.000 tagelang still. Auf S endeten 26 Tage in 104 Partien so (`pendnight.py`), 22 davon außerhalb
+der Stadt; zweimal wurde das Heer bis zum nächsten Abend angegriffen, einmal ging es verloren. Behoben mit dem nächsten Abschnitt: Er gibt die Wache auf und geht hinein.
+
+### Dem Haupthelden war das eigene Stadttor verschlossen
+
+Gefunden in zwei der ersten sechs Niederlagen der Schlussprüfung S gegen K51 (rsy, Partien 4 und 18). Der Hauptheld steht in seiner Stadt, ein Gegner wurde in der Nähe gesehen. Er geht für ein kleines Ziel hinaus; vom nächsten
+Feld aus ist die Stadt 2.500 wert („der Hauptheld soll Wache stehen"), aber nur, solange er draußen steht. Er kehrt um, geht wieder hinaus und so fort. Nach dem vierten Mal legt `noPingPong` das Ziel für den Rest des Tages beiseite, und
+das Ziel war das eigene Tor: Auch „retreat", „home" und der Wettlauf fragen diese Liste. In Partie 4 stand das Heer nachts ein Feld vor seiner Stadt, in Partie 18 lief es zwei Tage weit zur anderen Stadt, obwohl in der eroberten gerade die
+Citadel gebaut worden war, die es dort halten sollte. Beide Male kam das Hauptheer des Gegners. `pendtown.py`: 26 solche Tage in 163 S-Partien, fünfmal wurde das Heer bis zum nächsten Abend geschlagen. Steckt auch in K51.
+
+Behoben mit `noPingPong 2` (nur Hauptheld): Kehrt er von einem Feld um, von dem er an diesem Tag schon einmal umgekehrt ist, und war er dazwischen in der Stadt, zählt an diesem Tag nicht mehr, was in der Stadt wartet. Kehrt er
+trotzdem weiter um, wird das Ziel vor der Stadt aufgegeben, nie das Tor. Die erste Fassung (Snapshot n118) sah nur auf „zweites Mal dasselbe Feld, dasselbe Ziel" und schlug in 22 von 35 Fällen falsch zu: Steht ein eigener Held im Weg und
+weicht aus, wird derselbe Schritt noch einmal gewählt, und der Hauptheld ließ bis zu 28.000 wartende Truppen einen Tag liegen. Auf 15 gleichen Partien stand es 5 : 7 gegen die Fassung ohne Behebung, als die Durchsicht der Logs das zeigte.
+
+Mit der richtigen Fassung war das eigene Tor in 67 Partien kein einziges Mal mehr zu. Gegen K51 (rsx, Startwert 9902, 52 Partien) stand es 29 : 23, dieselben Partien ohne die Behebung 30 : 22; in 31 der 52 Partien schlug die Regel
+mindestens einmal zu, bei drei Partien änderte sich das Ergebnis. Mehr Siege bringt sie also nicht, sie schadet aber auch nicht, und das Heer steht nicht mehr vor verschlossenem Tor. Die Regel stand vorher fest: mindestens 28 von 52.
+
+### Gegen K51 geprüft und nicht übernommen (29.12. abends, rsx, Startwert 9900)
+
+Partien von Claude AI gegen Claude AI sind aus dem Startwert wiederholbar; jede kleine Änderung dreht trotzdem fünf von fünfzig Partien in jede Richtung. Vier Fassungen mit denselben 52 Partien kamen auf
+30 : 22 (`k52b`), 34 : 18 (dazu Mauer-Regeln), 33 : 19 (dazu `detourBack`) und 33 : 19 (`planFront` nur an Tagen, die der Hauptheld zu Hause beginnt), zusammen 130 : 78.
+Die spätere Fassung von `planFront` (auch an Tag 1 und 2 jeder Woche) kam auf 29 : 23, siehe oben.
+
+| Idee | Werte | gewonnen : verloren | auf denselben Karten ohne sie |
+|---|---|---|---|
+| Späher ziehen vor dem Haupthelden, damit er nicht ins Dunkle läuft | `scoutsFirst 1` | 9 : 11 | 12 : 8 |
+| Dazu ein Späher als Wachposten im Umkreis des Haupthelden, einmal mit drei Spähern | `watchRing 150`, `scouts 3` | 4 : 3 und 4 : 3 | 4 : 3 und 3 : 4 |
+| Erfahrung aus Wachkämpfen achtmal so viel wert | `expValueMain 5` | 13 : 8 | 12 : 9 |
+| Verlorene Truppen gut fünfmal so teuer, alle Schwellen mitgezogen | `lossAversion 5`, `lossInTroops 1` | 13 : 8 | 12 : 9 |
+| Beides zusammen | | 13 : 7 | 12 : 8 |
+| Nachtlager außer Reichweite eines stärkeren Gegners statt des Wegs nach Hause, wie auf M (15 Starts mit solchen Nächten) | `safeNights 1.1` | 5 : 10 | 5 : 10 |
+| ... nur, wenn der andere Platz mindestens ein Drittel Tagesmarsch weiter weg liegt (16 Starts) | `nightGain 0.3` | 6 : 10 | 6 : 10 |
+| Truppen früher vereinen | `uniteBase 0.08`, `uniteNear 0.05`, `uniteCalm 1.55` | 3 : 4 | 3 : 4 |
+| `planFront` an jedem Tag statt nur an Tagen, an denen der Hauptheld Truppen holt | | 4 : 4 | 4 : 4 |
+| Tiefere Suche der Kampf-KI in gleich starken Heldenkämpfen (`evenduel`, 23 Paare): acht statt vier Würfe je Aktion | `duelSamples 8` | 0,48 ± 0,04 | 0,50 |
+| ... drei statt zwei Runden mitdenken | `duelThinkRounds 3` | 0,50, jeder Kampf gleich | 0,50 |
+| ... beides, dazu acht statt fünf Aktionen | `duelThinkTop 8` | 0,52 ± 0,10 | 0,50 |
+
+Der Wachposten brauchte ein eigenes Stück Code (`watchRing`, `planWatch()`); es liegt ausgeschaltet im Quelltext, weil sieben Partien nichts darüber sagen, ob er gegen Überfälle hilft.
+
+**Was den Sieg vorhersagt** (`firstdays.py`, 196 Partien, logistische Rechnung mit Unterschied beider Seiten): an Tag 4 Städte (+0,70 ± 0,20 je Stadt) und Stufe des Haupthelden (+0,42 ± 0,15), an Tag 6
+aufgedecktes Land, die Heeresgröße erst ab Tag 9 (+1,74 ± 0,49 für den natürlichen Logarithmus). Dieselbe Rechnung innerhalb einer Karte und eines Sitzes (`within2.py`, 163 Partien, je eine Standardabweichung mehr):
+Stufe an Tag 4 +0,10 Siege, Einkommen an Tag 5 +0,13, Städte, Einkommen und Heer an Tag 6 je +0,10, Hauptheer an Tag 8 und 10 +0,14; Truppen, die bis Tag 7 an Wachen fielen, −0,11 (t = −2,9), bis Tag 10 −0,10
+(t = −3,0). Wir geben in Woche 1 23 % unserer Truppen an Wachen, K51 16 %. `lossAversion 5` änderte daran fast nichts (0,221 statt 0,232 des Heeres), der Test oben sagt darüber also wenig.
+
+**Wann Hauptheere fallen** (`early.py`): bis Tag 7 verlieren beide Seiten gleich viele (8 : 8), danach K51 deutlich mehr (bis Tag 21 17 : 29). Greift unser Hauptheld einen Helden mit 5.000 und mehr an, gewinnt
+er 58 von 60 Kämpfen. Wird er angegriffen, verliert er fast immer; in 20 von 43 Fällen war der Angreifer vorher nicht bekannt.
+
+**Karten**: Auf 9 von 26 Karten gewinnt immer derselbe Sitz, gleich welche Fassung dort spielt. Auf 99017 (Startstädte nur 21 Felder auseinander) verliert die neue Fassung von beiden Sitzen: Der Hauptheld steht
+an Tag 2 vor der Stadt des Gegners, ohne sie gesehen zu haben, K51 kauft zu Hause 3.000 Truppen dazu und schlägt an Tag 3 mit 13.900 gegen 10.800 zu. Offen für K53.
+
+### Prüfung der fertigen Fassung K52 (Ziele vorab festgelegt 16:12, 18:39, 20:14 und 22:32 UTC, Karten unberührt, mit Straßen, höchstens 140 Tage)
+
+Karten: je eine aus jeder Vorlage, die die Lobby für zwei Spieler und zwei Ebenen ziehen kann (27 auf S, 43 auf M, 31 auf L), starke Monster, ohne Wasser. Beide Seiten Stronghold. Eine Partie, die nach 140 Tagen oder einer Stunde
+Rechenzeit offen ist, zählt halb.
+
+| Größe | Gegner | Partien | gewonnen : verloren (offen) | Sieg im Median | Ziel | |
+|---|---|---|---|---|---|---|
+| S | Nullkiller2 + BattleAI | 54 | 51 : 1 (2) | Tag 15 | mindestens 50 gewonnen | erreicht |
+| S | Nullkiller2 + MMAI | 54 | 50 : 2 (2) | Tag 12,5 | mindestens 50 gewonnen | erreicht |
+| S | FairAI V170 | 27 | 24 : 2 (1) | Tag 17 | Sieganteil 0,90 | erreicht |
+| S | K51 | 54 | 28 : 24 (2) | Tag 22 | mehr gewonnen als verloren | erreicht |
+| S | Nullkiller2 + BattleAI, 50 % mehr Einkommen und Wachstum | 54 | 44 : 8 (2) | Tag 13 | mindestens 38 gewonnen | erreicht |
+| M | Nullkiller2 + BattleAI | 43 | 5 : 0 | Tag 36 | mindestens 40 gewonnen, Median bis Tag 45 | läuft, 38 fehlen |
+| M | Nullkiller2 + MMAI | 22 | 0 : 0 | Tag – | mindestens 20 gewonnen | läuft, 22 fehlen |
+| M | FairAI V170 | 21 | 0 : 0 | Tag – | Sieganteil 0,85 | läuft, 21 fehlen |
+| M | K51 | 22 | 0 : 0 | Tag – | mehr gewonnen als verloren | läuft, 22 fehlen |
+| L | Nullkiller2 + BattleAI | 31 | 7 : 0 | Tag 79 | mindestens 26 gewonnen | läuft, 24 fehlen |
+| L | Nullkiller2 + MMAI | 8 | 0 : 0 | Tag – | ohne Ziel | |
+| L | FairAI V170 | 8 | 0 : 0 | Tag – | ohne Ziel | |
+
+Die Prüfung auf M hatte um 18:39 UTC auf einem ersten Satz von 43 Karten (rmy) begonnen und wurde nach acht Partien angehalten: 5 : 1 (2) gegen Nullkiller2 + BattleAI. Eine Niederlage (4, an Tag 118) und zwei Partien ohne
+Entscheidung (3 und 11), das Ziel war damit nicht mehr sicher zu erreichen. Zwei der drei begannen am ersten Tag einer Woche. Nach den Änderungen der folgenden Abschnitte lief die Prüfung auf einem zweiten, unberührten Satz (rmz) von vorn;
+die acht Partien stehen hier, weil sie zum Bild gehören.
+
+Auch die Prüfung auf S lief zweimal. Die erste (rsy, ab 21:03 UTC) wurde um 22:00 UTC angehalten, weil zwei Niederlagen gegen K51 einen Fehler zeigten (Abschnitt „Dem Haupthelden war das eigene Stadttor verschlossen"). Bis dahin:
+Nullkiller2 + BattleAI 32 : 0 (1), + MMAI 7 : 0 (1), FairAI V170 4 : 0, Nullkiller2 mit 50 % mehr Einkommen 7 : 2, K51 23 : 9. Zwei Partien (gegen Nullkiller2 + BattleAI an Tag 70, + MMAI an Tag 41) brach die
+Testumgebung ab, weil auf dem ausgelasteten Rechner 60 Sekunden lang kein Zug fertig wurde; sie zählen als offen. In der zweiten Prüfung wartet sie fünf Minuten. Die Tabelle zeigt die zweite Prüfung auf 27 neuen Karten (rsz).
+
+Eine der 27 S-Karten (105013, Vorlage 3SB0c) ist unspielbar: Der blaue Startplatz hat 12 freie Felder, und der einzige Weg hinaus führt über den Eingang einer Mine, den man nach oben nicht verlassen kann. Dort endet jede Partie an Tag 140
+ohne Entscheidung und zählt halb. `lockedmaps.py` meldete bis dahin nur Startplätze hinter zu starken Wachen, jetzt auch solche ohne jeden Ausgang; die übrigen fünf Kartensätze sind frei davon.
+
+### Offen nach K52
+
+- **Hauptheld ohne Aufgabe** (`idlemain.py`, `idlekind.py`, 156 S-Partien gegen K51, Tag 3 bis 21): Hatte er mit 10.000 und mehr Truppen acht Tage und länger kein Ziel, gewann er 1 von 10 Partien, sonst 65 %. Drei Sitze von
+  52: Zweimal versperren Wachen jeden Weg, einmal liegen die Startstädte einen Tag auseinander und beide Haupthelden stehen wochenlang in ihrer Stadt. Zu prüfen: Wirtschaft statt Truppen, solange er nicht hinauskann;
+  Holz und Erz rechtzeitig kaufen (auf 50 rot lagen 10.310 Gold mit 0 Holz und 0 Erz neben einem Marketplace).
+- **Angriff bei über 85 % vorhergesagtem Verlust**, obwohl der Hauptheld hinter Mauern sicher steht (36 rot, Tag 21: 94 %, Partie verloren). Die Grenze von 95 % ist Regel 1 des Nutzers, also erst fragen.
+- **Truppen beim Haupthelden** (`clashconc.py`, `clashconc2.py`, 309 erste Treffen zweier Heere über 5.000 im Feld, S gegen K51): Der Hauptheld führt dabei im Mittel 82 % aller Truppen seiner Seite, bei K51 ist es genauso.
+  In 75 der 142 verlorenen Treffen wäre unser Heer mit allen Truppen mindestens so stark gewesen wie das des Gegners (Verhältnis im Median 0,83, mit allen Truppen 1,04). An Tag 4 bis 11 liegen 10 bis 12 % aller Truppen in
+  unseren Städten, die er sofort gebrauchen könnte, an Tag 22 bis 25 dort und bei anderen Helden 20 bis 29 %. An jedem vierten Tag warten in mehreren Städten zusammen im Median 16 % seines Heeres, in keiner genug für einen
+  Kurier (`supplyShare 0.1`, mindestens 1.500, ohne Helden am Ort 3.000). Vorschlag: kleinere Ladungen, ein Kurier sammelt in mehreren Städten, und ein Helfer nimmt mit, was in der Stadt liegt, bevor er zum Haupthelden läuft.
+  Auf M gegen Nullkiller2 führt der Hauptheld nur 48 bis 66 % unserer Truppen, der von Nullkiller2 83 % (Tag 28); 27 % der Ladungen, die warten, sind zu klein für einen Kurier.
+- **Wachen nach ihrer Art** (`fitkinds.py`, `fitrule2.py`, `fitrule3.py`, 4.054 Kämpfe des Haupthelden auf S und M): Die durchgespielte Schlacht sagt gegen langsame Wachen (Speed bis 5, ohne Schuss) das 2,8-Fache des wirklichen
+  Verlusts voraus, gegen Schützen das 2,4-Fache, gegen schnelle (ab 8) nur 0,75 davon. `lossFit` gleicht nur den Durchschnitt aus: Langsame kosten 0,55-mal so viel wie danach erwartet, schnelle 1,5-mal. S und M ergeben dieselben
+  Werte. Rechnet die Vorhersage mit 0,65 (Speed bis 5), 0,78 (6 und 7), 1,2 (ab 8) und 0,7 (Schützen) der Zahl, sinkt der mittlere Fehler auf der nicht angepassten Hälfte von 0,065 und 0,081 auf 0,053 und 0,051. Schalter `guardKinds`
+  (Zweig für K53). Offen ist, wie viele Kämpfe gegen langsame Wachen wir zu Unrecht ablehnen: Bei gleicher Stärke sagt die Vorhersage in 7 bis 36 % eine Niederlage voraus, verloren ging von 7.700 geführten keiner (`kindbench.py` stellt sie nach).
+- **Wer das Heer führt** (`herotier.py`, `herotier2.py`, 859 S-Partien mit Claude AI auf beiden Seiten, 272 verschiedene Seitenstarts, Anführer an Tag 3): Mit einem Barbarian gewinnt die Seite 58 % (± 3), mit einem Battle Mage
+  29 % (± 4), gegeneinander 72 : 28. Führt nach einem Start mit Battle Mage ein angeworbener Barbarian, sind es 54 %. Die Heere sind bis Tag 7 gleich groß. In 14 von 129 Starts lief ein Knight, Ranger, Beastmaster oder Chieftain
+  mit, durfte aber nicht führen, weil `leadClass 3` nur die eigene Fraktion zulässt. Schalter `leadForeign` ist gebaut (Zweig für K53).
+- **Ballista**: Die Vorhersage eines Heldenkampfs kennt nur die Truppen, keine Kriegsmaschinen. Von den 16 Helden von Stronghold gewinnt genau einer öfter, als sein Heer es erwarten lässt (`duelhero3.py`, 423 Kämpfe mit
+  2.000 und mehr Truppen auf beiden Seiten): Gurnisson, der mit Ballista und Artillery beginnt, als hätte er 23 % mehr Truppen, in den ersten zwei Wochen 38 % (± 12). Nachgestellt (`balbench.py`, 192 Kämpfe gleicher Heere):
+  In Woche 1 ist die Ballista so viel wert wie 15 % mehr Truppen, mit Artillery 23, 34 und 41 % (Basic, Advanced, Expert); in Woche 3 2, 10, 17 und 20 %. Wer ihn bei 1,0- bis 1,2-facher Stärke angriff, gewann 3 von 8 Kämpfen, gegen
+  die anderen Helden 35 von 40. Der Schalter `machines` (Zweig für K53) nimmt die eigene Ballista und die eines Helden, der mit einer beginnt, in Vorhersage und Kampf-KI auf.
+- **Woche 1 gegen K51** (`weekone.py`, 156 S-Partien): An Tag 4 bis 7 ist unser Hauptheer 12 % schwächer. Wir haben 5 % mehr Truppen, aber der Hauptheld führt 76 statt 82 % davon, und wir verlieren bis Tag 8 3.700 statt 2.300 an
+  Wachen. Dafür halten wir mehr Städte (1,75 gegen 1,12 an Tag 5) und haben mehr Einkommen. Was an Wachen verloren geht, hängt nicht mit dem Ergebnis zusammen (`guardcost.py`, 173 Partien).
+- **M: Suche nach der Heimat des Gegners**: In 2 von 9 Siegen gegen Nullkiller2 war sie erst an Tag 39 bis 41 bekannt, obwohl wir seit Tag 9 bis 17 anderthalbmal so stark waren.
+- **Marsch durch ein Tor nicht abbrechen**, wenn der Ruf nach Hause kommt und die Stadt des Gegners schon näher ist als die eigene (rsx 11).
+- **Woche 1 gegen einen Gegner, der selbst angreift**: bis Tag 7 fallen auf beiden Seiten gleich viele Hauptheere. Auf 99017 (Startstädte 21 Felder auseinander) geht unser Hauptheld an Tag 1 bis vor die Stadt des Gegners,
+  ohne sie zu kennen. Ein fremder Späher in den ersten drei Tagen heißt, dass das Heer nahe ist: In 14 Partien, in denen nur ein leichter Held zu sehen war, wurde das Hauptheer in 43 % bis Tag 7 geschlagen, sonst in 12
+  bis 22 %. `foePrior` rechnet erst ab Tag 5 mit einem unsichtbaren Heer; ab Tag 2 damit zu rechnen brachte gegen K42 nichts (0,400 ± 0,131 aus 21 Partien, Abschnitt „Mehr Vorsicht").
+- **Zahl hinter „few" und „lots"**: Das Spiel zeigt Heere anderer Spieler nur in Spannen, wir nehmen überall 0,33 der Spanne (`foeShare`). 1.154 Heere von Haupthelden (`handcount.py`): Hinter „1 bis 4" stehen im Mittel 3,0
+  statt 2,0, hinter „20 bis 49" 28 statt 30. Je Spanne ein eigener Anteil senkt den Fehler von 0,13 bis 0,14 auf 0,105 (im Logarithmus) und nimmt die Schieflage von 5 %. Anlass: rsx-Partie 12, ein Heer mit je vier Cyclopes und
+  Rocs auf 15.746 geschätzt, wirklich 23.336.
+- **Nacht nach Vorhersage**: Beim Angriff entscheidet die durchgespielte Schlacht mit, für die Nacht nur das Verhältnis der Stärken.
+- **Lange Partien gegen einen Gegner, der sich hält**: Der Kriegsplan hält das Einkommen wochenlang bei 2.000. Nach Tag 21 bindet die Wettlaufregel den Haupthelden nicht mehr an seine einzige Stadt.
+- **Erfahrung**: Wachen zählen 0,6 Gold je Punkt, Truhen und Learning Stones rund 9.000 Gold je Stufe (`statHorizonArmy` 500.000 ist für S viel zu groß). Achtmal so viel für Wachen brachte keine Siege mehr.
+- **Nacht ohne sicheren Platz** (`nightrisk.py`, `fleedist.py`, 132 S-Partien gegen K51): Steht unser Hauptheld abends draußen und reicht ein Gegner bis zu ihm, der mehr als 1,1-mal so stark ist, ist sein Heer am nächsten Abend in
+  27 von 54 Fällen geschlagen, sonst in 2 %. Auf M gibt es dagegen das Nachtlager (`safeNights`). Auf S ändert es nichts (Tabelle „Gegen K51 geprüft und nicht übernommen"): Dort liegt selten ein besserer Platz in Reichweite. Dort bringt es viel, wenn ein Platz außer Reichweite liegt (2 von 59 geschlagen), und wenig, wenn keiner da ist (18 von 40). Zu
+  prüfen: einen Tag früher umkehren; in die nächste Stadt mit Citadel; Truppen einem Helfer mitgeben; selbst angreifen, solange es knapp ist.
+- **Warten in der falschen Stadt** (rsx 12, Startwert 9902): An Tag 5 bis 7 stand der Hauptheld mit 12.500 in einer Stadt ohne Mauern, einen halben Tag neben K51s 16.300, während in der Hauptstadt 1,5 Tage weiter 4.100 Truppen lagen
+  und 10.600 am nächsten Tag kamen. An Tag 7 wurde er dort geschlagen.
+- **Ein Ziel wird für den Tag aufgegeben, obwohl nur ein eigener Held im Weg stand** (4 Fälle in 23 S-Partien, Beute bis 4.950): `noPingPong` zählt auf einem Weg mit Zwischenzielen schon die zweite Wahl desselben Schritts, auch wenn
+  der Held dazwischen nur gewartet hat, bis der andere auswich.
+- **L**: Weg zu einer richtig geratenen Heimat; das unsichtbare Hauptheer des Gegners.
+- Aufräumen: verworfene Belagerungsschalter `siegeStall`, `siegeCommit`, `siegeApproach`, `siegeStorm`, `siegeFinish`, `siegeFinishPct`.
 
 ## Warum Partien offen bleiben (24.12.2026 abends)
 
