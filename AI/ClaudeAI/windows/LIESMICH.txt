@@ -39,4 +39,4 @@ Installation nicht an.
 Hinweis
 -------
 Das Installationsskript ist aus dem bewährten FairAI-Skript abgeleitet (andere Namen, eigener
-Einstellungsordner). Auf einem Windows-Rechner wurde diese Fassung noch nicht ausgeführt.
+Einstellungsordner).

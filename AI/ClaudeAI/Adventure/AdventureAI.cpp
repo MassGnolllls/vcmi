@@ -2618,6 +2618,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 	int boatAttempts = 0;
 	int3 lastWalkFrom(-1);
 	std::map<std::pair<int3, int3>, int> seenSteps; // (noPingPong) place and goal of the steps so far
+	int goalDropped = -2; // (noPingPong) the last step that left a goal for today
 	int3 journeyPrevious(-1);
 	JourneyIntent journeyIntent;
 	KeptVisit keptVisit;
@@ -4294,6 +4295,9 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			const int times = ++seenSteps[{hero->visitablePos(), best.tile}];
 			if(times >= (onRoute ? 2 : 4))
 			{
+				if(goalDropped == step - 1 && failedToday.count({heroId.getNum(), best.tile}))
+					return; // (a goal that does not ask failedToday: every step from here to the last would choose it and drop it again)
+				goalDropped = step;
 				logAi->info("FairAI %s day %d: %s goes back and forth between %s and the way to %s - %s is left for today", me.toString(), today,
 					hero->getNameTranslated(), hero->visitablePos().toString(), best.tile.toString(), best.description);
 				failedToday.insert({heroId.getNum(), best.tile});
