@@ -1182,6 +1182,10 @@ ein Späher mit weniger als 1.000 Truppenwert; danach kostete dieselbe Burg erne
 im Durchgang die billigsten Truppen dalassen) kam gar nicht erst an die Reihe. Seit K52 geht der Sieger sofort hinein, kauft ein und lässt nach einer
 Eroberung vom Gegner mindestens 1.500 oder ein Zwölftel seines Heeres da. Der Fehler steckt auch in K51.
 
+Nachgetragen am 29.12. um 15:50 UTC: Das Mindestmaß galt zuerst nur für erstürmte Städte. Läuft der Held ohne Kampf in eine leere Stadt des Gegners, steht er
+schon darin, und die Regel merkte sich den Tag nicht. In den Reihen t95, t96 und t99 waren das 61 Städte. Blieb jemand da, holte der Gegner 11 von 49 binnen
+drei Tagen zurück, sonst 9 von 12. Seither zählt jede Stadt, die eben noch dem Gegner gehörte.
+
 ### Drachen in der ersten Woche (`forecastReach 1`, `bankEarly 0.2`)
 
 Verschiedene Kämpfe um bewachte Gebäude auf S (467 Partien, Vorhersage und wirklicher Verlust als Anteil am Heer):

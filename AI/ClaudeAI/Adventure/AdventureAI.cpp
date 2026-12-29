@@ -4939,16 +4939,18 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			}
 		}
 
-		if(params.enterTown && !hero->getVisitedTown())
+		if(params.enterTown)
 			for(const auto * town : perception.ownTowns())
 			{
-				// (enterTown) whoever takes a guarded town still stands before its gate
 				const auto before = objectBefore.find(town->id);
-				if(before == objectBefore.end() || before->second.owner == me || town->getVisitingHero()
-					|| town->visitablePos().z != hero->visitablePos().z || town->visitablePos().dist2dSQ(hero->visitablePos()) > 2)
+				if(before == objectBefore.end() || before->second.owner == me)
 					continue;
 				if(isEnemy(before->second.owner))
 					takenDay[town->id] = today;
+				// (enterTown) whoever takes a guarded town still stands before its gate
+				if(hero->getVisitedTown() || town->getVisitingHero()
+					|| town->visitablePos().z != hero->visitablePos().z || town->visitablePos().dist2dSQ(hero->visitablePos()) > 2)
+					continue;
 				logAi->info("FairAI %s day %d: %s goes into %s, which it has just taken", me.toString(), today, hero->getNameTranslated(), town->getNameTranslated());
 				walkTo(heroId, town->visitablePos());
 				perception.refresh();
