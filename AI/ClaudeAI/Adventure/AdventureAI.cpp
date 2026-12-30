@@ -679,6 +679,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("breakoutLoss", breakoutLoss);
 	read("breakoutTowns", breakoutTowns);
 	read("breakoutLossLate", breakoutLossLate);
+	read("breakoutPress", breakoutPress);
+	read("breakoutPressLoss", breakoutPressLoss);
 	read("idleBuild", idleBuild);
 	read("saveFor", saveFor);
 	read("saveDays", saveDays);
@@ -6035,9 +6037,9 @@ double AdventureAI::expectedLoss(const CGHeroInstance * hero, double danger, boo
 	return loss * params.lossFactor * params.goldPerArmyValue * params.lossAversion * std::sqrt(economy.armyPremium);
 }
 
-double AdventureAI::lossPrice() const
+double AdventureAI::lossPrice(bool inTroops) const
 {
-	return params.goldPerArmyValue * (params.lossInTroops ? params.lossAversion * std::sqrt(economy.armyPremium) : 1.0);
+	return params.goldPerArmyValue * (inTroops || params.lossInTroops ? params.lossAversion * std::sqrt(economy.armyPremium) : 1.0);
 }
 
 double AdventureAI::fieldStrength(const CGHeroInstance * hero) const
@@ -21652,6 +21654,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				if(!known.count(id))
 				{
 					breakoutPauseUntil = today + params.breakoutPause;
+					barredDays = 0;
 					logAi->info("FairAI %s day %d: a way out is open - no further ways out are forced before day %d", me.toString(), today, breakoutPauseUntil);
 					if(statsFile)
 						stats[phaseOf(today)]["wayOut"] += 1;
@@ -21731,6 +21734,9 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			// (breakoutTowns) with towns enough the next way out can wait until it costs less
 			const bool settled = params.breakoutTowns > 0 && static_cast<int>(perception.ownTowns().size()) >= params.breakoutTowns && !exploringStalled();
 			const double dearest = settled ? std::min(params.breakoutLoss, params.breakoutLossLate) : params.breakoutLoss;
+			const bool pressing = params.breakoutPress > 0 && !earlySearch && isMain(hero) && barredDays >= params.breakoutPress;
+			bool likelyOpen = false; // (breakoutPress) a way out that most likely leads on, within the ordinary limit
+			bool likelyDear = false; // (breakoutPress) one that is not
 			int exits = 0;
 			breakoutExits.clear();
 			int dear = 0;
@@ -21757,7 +21763,10 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					// where it said 5 % - the simulated battle said 58 to 70 %. Level 4 asks the simulator.
 					// (roadLoss) a guard on the road stands before a town or a gate
 					const double most = onRoad && !settled ? std::max(dearest, params.roadLoss) : dearest;
-					const double limit = most * static_cast<double>(hero->getArmyStrength()) * lossPrice();
+					const double ordinary = most * static_cast<double>(hero->getArmyStrength()) * lossPrice();
+					const bool likely = part >= 0.3;
+					const bool press = pressing && likely;
+					const double limit = press ? std::max(ordinary, params.breakoutPressLoss * static_cast<double>(hero->getArmyStrength()) * lossPrice(true)) : ordinary;
 					bool feasible = false;
 					if(params.breakout >= 5 && params.fightForecast >= 2 && it != known.end() && it->second.army
 						&& it->second.army->units.size() == 1 && it->second.army->units.front().creature.hasValue())
@@ -21777,6 +21786,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					{
 						const double cost = it != known.end() ? monsterLoss(hero, it->second, params.breakout >= 4) : -1;
 						feasible = cost >= 0 && cost <= limit;
+						if(likely)
+							(feasible && cost <= ordinary ? likelyOpen : likelyDear) = true;
 					}
 					if(feasible && beyond != 0 && (beyond < 0 || std::max(0.0, monsterLoss(hero, it->second, params.breakout >= 4)) + beyond > limit))
 						feasible = false;
@@ -21788,8 +21799,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 						// (breakoutWeek) ways out are strong guards, and one follows the other: all fights of the week together
 						// may cost this share of what the leader had
 						const double lost = guardLosses.count((today - 1) / 7) ? guardLosses.at((today - 1) / 7) : 0.0;
-						const double next = (std::max(0.0, monsterLoss(hero, it->second, params.breakout >= 4)) + beyond) / std::max(0.01, lossPrice());
-						const double budget = onRoad ? std::max(params.breakoutWeek, params.roadWeek) : params.breakoutWeek;
+						const double next = (std::max(0.0, monsterLoss(hero, it->second, params.breakout >= 4)) + beyond) / std::max(0.01, lossPrice(press));
+						const double budget = press ? std::max(params.breakoutWeek, params.breakoutPressLoss) : onRoad ? std::max(params.breakoutWeek, params.roadWeek) : params.breakoutWeek;
 						if(next > 0.02 * static_cast<double>(hero->getArmyStrength()) && lost + next > budget * (static_cast<double>(hero->getArmyStrength()) + lost))
 							feasible = false;
 					}
@@ -21864,11 +21875,22 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				// (foeSigns: a gate comes out below or above itself more often than not)
 				const int3 & gate = it->second.visitablePos;
 				const double towards = !boosted || it->second.type != Obj::SUBTERRANEAN_GATE ? 1.0 : foeBoost(int3(gate.x, gate.y, 1 - gate.z));
+				if(doorPart >= 0.3)
+					likelyOpen = true;
 				addTarget(it->second.visitablePos, door, worth * doorPart * towards * (earlySearch && roadsTell && roads.on.count(door) ? 1.0 / params.searchEarlyWorth : 1.0), 0, days, "door");
 				breakoutExits.insert(door);
 				++exits;
 			}
 			foundExit = exits > 0;
+			if(isMain(hero) && likelyOpen)
+				barredDays = 0;
+			else if(isMain(hero) && likelyDear && !earlySearch && barredLast != today)
+			{
+				++barredDays;
+				barredLast = today;
+			}
+			if(pressing && breakoutLogDay != today)
+				logAi->info("FairAI %s day %d: %s has found every likely way out too dear on %d days: one may cost %.2f of its troops now", me.toString(), today, hero->getNameTranslated(), barredDays, params.breakoutPressLoss);
 			if(breakoutLogDay != today)
 			{
 				if(searching)

@@ -847,6 +847,8 @@ private:
 	int safeNightLog = -1;                      ///< (safeNights) one line a day
 	std::set<ObjectInstanceID> marchingHome;    ///< (homeSteady) heroes that set out for home today because nothing in reach is safe
 	int mainSlackDays = 0;                   ///< (breakout 3) days in a row on which the main hero found nothing worth its army to do
+	int barredDays = 0;                      ///< (breakoutPress) days of searching on which every likely way out was too dear
+	int barredLast = -1;                     ///< (breakoutPress) the last of them
 	double mainBestValueToday = 0;           ///< (breakout 3) the most valuable target the main hero went for today (ways out not counted)
 	int breakoutPauseUntil = 0;              ///< (breakout 2) no ways out are forced before this day: one has just been opened
 	std::map<ObjectInstanceID, int3> exitGuards; ///< (lookBehind) guards with unseen land behind them at the last look of a leader, and where they stand
@@ -1196,7 +1198,7 @@ private:
 	double expeditionTownFactor(const CGHeroInstance * hero, const int3 & tile) const;
 	/// our hero's strength as it counts against another hero: army times what its attack and defence
 	/// add (parameter heroModel; else the game's total strength, which also counts spell power and knowledge)
-	double lossPrice() const; ///< gold per point of army value a limit on a fight's loss is measured in
+	double lossPrice(bool inTroops = false) const; ///< gold per point of army value a limit on a fight's loss is measured in (inTroops: as with lossInTroops)
 	double fieldStrength(const CGHeroInstance * hero) const;
 	/// What an enemy hero adds to its army (multiplier): attack and defence, spell power and knowledge,
 	/// as shown to us or as its class and the day suggest (parameter heroModel; else a flat factor)
