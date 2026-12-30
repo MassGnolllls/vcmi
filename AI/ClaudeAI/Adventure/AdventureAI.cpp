@@ -869,6 +869,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("rallyTakes", rallyTakes);
 	read("rallyFree", rallyFree);
 	read("rallyLead", rallyLead);
+	read("together", together);
 	read("rallyEndTowns", rallyEndTowns);
 	read("shutIn", shutIn);
 	read("leadClass", leadClass);
@@ -3118,14 +3119,14 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 				const auto known = perception.knownObjects();
 				const int limit = std::max(1500, hero->movementPointsLimit(true));
 				double budget = 0;
-				if(params.uniteBudget > 0)
+				if(params.uniteBudget > 0 || (params.together & 8))
 				{
 					// (uniteBudget) by how much the day of arrival has moved back since the call is spent
 					const double arrival = today + 1.0 - static_cast<double>(hero->movementPointsRemaining()) / limit + called->travel;
 					if(uniteCall.town != musterTown || today - uniteCall.day > 1)
 						uniteCall = {musterTown, today, arrival, {}};
 					uniteCall.day = today;
-					budget = params.uniteBudget - (arrival - uniteCall.arrival);
+					budget = (params.uniteBudget > 0 ? params.uniteBudget : 0.3) - (arrival - uniteCall.arrival);
 				}
 				const double homeTravel = called->travel;
 				const double homeValue = called->value;
@@ -3155,6 +3156,9 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 						return false;
 					if(const auto it = t.object.hasValue() ? known.find(t.object) : known.end(); it != known.end() && it->second.type == Obj::TOWN && it->second.owner != me)
 						return false;
+					// (together 8) ... in days, on whichever level, and all of it together no more than a third of a day
+					if(params.together & 8)
+						return t.travel > params.uniteDetour || t.travel + wayBack(hero, t.tile, t.travel, goal, homeTravel) - homeTravel > std::min(params.uniteDetour, budget);
 					return t.travel > params.uniteDetour || (t.tile.z == goal.z ? t.tile.dist2d(goal) : 1e9) > left + 1.5;
 				});
 			}
@@ -9077,8 +9081,26 @@ void AdventureAI::updateThreats()
 		{
 			const CGHeroInstance * carrier = ownHero(rally->hero);
 			const CGTownInstance * waitTown = carrier ? carrier->getVisitedTown() : nullptr;
+			// (together 4) ... unless what waits in another town of ours is worth more for the time it takes to get there
+			const auto nearer = [&]()
+			{
+				if(!(params.together & 4))
+					return false;
+				const auto way = computePaths(leader, false, 30);
+				const auto rate = [&](const CGTownInstance * town)
+				{
+					const CGPathNode * node = way->getPathInfo(town->visitablePos());
+					double load = townTroops(town, leader);
+					if(const auto * visitor = town->getVisitingHero(); visitor && visitor->tempOwner == me && !leads(visitor))
+						load += transferGain(leader, visitor);
+					const bool worth = load >= params.rallyShare * static_cast<double>(leader->getArmyStrength());
+					return worth && node && node->reachable() ? load / (0.5 + node->cost) : 0.0;
+				};
+				const double there = rate(waitTown);
+				return std::ranges::any_of(perception.ownTowns(), [&](const CGTownInstance * town) { return town != waitTown && town != leader->getVisitedTown() && rate(town) > there; });
+			};
 			if(waitTown && waitTown->id == rally->waitTown && leader->getVisitedTown() != waitTown
-				&& transferGain(leader, carrier) >= params.rallyShare * std::max(1.0, static_cast<double>(leader->getArmyStrength())) && hasWay(waitTown))
+				&& transferGain(leader, carrier) >= params.rallyShare * std::max(1.0, static_cast<double>(leader->getArmyStrength())) && hasWay(waitTown) && !nearer())
 			{
 				musterTown = waitTown->id;
 				musterUrgent = true;
@@ -12417,9 +12439,23 @@ double AdventureAI::defenceAt(const CGHeroInstance * hero, const int3 & tile) co
 			else
 				garrison += static_cast<double>(guard->getArmyStrength());
 		}
+		else if((params.together & 2) && isMain(hero) && hero->getVisitedTown() != town)
+		{
+			// (together 2) what waits there for the main hero is part of its army once it arrives
+			double load = transferGain(hero, town);
+			garrison = std::max(0.0, garrison - load);
+			if(const auto * carrier = town->getVisitingHero(); carrier && carrier->tempOwner == me && !leads(carrier))
+				load += transferGain(hero, carrier);
+			strength *= 1.0 + load / std::max(1.0, static_cast<double>(hero->getArmyStrength()));
+		}
 		strength = (strength + garrison) * defenceWalls(town);
 	}
 	return strength;
+}
+
+double AdventureAI::defenceWith(const CGHeroInstance * hero, double load) const
+{
+	return defenceAt(hero, hero->visitablePos()) + fieldStrength(hero) * load / std::max(1.0, static_cast<double>(hero->getArmyStrength()));
 }
 
 double AdventureAI::townNeed(const CGTownInstance * town, const CGHeroInstance * mainHero) const
@@ -15541,7 +15577,7 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 	}
 	bool fortified = inspectFront && bestStock >= 0.9 * carried && defendedArrival(leader, node);
 	const auto * stop = handoff || fortified ? supplyStop(node, carried, fortified) : nullptr;
-	double road = stop ? supplyRoadThreat(stop) : supplyRoadThreat(node, handoff || fortified);
+	double road = stop ? supplyRoadThreat(stop) : supplyRoadThreat(node, handoff || fortified || ((params.together & 1) && atLeader <= defenceWith(leader, carried)));
 	// Once the leader can hold the field, we normally use a long ordinary
 	// run. If that still leaves a loaded courier exposed overnight, try
 	// the more restrictive gate delivery with its explicit staging points.
@@ -17612,7 +17648,11 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 			&& transferGain(leader, hero) >= 0.8 * hero->getArmyStrength());
 		const double cargo = static_cast<double>(hero->getArmyStrength());
 		const auto * stop = handoff && step >= 0 ? supplyStop(node, cargo, gate) : nullptr;
-		const bool unsafe = step >= 0 && node && (stop ? supplyRoadThreat(stop) : supplyRoadThreat(node, handoff)) > cargo;
+		// (together 1) on its last day it ends up beside the main hero, where both armies count
+		const bool joins = (params.together & 1) && step >= 0 && node && !stop && threatAt(leader->visitablePos(), ObjectInstanceID(), true) <= defenceWith(leader, transferGain(leader, hero));
+		const bool unsafe = step >= 0 && node && (stop ? supplyRoadThreat(stop) : supplyRoadThreat(node, handoff || joins)) > cargo;
+		if(joins && !handoff && !unsafe && supplyRoadThreat(node) > cargo && logAi->isDebugEnabled())
+			logAi->debug("FairAI %s day %d: courier %s with %.0f joins the main hero at %s: together they stand up to the enemy about", me.toString(), today, hero->getNameTranslated(), cargo, leader->visitablePos().toString());
 		if(unsafe && gate && supply->deliveryStage)
 		{
 			const auto tile = *supply->deliveryStage;

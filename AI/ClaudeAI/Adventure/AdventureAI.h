@@ -809,6 +809,7 @@ private:
 	double tolerance(const CGHeroInstance * hero) const;
 	/// Strength the hero would defend with on this tile (own town: garrison and walls help)
 	double defenceAt(const CGHeroInstance * hero, const int3 & tile) const;
+	double defenceWith(const CGHeroInstance * hero, double load) const; ///< (together) where it stands, with troops worth load added to its army
 	/// Walking distance (tiles of normal terrain) an enemy hero at `from` needs to reach `tile`, judged
 	/// from what we know of the map: unexplored land counts as open, obstacles and water block, and so
 	/// do tiles guarded by known monsters stronger than the hero. Our towns end the walk, roads speed
