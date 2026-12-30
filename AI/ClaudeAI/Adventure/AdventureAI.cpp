@@ -475,6 +475,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("roadDay", roadDay);
 	read("roadless", roadless);
 	read("wayChance", wayChance);
+	read("wayOne", wayOne);
 	read("trueBar", trueBar);
 	read("ringChance", ringChance);
 	read("readyCalled", readyCalled);
@@ -18652,8 +18653,8 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 		return main ? 1500 : 1300;
 	case Obj::SCHOLAR:
 		return main ? 1000 : 400;
-	case Obj::PRISON:
-		return 5000;
+	case Obj::PRISON: // the hero inside only comes out while fewer than the most allowed walk the map
+		return cb->howManyHeroes(false) < cb->getSettings().getInteger(EGameSettings::HEROES_PER_PLAYER_ON_MAP_CAP) ? 5000 : 0;
 	case Obj::PANDORAS_BOX:
 		return 2500;
 	case Obj::LEAN_TO:
@@ -21889,6 +21890,16 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			const bool pressing = pressShare > 0;
 			if(isMain(hero))
 				pressedExits.clear();
+			double oneLeadsOn = 1; // (wayOne) how likely at least one of the ways we know leads on, seen each for itself
+			if(params.wayOne && params.wayChance > 0)
+			{
+				double none = 1.0 - std::clamp(bestExplore.score > 0 ? bestExplore.value / std::max(1.0, worth) : 0.0, 0.0, 1.0);
+				for(const auto & [guard, chance] : exitChance)
+					none *= 1.0 - std::min(1.0, params.wayChance * chance);
+				for(const auto & [door, days, share] : openDoors)
+					none *= 1.0 - std::clamp(share / 0.3, 0.0, 1.0);
+				oneLeadsOn = std::max(0.1, 1.0 - none);
+			}
 			bool likelyOpen = false; // (breakoutPress) a way out that most likely leads on, within the ordinary limit
 			bool likelyDear = false; // (breakoutPress) one that is not
 			int exits = 0;
@@ -21905,7 +21916,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				// (farGuard) the second fight at the other end of the door
 				const double beyond = params.farGuard && doorBehind.count(guard) && doorGuarded.count(guard) ? farGuardLoss(hero, guard, doorGuarded[guard], known) : 0.0;
 				if(const auto chance = exitChance.find(guard); params.wayChance > 0 && chance != exitChance.end() && !doorBehind.count(guard))
-					part = std::min(1.0, params.wayChance * chance->second) * (earlySearch ? 1.0 / params.searchEarlyWorth : 1.0);
+					part = std::min(1.0, params.wayChance * chance->second / oneLeadsOn) * (earlySearch ? 1.0 / params.searchEarlyWorth : 1.0);
 				else if(roadsTell)
 					part *= !onRoad ? params.roadless : earlySearch ? 1.0 / params.searchEarlyWorth : 1.0;
 				if(params.breakout >= 3)
@@ -21919,7 +21930,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					// (roadLoss) a guard on the road stands before a town or a gate
 					const double most = onRoad && !settled ? std::max(dearest, params.roadLoss) : dearest;
 					const double ordinary = most * static_cast<double>(hero->getArmyStrength()) * lossPrice();
-					const bool likely = part >= 0.3;
+					const bool likely = part * oneLeadsOn >= 0.3;
 					const bool press = pressing && likely;
 					const double limit = press ? std::max(ordinary, pressShare * static_cast<double>(hero->getArmyStrength()) * lossPrice(true)) : ordinary;
 					bool feasible = false;
