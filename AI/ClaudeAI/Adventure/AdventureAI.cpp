@@ -21891,7 +21891,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			if(isMain(hero))
 				pressedExits.clear();
 			double oneLeadsOn = 1; // (wayOne) how likely at least one of the ways we know leads on, seen each for itself
-			if(params.wayOne && params.wayChance > 0)
+			if(params.wayOne && today >= params.wayOne && params.wayChance > 0)
 			{
 				double none = 1.0 - std::clamp(bestExplore.score > 0 ? bestExplore.value / std::max(1.0, worth) : 0.0, 0.0, 1.0);
 				for(const auto & [guard, chance] : exitChance)
