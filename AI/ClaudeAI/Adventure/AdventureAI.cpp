@@ -476,6 +476,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("roadless", roadless);
 	read("wayChance", wayChance);
 	read("wayOne", wayOne);
+	read("focusShare", focusShare);
+	read("focusDay", focusDay);
 	read("trueBar", trueBar);
 	read("ringChance", ringChance);
 	read("readyCalled", readyCalled);
@@ -1277,6 +1279,56 @@ bool AdventureAI::worthATown(const Target & target) const
 		return true;
 	const auto * town = target.object.hasValue() ? dynamic_cast<const CGTownInstance *>(perception.visibleObject(target.object)) : nullptr;
 	return target.description == "object 98" && town && town->tempOwner != me;
+}
+
+bool AdventureAI::isErrand(const Target & target) const
+{
+	if(worthATown(target) || breakoutExits.count(target.object))
+		return false;
+	if(target.description == "monster" || target.description.starts_with("bank "))
+		return true;
+	if(!target.description.starts_with("object "))
+		return false;
+	const auto known = perception.knownObjects();
+	const auto it = known.find(target.object);
+	return it == known.end() || (it->second.type != Obj::TOWN && it->second.type != Obj::HERO && !doorToUnseen(it->second));
+}
+
+void AdventureAI::focusSearch(const CGHeroInstance * hero, std::vector<Target> & targets)
+{
+	if(params.focusShare <= 0 || !isMain(hero))
+		return;
+	if(errandWalk.day != today)
+		errandWalk = {today, 0, -1};
+	if(errandWalk.movement >= 0)
+		errandWalk.used += std::max(0, errandWalk.movement - hero->movementPointsRemaining()) / std::max(1.0, static_cast<double>(hero->movementPointsLimit(true)));
+	errandWalk.movement = -1;
+	if(today < params.focusDay || perception.ownTowns().empty() || fieldStrength(hero) < oppositionHeroes)
+		return;
+	for(const auto & [id, object] : perception.knownObjects())
+		if(object.type == Obj::TOWN && isEnemy(object.owner))
+			return;
+	double troops = 0;
+	for(const auto * own : perception.ownHeroes())
+		troops += static_cast<double>(own->getArmyStrength());
+	for(const auto * town : perception.ownTowns())
+		troops += static_cast<double>(town->getArmyStrength());
+	if(static_cast<double>(hero->getArmyStrength()) < 0.5 * troops)
+		return;
+	const bool leadsOn = std::any_of(targets.begin(), targets.end(), [this](const Target & t)
+	{
+		return t.description == "base" || t.description == "explore" || t.description == "door" || t.description == "towards" || breakoutExits.count(t.object) || worthATown(t);
+	});
+	if(!leadsOn)
+		return;
+	const size_t before = targets.size();
+	vstd::erase_if(targets, [this](const Target & t) { return errandWalk.used + t.travel > params.focusShare && isErrand(t); });
+	if(before != targets.size() && errandLogDay != today)
+	{
+		errandLogDay = today;
+		logAi->info("FairAI %s day %d: %s looks for the enemy's home first, %d errands wait (%.2f of %.2f days walked for them)", me.toString(), today,
+			hero->getNameTranslated(), static_cast<int>(before - targets.size()), errandWalk.used, params.focusShare);
+	}
 }
 
 bool AdventureAI::leads(const CGHeroInstance * hero) const
@@ -2912,6 +2964,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		applyOwnerPlan(hero, targets, *paths);
 		applyEarlyLeash(hero, targets);
 		applyHeroShare(hero, targets);
+		focusSearch(hero, targets);
 		// (islandRule) the home island explored: the main hero leaves it alone but for what calls it back
 		const bool voyage = params.islandRule && isMain(hero) && expeditionFilter(hero, *paths, targets);
 		if(params.islandRule && isMain(hero) && islandReached && !expedition() && !expeditionBlockers.empty())
@@ -4398,6 +4451,8 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		}
 		logAi->debug("FairAI %s: %s -> %s %s value %.0f loss %.0f travel %.2f score %.0f", me.toString(), hero->getNameTranslated(),
 			best.description, best.tile.toString(), best.value, best.loss, best.travel, best.score);
+		if(params.focusShare > 0 && isMain(hero))
+			errandWalk.movement = isErrand(best) ? hero->movementPointsRemaining() : -1;
 		if(params.uniteStay > 0 && isMain(hero))
 		{
 			const auto * town = best.object.hasValue() ? dynamic_cast<const CGTownInstance *>(perception.visibleObject(best.object)) : nullptr;

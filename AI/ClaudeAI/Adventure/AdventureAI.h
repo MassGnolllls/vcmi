@@ -858,6 +858,14 @@ private:
 	int breakoutPauseUntil = 0;              ///< (breakout 2) no ways out are forced before this day: one has just been opened
 	std::map<ObjectInstanceID, int3> exitGuards; ///< (lookBehind) guards with unseen land behind them at the last look of a leader, and where they stand
 	std::vector<std::pair<int3, int>> openedExits; ///< (lookBehind) places where the way into unseen land was opened, and the day
+	struct ErrandWalk
+	{
+		int day = -1;
+		double used = 0;   ///< days walked for errands today
+		int movement = -1; ///< movement left when the hero set out for an errand, -1: its last step was none
+	};
+	ErrandWalk errandWalk;    ///< (focusShare) of the main hero
+	int errandLogDay = -1;    ///< (focusShare) said in the log today
 	std::set<ObjectInstanceID> breakoutExits; ///< (breakout 2) the guards counted as ways out at the last look
 	std::map<ObjectInstanceID, double> exitChance; ///< (wayChance) guard -> how likely it leads on, as a leader last saw it
 	int exitChanceLog = -1;
@@ -1226,6 +1234,10 @@ private:
 	bool isMain(const CGHeroInstance * hero) const;
 	/// (uniteStay) leads on - unseen land, a door, a guard, a town that is not ours - and is worth as much as an enemy town
 	bool worthATown(const Target & target) const;
+	/// (focusShare) a goal that neither leads to land we do not know nor is worth a town, nor brings troops
+	bool isErrand(const Target & target) const;
+	/// (focusShare) drops the main hero's errands beyond their share of the day while the enemy's home is unknown
+	void focusSearch(const CGHeroInstance * hero, std::vector<Target> & targets);
 	/// the main hero, or (secondArmy) another hero strong enough to lead an army of its own
 	bool leads(const CGHeroInstance * hero) const;
 	/// a hero that is no leader and carries a real army (heavyPartValue, heavyPartShare of the main hero's)
