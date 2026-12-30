@@ -681,6 +681,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("breakoutLossLate", breakoutLossLate);
 	read("breakoutPress", breakoutPress);
 	read("breakoutPressLoss", breakoutPressLoss);
+	read("breakoutPressMost", breakoutPressMost);
 	read("idleBuild", idleBuild);
 	read("saveFor", saveFor);
 	read("saveDays", saveDays);
@@ -6576,7 +6577,14 @@ static GuardKind guardKind(const CCreature & type, int guardKinds)
 	return result;
 }
 
-AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache) const
+double AdventureAI::pressedShare() const
+{
+	if(params.breakoutPress <= 0 || barredDays < params.breakoutPress)
+		return 0;
+	return std::min(params.breakoutPressMost, params.breakoutPressLoss + 0.01 * (barredDays - params.breakoutPress));
+}
+
+AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache, double pressed) const
 {
 	// (fightForecast 2) The map shows a range ("a pack": 20 to 49). In 554 logged fights the real number
 	// lay evenly over it (mean position 0.45). The expected loss over an even spread is taken from two
@@ -6617,7 +6625,7 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 		const FightForecast top = most > result.highCount ? fight(most) : result.high;
 		// (riskCheck) such a fight must keep 70 % of the army, not half: the battle is close, and close
 		// battles go either way (the same one 42 times: 31 % lost on average, twice the whole army)
-		if(!top.win || top.lossShare > (params.riskCheck ? params.riskSafeShare : params.forecastSafeShare))
+		if(!top.win || (pressed <= 0 && top.lossShare > (params.riskCheck ? params.riskSafeShare : params.forecastSafeShare)))
 		{
 			result.verdict = "may be as strong as we are";
 			return result;
@@ -6625,7 +6633,7 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 		// In a close fight the assumed number of stacks can decide who
 		// survives. Stress-test the upper end of the visible quantity band
 		// with one more and one fewer stack. No hidden deployment is read.
-		if(params.riskCheck >= 2 && most > 1 && isMain(hero))
+		if(params.riskCheck >= 2 && most > 1 && isMain(hero) && pressed <= 0)
 		{
 			const auto variation = [&](int spread)
 			{
@@ -6664,7 +6672,7 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 	const double limit = isMain(hero) ? std::min(0.6, params.maxLossShare + params.maxLossShareIdle * idleDays) : (leads(hero) ? params.maxLossShare : params.maxLossShareSecondary);
 	// (fitLimit) the limit was made for the simulated loss, the fitted one hardly ever comes near it
 	const double simulatedLimit = isMain(hero) ? params.fitLimit + limit - params.maxLossShare : limit;
-	if(result.share > limit || (params.fitLimit > 0 && kind.simulated * simulated > simulatedLimit))
+	if(pressed > 0 ? result.share > pressed : result.share > limit || (params.fitLimit > 0 && kind.simulated * simulated > simulatedLimit))
 	{
 		result.verdict = "costs too much";
 		return result;
@@ -6716,7 +6724,7 @@ double AdventureAI::monsterLoss(const CGHeroInstance * hero, const ObservedObjec
 	const bool belowWorstCase = params.worstCaseRatio > 0 && static_cast<double>(hero->getArmyStrength()) < params.worstCaseRatio * static_cast<double>(monster.army->maxStrength());
 	// (fightForecast 2) the simulator decides, scaled by what our fights have really cost
 	if(params.fightForecast >= 2 && monster.army->units.size() == 1 && monster.army->units.front().creature.hasValue())
-		return judgeMonster(hero, monster.army->units.front(), belowWorstCase).cost;
+		return judgeMonster(hero, monster.army->units.front(), belowWorstCase, true, isMain(hero) && pressedExits.count(monster.id) ? pressedShare() : 0).cost;
 	if(belowWorstCase)
 		return -1;
 	if((!params.fightForecast && !simulate) || monster.army->units.size() != 1 || !monster.army->units.front().creature.hasValue())
@@ -21877,7 +21885,10 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			// (breakoutTowns) with towns enough the next way out can wait until it costs less
 			const bool settled = params.breakoutTowns > 0 && static_cast<int>(perception.ownTowns().size()) >= params.breakoutTowns && !exploringStalled();
 			const double dearest = settled ? std::min(params.breakoutLoss, params.breakoutLossLate) : params.breakoutLoss;
-			const bool pressing = params.breakoutPress > 0 && !earlySearch && isMain(hero) && barredDays >= params.breakoutPress;
+			const double pressShare = !earlySearch && isMain(hero) ? pressedShare() : 0;
+			const bool pressing = pressShare > 0;
+			if(isMain(hero))
+				pressedExits.clear();
 			bool likelyOpen = false; // (breakoutPress) a way out that most likely leads on, within the ordinary limit
 			bool likelyDear = false; // (breakoutPress) one that is not
 			int exits = 0;
@@ -21889,6 +21900,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				if(part < 0.2)
 					continue;
 				part *= massPart(guard);
+				double paid = 0; // (breakoutPress) what the way out is worth at least once the main hero pays for it
 				const bool onRoad = roadsTell && roads.on.count(guard);
 				// (farGuard) the second fight at the other end of the door
 				const double beyond = params.farGuard && doorBehind.count(guard) && doorGuarded.count(guard) ? farGuardLoss(hero, guard, doorGuarded[guard], known) : 0.0;
@@ -21909,7 +21921,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					const double ordinary = most * static_cast<double>(hero->getArmyStrength()) * lossPrice();
 					const bool likely = part >= 0.3;
 					const bool press = pressing && likely;
-					const double limit = press ? std::max(ordinary, params.breakoutPressLoss * static_cast<double>(hero->getArmyStrength()) * lossPrice(true)) : ordinary;
+					const double limit = press ? std::max(ordinary, pressShare * static_cast<double>(hero->getArmyStrength()) * lossPrice(true)) : ordinary;
 					bool feasible = false;
 					if(params.breakout >= 5 && params.fightForecast >= 2 && it != known.end() && it->second.army
 						&& it->second.army->units.size() == 1 && it->second.army->units.front().creature.hasValue())
@@ -21927,10 +21939,18 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					}
 					else
 					{
-						const double cost = it != known.end() ? monsterLoss(hero, it->second, params.breakout >= 4) : -1;
-						feasible = cost >= 0 && cost <= limit;
+						const auto price = [&]() { return it != known.end() ? monsterLoss(hero, it->second, params.breakout >= 4) : -1.0; };
+						double cost = price();
+						feasible = cost >= 0 && cost <= ordinary;
 						if(likely)
-							(feasible && cost <= ordinary ? likelyOpen : likelyDear) = true;
+							(feasible ? likelyOpen : likelyDear) = true;
+						if(!feasible && press)
+						{
+							pressedExits.insert(guard);
+							cost = price();
+							feasible = cost >= 0 && cost <= limit;
+							paid = 2.0 * (cost + std::max(0.0, beyond));
+						}
 					}
 					if(feasible && beyond != 0 && (beyond < 0 || std::max(0.0, monsterLoss(hero, it->second, params.breakout >= 4)) + beyond > limit))
 						feasible = false;
@@ -21943,19 +21963,21 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 						// may cost this share of what the leader had
 						const double lost = guardLosses.count((today - 1) / 7) ? guardLosses.at((today - 1) / 7) : 0.0;
 						const double next = (std::max(0.0, monsterLoss(hero, it->second, params.breakout >= 4)) + beyond) / std::max(0.01, lossPrice(press));
-						const double budget = press ? std::max(params.breakoutWeek, params.breakoutPressLoss) : onRoad ? std::max(params.breakoutWeek, params.roadWeek) : params.breakoutWeek;
+						const double budget = press ? std::max(params.breakoutWeek, pressShare) : onRoad ? std::max(params.breakoutWeek, params.roadWeek) : params.breakoutWeek;
 						if(next > 0.02 * static_cast<double>(hero->getArmyStrength()) && lost + next > budget * (static_cast<double>(hero->getArmyStrength()) + lost))
 							feasible = false;
 					}
 					if(!feasible)
 					{
+						pressedExits.erase(guard);
 						++dear;
 						continue;
 					}
 				}
 				const double towards = wayOutBoost.count(guard) ? (params.foeLevel < 1 ? wayOutBoost[guard] : std::max(1.0, wayOutBoost[guard])) : 1.0;
-				unlockValue[guard] += worth * part * towards - beyond;
-				strategicUnlock[guard] += worth * part * towards - beyond;
+				const double opens = std::max(worth * part * towards, paid) - beyond;
+				unlockValue[guard] += opens;
+				strategicUnlock[guard] += opens;
 				breakoutExits.insert(guard);
 				++exits;
 			}
@@ -22033,7 +22055,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 				barredLast = today;
 			}
 			if(pressing && breakoutLogDay != today)
-				logAi->info("FairAI %s day %d: %s has found every likely way out too dear on %d days: one may cost %.2f of its troops now", me.toString(), today, hero->getNameTranslated(), barredDays, params.breakoutPressLoss);
+				logAi->info("FairAI %s day %d: %s has found every likely way out too dear on %d days: one may cost %.2f of its troops now", me.toString(), today, hero->getNameTranslated(), barredDays, pressShare);
 			if(breakoutLogDay != today)
 			{
 				if(searching)

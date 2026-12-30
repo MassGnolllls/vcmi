@@ -852,6 +852,8 @@ private:
 	int mainSlackDays = 0;                   ///< (breakout 3) days in a row on which the main hero found nothing worth its army to do
 	int barredDays = 0;                      ///< (breakoutPress) days of searching on which every likely way out was too dear
 	int barredLast = -1;                     ///< (breakoutPress) the last of them
+	std::set<ObjectInstanceID> pressedExits; ///< (breakoutPress) the guards the main hero may pay for beyond the usual limits, as of its last look
+	double pressedShare() const;             ///< (breakoutPress) the share of its army one of them may cost by now, 0: none
 	double mainBestValueToday = 0;           ///< (breakout 3) the most valuable target the main hero went for today (ways out not counted)
 	int breakoutPauseUntil = 0;              ///< (breakout 2) no ways out are forced before this day: one has just been opened
 	std::map<ObjectInstanceID, int3> exitGuards; ///< (lookBehind) guards with unseen land behind them at the last look of a leader, and where they stand
@@ -1328,7 +1330,8 @@ private:
 		double calibration = 1.0;
 		const char * verdict = "";
 	};
-	MonsterJudgement judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache = true) const;
+	/// pressed: (breakoutPress) the share of the army this fight may cost, whatever the usual limits say; 0: the usual limits
+	MonsterJudgement judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache = true, double pressed = 0) const;
 	/// (fightForecast 2) what this hero's fights against guards really cost, as a share of the forecast
 	double forecastCalibration(const CGHeroInstance * hero) const;
 	struct ForecastRecord
