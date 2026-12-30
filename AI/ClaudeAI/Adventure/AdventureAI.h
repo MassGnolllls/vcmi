@@ -599,6 +599,8 @@ private:
 	bool supplyUnderWay() const;                                ///< is any run on the road?
 	void focusSupply(ObjectInstanceID courier);                 ///< makes the run of this courier the one being looked at
 	void planSupplyRuns();
+	void callAhead();                                           ///< (courierAhead) couriers for the troops of the coming week
+	bool freeCourier(const CGHeroInstance * hero) const;        ///< a light hero of ours without a task: it can be called to a town
 	void logWaitingTroops() const;                              ///< what waits in our towns for the main hero, and why no courier takes it
 	struct Comer
 	{

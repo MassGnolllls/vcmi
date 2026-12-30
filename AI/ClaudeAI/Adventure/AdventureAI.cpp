@@ -868,6 +868,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("rallyMin", rallyMin);
 	read("rallyTakes", rallyTakes);
 	read("rallyFree", rallyFree);
+	read("rallyLead", rallyLead);
 	read("rallyEndTowns", rallyEndTowns);
 	read("shutIn", shutIn);
 	read("leadClass", leadClass);
@@ -1025,6 +1026,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("fetchRoundTrip", fetchRoundTrip);
 	read("supplyShare", supplyShare);
 	read("supplyLeast", supplyLeast);
+	read("courierAhead", courierAhead);
 	read("supplyDays", supplyDays);
 	read("seekTowns", seekTowns);
 	read("minSafetyRatio", minSafetyRatio);
@@ -14085,6 +14087,7 @@ void AdventureAI::planSupplyRuns()
 	if(params.supplyMax <= 1)
 	{
 		planSupplyRun();
+		callAhead();
 		return;
 	}
 	// (supplyMax) Several couriers at once, one for each town that holds enough. The code of a run knows the run in
@@ -14123,6 +14126,73 @@ void AdventureAI::planSupplyRuns()
 		supplyOthers.assign(kept.begin() + 1, kept.end());
 	}
 	supplyPossible = possible;
+	callAhead();
+}
+
+bool AdventureAI::freeCourier(const CGHeroInstance * hero) const
+{
+	return hero->id != mainHero && !leads(hero) && !hero->isGarrisoned() && static_cast<double>(hero->getArmyStrength()) < params.heavyPartValue
+		&& hero->id != classHeir && !carriesSupply(hero->id);
+}
+
+void AdventureAI::callAhead()
+{
+	// (courierAhead) see Params.h. Who arrives on the last evening of the week or on the first day of the next one is in time.
+	const CGHeroInstance * leader = ownHero(mainHero);
+	const int toWeek = 7 - (today - 1) % 7;
+	if(!leader || toWeek > params.courierAhead || !params.supplyRuns || (rally && !rally->direct && !rallyStands()) || supplyRests())
+		return;
+	const double army = std::max(1.0, static_cast<double>(leader->getArmyStrength()));
+	const auto fromLeader = computePaths(leader, false, params.supplyDays);
+	std::vector<std::pair<double, const CGTownInstance *>> due;
+	for(const auto * town : perception.ownTowns())
+	{
+		const auto comes = [town](const SupplyRun & run) { return run.loading && run.town == town->id; };
+		const CGHeroInstance * visitor = town->getVisitingHero();
+		if(leader->getVisitedTown() == town || town->id == uniteTown || town->getGarrisonHero() || (supply && comes(*supply)) || std::any_of(supplyOthers.begin(), supplyOthers.end(), comes)
+			|| (visitor && (toWeek > 1 || visitor->tempOwner != me || !freeCourier(visitor) || (rally && rally->hero == visitor->id))))
+			continue;
+		const CGPathNode * road = fromLeader->getPathInfo(town->visitablePos());
+		if(!road || !road->reachable() || road->turns < 1 || road->turns > params.supplyDays)
+			continue;
+		const double load = townTroops(town, leader) + nextGrowth(town);
+		if(load < std::max(params.supplyLeast, params.supplyShare * army) || (params.muster && load >= params.musterShare * army && load < oppositionHeroes)
+			|| keepsHome(town, load, static_cast<double>(road->cost)))
+			continue;
+		due.emplace_back(load, town);
+	}
+	std::sort(due.begin(), due.end(), [](const auto & a, const auto & b) { return a.first > b.first; });
+	for(const auto & [load, town] : due)
+	{
+		const auto brings = [](const SupplyRun & run) { return !run.arts; };
+		if((supply && brings(*supply)) + std::count_if(supplyOthers.begin(), supplyOthers.end(), brings) >= std::max(1, params.supplyMax))
+			return;
+		const CGHeroInstance * runner = town->getVisitingHero();
+		double runnerCost = 1e9;
+		if(!runner)
+			for(const auto * candidate : perception.ownHeroes())
+			{
+				if(!freeCourier(candidate) || (rally && rally->hero == candidate->id))
+					continue;
+				const auto way = computePaths(candidate, false, toWeek);
+				const CGPathNode * node = way->getPathInfo(town->visitablePos());
+				if(!node || !node->reachable() || node->turns > toWeek || node->turns < toWeek - 1 || node->cost >= runnerCost)
+					continue;
+				runner = candidate;
+				runnerCost = node->cost;
+			}
+		if(!runner)
+			continue;
+		const SupplyRun run{runner->id, town->id, today, false, false, true};
+		if(supply)
+			supplyOthers.push_back(run);
+		else
+			supply = run;
+		if(statsFile)
+			stats[phaseOf(today)]["courierAhead"] += 1;
+		logAi->info("FairAI %s day %d: supply run - %s is called to %s (%.1f days) for the %.0f troops that stand there when the week begins", me.toString(), today,
+			runner->getNameTranslated(), town->getNameTranslated(), town->getVisitingHero() ? 0.0 : runnerCost, load);
+	}
 }
 
 void AdventureAI::planSupplyRun()
@@ -14303,13 +14373,27 @@ bool AdventureAI::reuniteArmies()
 
 void AdventureAI::switchLead()
 {
-	if(params.leadSwitch <= 0 || !rally || rally->called || rally->waitDays < params.leadSwitch || rally->waitDay < today - 1)
+	if(params.leadSwitch <= 0 || !rally || rally->called)
 		return;
 	const CGHeroInstance * leader = ownHero(mainHero);
 	const CGHeroInstance * carrier = ownHero(rally->hero);
-	if(!leader || !carrier || leader == carrier || fieldStrength(carrier) < params.leadSwitchEdge * fieldStrength(leader))
+	if(!leader || !carrier || leader == carrier)
 		return;
-	giveLead(carrier, boost::str(boost::format("whose army has waited %d days for a safe way") % rally->waitDays));
+	const double edge = fieldStrength(carrier) / std::max(1.0, fieldStrength(leader));
+	if(edge >= params.leadSwitchEdge && rally->waitDays >= params.leadSwitch && rally->waitDay >= today - 1)
+	{
+		giveLead(carrier, boost::str(boost::format("whose army has waited %d days for a safe way") % rally->waitDays));
+		return;
+	}
+	// (rallyLead) ... unless the main hero is about to take a town
+	if(params.rallyLead <= 0 || edge < params.rallyLead || (farGoal.day >= today - 1 && farGoal.left <= 1.0))
+		return;
+	const auto paths = computePaths(carrier, false, params.supplyDays);
+	const CGPathNode * node = paths->getPathInfo(leader->visitablePos());
+	if(!node || !node->reachable())
+		giveLead(carrier, "from which there is no way to it");
+	else if(node->cost > params.massLeadDays)
+		giveLead(carrier, boost::str(boost::format("which would have to carry its army for %.1f days") % node->cost));
 }
 
 bool AdventureAI::giveLead(const CGHeroInstance * carrier, const std::string & why)
@@ -15220,8 +15304,7 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 			double runnerCost = 1e9;
 			for(const auto * candidate : perception.ownHeroes())
 			{
-				if(candidate->id == mainHero || leads(candidate) || candidate->isGarrisoned() || candidate->getVisitedTown() == bestTown
-					|| static_cast<double>(candidate->getArmyStrength()) >= params.heavyPartValue || candidate->id == classHeir || carriesSupply(candidate->id))
+				if(!freeCourier(candidate) || candidate->getVisitedTown() == bestTown)
 					continue;
 				auto way = computePaths(candidate, false);
 				const CGPathNode * node = way->getPathInfo(bestTown->visitablePos());
@@ -15255,8 +15338,7 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 				|| !bestTown->hasBuilt(BuildingID::TAVERN) || spendable()[GameResID::GOLD] < GameConstants::HERO_GOLD_COST + params.heroGoldReserve))
 				for(const auto * candidate : perception.ownHeroes())
 				{
-					if(candidate->id == mainHero || leads(candidate) || candidate->isGarrisoned() || candidate->getVisitedTown() == bestTown
-						|| static_cast<double>(candidate->getArmyStrength()) >= params.heavyPartValue || candidate->id == classHeir || carriesSupply(candidate->id))
+					if(!freeCourier(candidate) || candidate->getVisitedTown() == bestTown)
 						continue;
 					auto way = computePaths(candidate, false, params.courierReach);
 					const CGPathNode * node = way->getPathInfo(bestTown->visitablePos());
@@ -17433,6 +17515,8 @@ std::vector<Target> AdventureAI::supplyTargets(const CGHeroInstance * hero, cons
 			}
 			return targets;
 		}
+		if(params.courierAhead > 0 && today % 7 == 0 && leader && nextGrowth(town) >= 0.5 * townTroops(town, leader))
+			return targets; // (courierAhead) the new week's troops come in the morning
 		const ObjectInstanceID heroId = hero->id;
 		const bool upgrading = supply->upgrading;
 		if(params.supplyUpgrade)
