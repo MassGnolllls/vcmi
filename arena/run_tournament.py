@@ -262,6 +262,8 @@ def play_match(args, match_id: int, map_name: str, ai_red, ai_blue: str, seed: i
            "--arena-stall-seconds", str(args.stall_seconds),
            "--serverport", str(port),
            "--logLocation", str(log_dir)]
+    if getattr(args, "stop_model", ""):
+        cmd += ["--arena-stop", args.stop_model]
     if getattr(args, "allow_cheats", False):
         cmd.append("--arena-allow-cheats")
     handicap = getattr(args, "opponent_handicap", 100)
@@ -775,6 +777,7 @@ def main() -> int:
     p.add_argument("--pool", default="", help="map pool = sub-folder of Maps/ (default: arena)")
     p.add_argument("--max-maps", type=int, default=0)
     p.add_argument("--max-days", type=int, default=120)
+    p.add_argument("--stop-model", default="", help="JSON file with weights per day: end a match on the day its winner is clear (see clearlyDecided in client/ArenaHarness.cpp)")
     p.add_argument("--difficulty", type=int, default=4, help="0-4; both AIs get the same 'ai' start resources")
     p.add_argument("--opponent-handicap", type=int, default=100, help="income and creature growth of the opponent in per cent: 150 makes it half as rich again, for tests an equal opponent no longer decides")
     p.add_argument("--allow-cheats", action="store_true", help="let the opponent use cheat codes (map reveal)")

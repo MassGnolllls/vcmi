@@ -113,6 +113,48 @@ const JsonNode & arenaSettings()
 	return settings["session"]["arena"];
 }
 
+/// (--arena-stop) Is it clear who wins? The file holds, for every day, the weights of a logistic model fitted on the results
+/// of earlier matches ("days"), and the log-odds from which on a match counts as decided ("clear").
+bool clearlyDecided(const JsonNode & day)
+{
+	static const JsonNode model = []
+	{
+		const std::string path = arenaSettings()["stopModel"].String();
+		std::ifstream in(path);
+		const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		return text.empty() ? JsonNode() : JsonNode(reinterpret_cast<const std::byte *>(text.data()), text.size(), path);
+	}();
+	const JsonVector & weights = model["days"][std::to_string(day["day"].Integer())].Vector();
+	const JsonVector & red = day["players"]["red"].Vector();
+	const JsonVector & blue = day["players"]["blue"].Vector();
+	if(weights.empty() || red.empty() || blue.empty())
+		return false;
+
+	// the differences between the two sides, from the key figures of the day (see onNewTurn)
+	const auto sum = [](const JsonVector & row, int first, int second)
+	{
+		return row[first].Float() + (second < 0 ? 0.0 : row[second].Float());
+	};
+	const auto ratio = [&](int first, int second, double offset)
+	{
+		return std::log((std::max(sum(red, first, second), 0.0) + offset) / (std::max(sum(blue, first, second), 0.0) + offset));
+	};
+	const auto lead = [&](int first, int second, double limit, double scale)
+	{
+		return std::clamp(sum(red, first, second) - sum(blue, first, second), -limit, limit) / scale;
+	};
+	const std::array<double, 16> features = {
+		ratio(11, -1, 2000), ratio(0, 12, 2000), ratio(3, -1, 1000), // the strongest hero's army, all troops, income
+		lead(1, -1, 3, 1), lead(6, -1, 6, 3), lead(5, -1, 50, 20), lead(7, -1, 8000, 4000), // towns, level, explored, gold
+		lead(4, -1, 4, 2), lead(8, -1, 4, 2), lead(2, -1, 3, 2), // mines, dwellings, heroes
+		lead(13, 14, 10, 4), lead(19, -1, 30, 10), lead(20, -1, 15, 5), lead(17, -1, 6, 3), // the strongest hero: attack and defence, Offence, Armorer, artifacts
+		lead(10, -1, 8000, 3000), lead(15, 16, 10, 4)}; // lost to guards, power and knowledge
+	double odds = 0;
+	for(size_t i = 0; i < std::min(features.size(), weights.size()); ++i)
+		odds += weights[i].Float() * features[i];
+	return std::abs(odds) >= model["clear"].Float();
+}
+
 JsonNode playerStats(const CGameState & gs, const PlayerState & ps)
 {
 	StatisticDataSetEntry e = StatisticDataSet::createEntry(&ps, &gs, StatisticDataSet());
@@ -220,6 +262,8 @@ void storeOptions(const po::variables_map & vm)
 		arena["resultFile"].String() = vm["arena-result"].as<std::string>();
 	if(vm.count("arena-max-days"))
 		arena["maxDays"].Integer() = vm["arena-max-days"].as<int>();
+	if(vm.count("arena-stop"))
+		arena["stopModel"].String() = vm["arena-stop"].as<std::string>();
 	if(vm.count("arena-seed"))
 		arena["seed"].Integer() = vm["arena-seed"].as<int>();
 	if(vm.count("arena-difficulty"))
@@ -472,7 +516,7 @@ void onNewTurn(CClient & client)
 		timeline.push_back(day);
 	}
 
-	if(gs.getDate(Date::DAY) > maxDays)
+	if(gs.getDate(Date::DAY) > maxDays || (!timeline.empty() && clearlyDecided(timeline.back())))
 	{
 		finished = true;
 		finishMatch(client, "timeout", std::nullopt);

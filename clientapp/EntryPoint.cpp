@@ -164,6 +164,7 @@ int main(int argc, char * argv[])
 		// --- arena (headless AI-vs-AI evaluation), see client/ArenaHarness.h
 		("arena-result", po::value<std::string>(), "arena: write match result as JSON to this file and exit when the match is decided")
 		("arena-max-days", po::value<int>(), "arena: end the match as timeout after this many days")
+		("arena-stop", po::value<std::string>(), "arena: end the match as timeout on the day its winner is clear, by the model in this JSON file")
 		("arena-seed", po::value<int>(), "arena: random seed for the match (or for --arena-genmap)")
 		("arena-difficulty", po::value<int>(), "arena: difficulty 0-4 (pawn..king)")
 		("arena-handicap", po::value<std::vector<std::string>>(), "arena: income and creature growth per player in per cent, e.g. 150,150 (red, blue, ...)")
