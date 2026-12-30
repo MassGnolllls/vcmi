@@ -554,6 +554,9 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 	{
 		auto a = access[h];
 		occupant[h] = (a == EAccessibility::ACCESSIBLE || a == EAccessibility::ALIVE_STACK) ? -1 : -2;
+		gate[h] = switches.gateOpens && a == EAccessibility::GATE;
+		if(gate[h])
+			occupant[h] = -3;
 	}
 	// town walls (the engine's lineToWallHex): where they stand the besieger's shooters have the wall penalty
 	wallHex.fill(-1);
@@ -1300,7 +1303,7 @@ bool SimState::canStand(int unit, BattleHex at) const
 		return false;
 	const auto free = [this, unit](int hex)
 	{
-		return occupant[hex] == -1 || occupant[hex] == unit;
+		return isFree(hex, units[unit].side) || occupant[hex] == unit;
 	};
 	if(!free(h))
 		return false;
@@ -1339,9 +1342,9 @@ void SimState::onFoot(int unit, int prey, std::array<int16_t, FIELD_SIZE> & away
 	const int16_t toll = static_cast<int16_t>(1 + u.speed / 2);
 	const auto open = [&](int h)
 	{
-		if(!field.available[h] || occupant[h] == -2)
+		if(!field.available[h] || !isGround(h, u.side))
 			return false;
-		return !u.doubleWide || second[h] < 0 || (field.available[second[h]] && occupant[second[h]] != -2);
+		return !u.doubleWide || second[h] < 0 || (field.available[second[h]] && isGround(second[h], u.side));
 	};
 	// buckets by distance: a step costs one, a step into a hex that ends the walk `toll` more
 	static thread_local std::array<std::vector<int16_t>, 32> buckets;
@@ -1397,12 +1400,12 @@ void SimState::reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZ
 	// canStand(), without asking for the unit every time
 	const auto stands = [&](int h)
 	{
-		if(!field.available[h] || (occupant[h] != -1 && occupant[h] != unit))
+		if(!field.available[h] || (!isFree(h, u.side) && occupant[h] != unit))
 			return false;
 		if(!wide || second[h] < 0)
 			return true;
 		const int t = second[h];
-		return field.available[t] && (occupant[t] == -1 || occupant[t] == unit);
+		return field.available[t] && (isFree(t, u.side) || occupant[t] == unit);
 	};
 	if(field.plain && !u.flying && stoppers.none())
 	{
@@ -1413,7 +1416,7 @@ void SimState::reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZ
 			const int first = k * 64;
 			const int count = std::min(64, FIELD_SIZE - first);
 			for(int i = 0; i < count; ++i)
-				bits |= static_cast<uint64_t>(occupant[first + i] == -1 || occupant[first + i] == unit) << i;
+				bits |= static_cast<uint64_t>(isFree(first + i, u.side) || occupant[first + i] == unit) << i;
 			open.w[k] = bits & field.availableBits.w[k];
 		}
 		if(wide)
@@ -1934,7 +1937,7 @@ void SimState::lift(int unit)
 {
 	for(const auto & h : battle::Unit::getHexes(units[unit].pos, units[unit].doubleWide, units[unit].side))
 		if(h.isValid() && occupant[h.toInt()] == unit)
-			occupant[h.toInt()] = -1;
+			occupant[h.toInt()] = gate[h.toInt()] ? -3 : -1;
 }
 
 int64_t SimState::dealDamage(int target, double amount)
@@ -2723,7 +2726,7 @@ bool SimState::huntAction(int unit, SimAction & out) const
 		for(int h = 0; h < FIELD_SIZE; ++h)
 		{
 			const int who = occupant[h];
-			cost[h] = static_cast<int16_t>(!field.available[h] || who == -2 || who >= static_cast<int>(toll.size()) ? -1 : who < 0 ? 1 : toll[who]);
+			cost[h] = static_cast<int16_t>(!field.available[h] || !isGround(h, u.side) || who >= static_cast<int>(toll.size()) ? -1 : who < 0 ? 1 : toll[who]);
 			if(cost[h] > 0 && stoppers.test(h))
 				cost[h] = static_cast<int16_t>(std::min(30, cost[h] + turn));
 		}

@@ -238,6 +238,7 @@ private:
 	int spellForce = 0;
 	int duelFoe = 0;
 	int playRule = 0;
+	bool ruleBesieges = false; ///< (playRule 16)
 	int fieldSearch = 0;
 	int fieldDoubt = 60;
 	int fieldSweeps = 3;

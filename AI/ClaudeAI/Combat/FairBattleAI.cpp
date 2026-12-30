@@ -1279,6 +1279,7 @@ bool FairBattleAI::walled(const CBattleInfoEssentials & battle) const
 void FairBattleAI::readSiegeFire(const BattleID & battleID)
 {
 	simSwitches.towerMen = siegeFire >= 2;
+	simSwitches.gateOpens = siegeDefence >= 2;
 	simSwitches.towerKeep = 0;
 	simSwitches.towerSide = {0.0f, 0.0f};
 	simSwitches.moatDamage = 0;
@@ -1412,7 +1413,8 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	duelSpells = params.duelSpells;
 	spellForce = params.spellForce;
 	duelFoe = params.duelFoe;
-	playRule = params.playRule;
+	playRule = params.playRule & 15;
+	ruleBesieges = (params.playRule & 16) != 0;
 	fieldSearch = params.fieldSearch;
 	fieldDoubt = params.fieldDoubt;
 	fieldSweeps = params.fieldSweeps;
@@ -2916,13 +2918,14 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 				}
 			}
 		}
-		if(overrunsTown(battleID))
+		const bool byRule = playRule > 0 && ruleBesieges && side == BattleSide::ATTACKER;
+		if(!byRule && overrunsTown(battleID))
 		{
 			fallback->activeStack(battleID, stack);
 			return;
 		}
 		// (siegeShots) ... and that our cyclops shoot at the gate
-		if(siegeShots > 0 && walled(*cb->getBattle(battleID)))
+		if(siegeShots > 0 && !byRule && walled(*cb->getBattle(battleID)))
 		{
 			if(auto shot = siegeWallShot(battleID, stack))
 			{
@@ -2930,7 +2933,7 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 				return;
 			}
 		}
-		if(!needsFallback(stack) && walled(*cb->getBattle(battleID)))
+		if(!byRule && !needsFallback(stack) && walled(*cb->getBattle(battleID)))
 		{
 			if(auto action = siegeWalkerAction(battleID, stack))
 			{
@@ -2948,7 +2951,7 @@ void FairBattleAI::activeStack(const BattleID & battleID, const CStack * stack)
 		{
 			if(side == BattleSide::DEFENDER)
 			{
-				if(siegeDefence > 0)
+				if(siegeDefence == 1 || (siegeDefence >= 2 && cb->getBattle(battleID)->battleGetFortifications().upperTowerHealth <= 0))
 					siegeByFallback = false;
 			}
 			else if(siegeSearch > 0)
@@ -3515,7 +3518,8 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 	if(me < 0)
 		return {BattleAction::makeDefend(stack), base.evaluate(side), "defend"};
 
-	if(playRule > 0 && roundsAhead < 0 && battle->sideToPlayer(battle->otherSide(side)).isValidPlayer() && !walled(*battle))
+	const bool behindWalls = walled(*battle);
+	if(playRule > 0 && roundsAhead < 0 && battle->sideToPlayer(battle->otherSide(side)).isValidPlayer() && (!behindWalls || (ruleBesieges && side == BattleSide::ATTACKER)))
 	{
 		const std::array<Stance, 7> known = {Stance::HOLD, Stance::STALK, Stance::AMBUSH, Stance::LATE, Stance::GUARD, Stance::HUNT, Stance::CHARGE};
 		SimState sim = base;
@@ -3541,7 +3545,7 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 	}
 
 	// (fieldSearch) an enemy that lets us come, and standing still costs us more than them
-	const bool goForThem = fieldSearch > 0 && roundsAhead < 0 && battle->sideToPlayer(battle->otherSide(side)).isValidPlayer() && !walled(*battle)
+	const bool goForThem = fieldSearch > 0 && roundsAhead < 0 && battle->sideToPlayer(battle->otherSide(side)).isValidPlayer() && (!behindWalls || (side == BattleSide::DEFENDER && siegeDefence >= 2))
 		&& foeStays() >= fieldDoubt / 100.0 && standingCosts(base);
 
 	// Scope this to the current search. A player's visible breath attack

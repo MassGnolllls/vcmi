@@ -237,6 +237,8 @@ struct SimSwitches
 	/// (siegeFire 2) ... at our troops: at a war machine only when nothing else is left (the engine's rule), and a catapult shoots at walls only
 	bool towerMen = false;
 	float moatDamage = 0;
+	/// (siegeDefence 2) the shut gate of a town lets its defenders through
+	bool gateOpens = false;
 	/// (siegePath) a siege we lead: our walkers with nobody in reach go the way round the walls to the enemy, not as the crow flies
 	bool siegePath = false;
 	/// (machines) what Artillery gives a ballista of the attacker and of the defender - shots a turn and the average factor of its damage:
@@ -355,7 +357,12 @@ class SimState
 {
 public:
 	std::vector<SimUnit> units;
-	std::array<int16_t, FIELD_SIZE> occupant{}; ///< -1 free, -2 blocked by terrain, >= 0 unit index
+	std::array<int16_t, FIELD_SIZE> occupant{}; ///< -1 free, -2 blocked by terrain, -3 the shut gate (free for the defender), >= 0 unit index
+	std::bitset<FIELD_SIZE> gate; ///< (gateOpens) the hexes of the shut gate
+	/// Is the hex free for the troops of that side?
+	bool isFree(int hex, BattleSide who) const { return occupant[hex] == -1 || (occupant[hex] == -3 && who == BattleSide::DEFENDER); }
+	/// ... or would be, but for whoever stands there?
+	bool isGround(int hex, BattleSide who) const { return occupant[hex] >= -1 || (occupant[hex] == -3 && who == BattleSide::DEFENDER); }
 	/// Tiles that end a walk (Quicksand, a moat) - those our side sees. A unit that steps on one stands
 	/// there, and strikes nobody this turn; the hexes it starts its move on do not count.
 	std::bitset<FIELD_SIZE> stoppers;
