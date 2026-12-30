@@ -678,6 +678,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("lossInTroops", lossInTroops);
 	read("lossFit", lossFit);
 	read("fitLimit", fitLimit);
+	read("guardWeek", guardWeek);
 	read("guardKinds", guardKinds);
 	read("breakoutLoss", breakoutLoss);
 	read("breakoutTowns", breakoutTowns);
@@ -6732,6 +6733,17 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 	{
 		result.verdict = "costs too much";
 		return result;
+	}
+	if(params.guardWeek > 0 && isMain(hero) && pressed <= 0 && result.share > 0.02)
+	{
+		const auto week = guardLosses.find((today - 1) / 7);
+		const double army = static_cast<double>(hero->getArmyStrength());
+		const double lost = week == guardLosses.end() ? 0.0 : week->second;
+		if(lost + result.share * army > params.guardWeek * (army + lost))
+		{
+			result.verdict = "too much for this week";
+			return result;
+		}
 	}
 	result.cost = (result.share + mana) * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue * params.lossAversion * std::sqrt(economy.armyPremium);
 	result.verdict = "taken";
