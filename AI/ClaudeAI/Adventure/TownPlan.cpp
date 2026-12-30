@@ -52,6 +52,23 @@ void AdventureAI::updateBuildPlan()
 	planner.days = smallWar ? params.smallAhead : war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
 	planner.ripeDay = war ? 1 : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
 	planner.endWeight = smallWar ? params.smallEnd : war ? 2 : 7;
+	planner.fade = 0;
+	if(war && !smallWar && params.warFade > 0)
+	{
+		// (warFade) the enemy may come tomorrow or stand off for weeks: the farther ahead a day lies, the less it counts; once
+		// the war has lasted warLong days, those of the next four weeks count alike
+		if(today - warSince < params.warLong)
+		{
+			planner.fade = params.warFade;
+			planner.days = std::min(params.planDays, static_cast<int>(3 * params.warFade));
+			planner.endWeight = planner.fade * std::exp(-planner.days / planner.fade);
+		}
+		else
+		{
+			planner.days = 28;
+			planner.endWeight = 7;
+		}
+	}
 	planner.firstWeight = small && today == 1 ? params.planLeave : 0;
 	planner.mayWait = war || params.planWait > 0;
 	planner.maySell = params.planSell >= 2 || (params.planSell > 0 && small);

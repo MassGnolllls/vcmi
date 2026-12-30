@@ -966,6 +966,8 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("planDanger", planDanger);
 	read("planTavern", planTavern);
 	read("warDays", warDays);
+	read("warFade", warFade);
+	read("warLong", warLong);
 	read("warAhead", warAhead);
 	read("smallWar", smallWar);
 	read("planSell", planSell);
@@ -27827,6 +27829,9 @@ bool AdventureAI::atWar() const
 			if(std::isfinite(enemyDistance(id, seen.pos, seen.strength, town->visitablePos(), (params.warDays + age) * reach)))
 			{
 				warNow = true;
+				if(warLast < today - 4)
+					warSince = today;
+				warLast = today;
 				logAi->info("FairAI %s day %d: war - an enemy hero with %.0f was seen %d day(s) ago at %s, within %.1f days of %s, our main hero has %.0f: troops come before buildings", me.toString(), today,
 					seen.strength, age, seen.pos.toString(), params.warDays + age, town->getNameTranslated(), own);
 				return true;

@@ -315,6 +315,8 @@ private:
 	bool atWar() const; ///< (warPlan) an enemy hero that is a match for our main hero is about, near one of our towns
 	mutable int warDay = -1; ///< (warPlan) the day warNow was looked up
 	mutable bool warNow = false;
+	mutable int warSince = -1000; ///< (warFade) the first day of the war that goes on, days without one of up to three bridged
+	mutable int warLast = -1000; ///< (warFade) the last day at war
 	/// The strongest enemy hero seen in the last three days within two days of march that beats what the
 	/// town holds behind its walls today (0: none). \p holds: what the town holds, walls counted
 	double townThreat(const CGTownInstance * town, double * holds = nullptr) const;

@@ -143,6 +143,7 @@ public:
 	double endWeight = 7;     ///< what the last day and the growth after it count, in days
 	double firstWeight = 0;   ///< (planLeave) what the army of today counts beyond its day, in days
 	int ripeDay = 21;         ///< a day of the game before this one counts less: day / ripeDay
+	double fade = 0;          ///< (warFade) >0: a day counts less the farther ahead it lies, 1/e after so many days
 	double least = 8000;      ///< army value below which a day is measured against this instead of the first order's army
 	double upgradeRate = 0.2; ///< share of the plain creatures that pass an upgraded dwelling a day
 	bool mayWait = false;     ///< (warPlan) an order may also leave a day without a building, for the troops that wait
@@ -799,7 +800,7 @@ private:
 
 	double weight(int d) const
 	{
-		return std::min(1.0, static_cast<double>(state.day + d) / std::max(1, ripeDay));
+		return std::min(1.0, static_cast<double>(state.day + d) / std::max(1, ripeDay)) * (fade > 0 ? std::exp(-d / fade) : 1.0);
 	}
 
 	std::vector<std::array<uint64_t, LEVELS>> upgradeBit;
