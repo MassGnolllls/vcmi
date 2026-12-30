@@ -58,7 +58,7 @@ FairAI V170 22 : 1 : 1; auf M gegen FairAI V170 21 : 1 : 2, gegen Nullkiller2 + 
 **Seit 29.12.2026 22:36 UTC** (Gruppe 9 des Profils, dazu Einträge in den Abschnitten für M und L): das Paket „K52" – L angehen, und was dabei an S und M auffiel. Alle Testkarten davor
 hatten keine Straßen; die Lobby legt welche an, und an ihnen stehen die Wachen vor den Städten. Der Hauptheld sucht die Startstadt des Gegners dort, wo Lobby-Karten sie hinlegen, geht
 in eroberte Städte hinein und lässt jemanden da, zieht auf S an Tag 1 mit allen Truppen los, kennt den wahren Preis von Wachen, Drachen und Belagerungen und lässt sich vor der eigenen Stadt nicht mehr
-von Spähern weglocken; der Bauplan kennt die 500 Gold jeder Village Hall. Auf L decken Späher das Land auf, und bei Türen zählen beide Wachen. Drei neue Regeln, die das Abholen der Truppen aufschieben (`uniteBudget`, `readyCalled`, `awaitWorth`), schaden auf M und gelten nur auf L. Auf 27 frischen S-Karten gewann sie 51 : 1 gegen Nullkiller2 + BattleAI, 50 : 2 gegen Nullkiller2 + MMAI, 24 : 2 gegen FairAI V170, 28 : 24 gegen K51 und 44 : 8 gegen Nullkiller2 mit 50 % mehr Einkommen und Wachstum, alle Ziele erreicht; die Prüfungen auf M und L laufen noch. Siehe Abschnitt „29.12.2026 vormittags – Straßen und späte Ausbreitung" und die folgenden.
+von Spähern weglocken; der Bauplan kennt die 500 Gold jeder Village Hall. Auf L decken Späher das Land auf, und bei Türen zählen beide Wachen. Drei neue Regeln, die das Abholen der Truppen aufschieben (`uniteBudget`, `readyCalled`, `awaitWorth`), schaden auf M und gelten nur auf L. Auf 27 frischen S-Karten gewann sie 51 : 1 gegen Nullkiller2 + BattleAI, 50 : 2 gegen Nullkiller2 + MMAI, 24 : 2 gegen FairAI V170, 28 : 24 gegen K51 und 44 : 8 gegen Nullkiller2 mit 50 % mehr Einkommen und Wachstum, alle Ziele erreicht. Auf 43 frischen M-Karten 39 : 0 gegen Nullkiller2 + BattleAI (vier Partien nach 140 Tagen offen), 16 : 1 (fünf offen) gegen Nullkiller2 + MMAI, 14 : 6 (eine offen) gegen FairAI V170 und 10 : 8 (vier offen) gegen K51: Nur das Ziel gegen K51 ist erreicht, gegen BattleAI fehlt ein Sieg, gegen MMAI fehlen vier, gegen FairAI steht die Quote bei 0,69 statt 0,85. Ursachen: Abschnitt „M und L: woran verlorene und zähe Partien hängen". Die Prüfung auf L läuft noch. Siehe Abschnitt „29.12.2026 vormittags – Straßen und späte Ausbreitung" und die folgenden.
 
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
@@ -1603,13 +1603,17 @@ Rechenzeit offen ist, zählt halb.
 | S | FairAI V170 | 27 | 24 : 2 (1) | Tag 17 | Sieganteil 0,90 | erreicht |
 | S | K51 | 54 | 28 : 24 (2) | Tag 22 | mehr gewonnen als verloren | erreicht |
 | S | Nullkiller2 + BattleAI, 50 % mehr Einkommen und Wachstum | 54 | 44 : 8 (2) | Tag 13 | mindestens 38 gewonnen | erreicht |
-| M | Nullkiller2 + BattleAI | 43 | 5 : 0 | Tag 36 | mindestens 40 gewonnen, Median bis Tag 45 | läuft, 38 fehlen |
-| M | Nullkiller2 + MMAI | 22 | 0 : 0 | Tag – | mindestens 20 gewonnen | läuft, 22 fehlen |
-| M | FairAI V170 | 21 | 0 : 0 | Tag – | Sieganteil 0,85 | läuft, 21 fehlen |
-| M | K51 | 22 | 0 : 0 | Tag – | mehr gewonnen als verloren | läuft, 22 fehlen |
+| M | Nullkiller2 + BattleAI | 43 | 39 : 0 (4) | Tag 44 | mindestens 40 gewonnen, Median bis Tag 45 | verfehlt |
+| M | Nullkiller2 + MMAI | 22 | 16 : 1 (5) | Tag 53 | mindestens 20 gewonnen | verfehlt |
+| M | FairAI V170 | 21 | 14 : 6 (1) | Tag 63 | Sieganteil 0,85 | verfehlt |
+| M | K51 | 22 | 10 : 8 (4) | Tag 66 | mehr gewonnen als verloren | erreicht |
 | L | Nullkiller2 + BattleAI | 31 | 7 : 0 | Tag 79 | mindestens 26 gewonnen | läuft, 24 fehlen |
 | L | Nullkiller2 + MMAI | 8 | 0 : 0 | Tag – | ohne Ziel | |
 | L | FairAI V170 | 8 | 0 : 0 | Tag – | ohne Ziel | |
+
+Auf M sind drei der vier Ziele verfehlt: gegen Nullkiller2 + BattleAI fehlt ein Sieg (keine Niederlage, vier Partien offen), gegen + MMAI fehlen vier (eine Niederlage, fünf offen), gegen FairAI steht die Quote bei 0,69. Die Vorgabe vom
+29.12., 16:12 UTC, lässt auf M nur Werte im Paket, die ihren Teil bestanden haben. Zurück auf die Werte von K51 geht es trotzdem nicht, weil K52 im direkten Vergleich vorn liegt (10 : 8, vier offen). Die Ursachen stehen im Abschnitt
+„M und L: woran verlorene und zähe Partien hängen", die Behebungen sind für K53 gebaut. BattleAI 35 lief zweimal, weil der erste Versuch an der Stunde Rechenzeit endete.
 
 Die Prüfung auf M hatte um 18:39 UTC auf einem ersten Satz von 43 Karten (rmy) begonnen und wurde nach acht Partien angehalten: 5 : 1 (2) gegen Nullkiller2 + BattleAI. Eine Niederlage (4, an Tag 118) und zwei Partien ohne
 Entscheidung (3 und 11), das Ziel war damit nicht mehr sicher zu erreichen. Zwei der drei begannen am ersten Tag einer Woche. Nach den Änderungen der folgenden Abschnitte lief die Prüfung auf einem zweiten, unberührten Satz (rmz) von vorn;
@@ -1622,6 +1626,50 @@ Testumgebung ab, weil auf dem ausgelasteten Rechner 60 Sekunden lang kein Zug fe
 Eine der 27 S-Karten (105013, Vorlage 3SB0c) ist unspielbar: Der blaue Startplatz hat 12 freie Felder, und der einzige Weg hinaus führt über den Eingang einer Mine, den man nach oben nicht verlassen kann. Dort endet jede Partie an Tag 140
 ohne Entscheidung und zählt halb. `lockedmaps.py` meldete bis dahin nur Startplätze hinter zu starken Wachen, jetzt auch solche ohne jeden Ausgang; die übrigen fünf Kartensätze sind frei davon.
 
+### M und L: woran verlorene und zähe Partien hängen (30.12. nachts, Schlussprüfung M und f1m)
+
+Anlass: Auf M steht K52 gegen K51 nur gleichauf, gegen FairAI gehen lange Partien verloren, und auf L dauert der Sieg gegen Nullkiller2 im Median 79 Tage, obwohl wir ab Tag 22 anderthalbmal so viele Truppen haben.
+
+**Truppen, aber nicht beim Haupthelden** (`conc.py`, `econ.py`, `where.py`, `clashconc2.py`): Gegen K51 haben wir an Tag 10 bis 14 20 bis 37 % mehr Truppen, ab Tag 17 gleich viele, und ab Tag 18 das kleinere Hauptheer (f1m, 88 Partien,
+Tag 25 41.100 gegen 44.000, Tag 32 56.200 gegen 63.900). In der Schlussprüfung entscheidet das: Ist unser Hauptheer an Tag 24 das größere, holen wir 79 % der Punkte, sonst 48 % (43 Partien gegen K51 und FairAI); gegen K51 war es nur in 6 von 22 Partien das größere. In 21 der 26 verlorenen ersten Treffen
+von f1m wäre unser Hauptheld mit allen Truppen mindestens gleich stark gewesen (Verhältnis im Median 0,78, mit allen 1,34). An Tag 14 bis 35 stehen rund 60 % beim Haupthelden, 11 % sind mit Kurieren unterwegs (Ladung im Median 10.200),
+16 % liegen abholbereit in Städten, 5 % halten sie, 8 % führen andere Helden. Gegen Nullkiller2 sind es auf L 66 % an Tag 14, 42 % an Tag 35, 18 % an Tag 84.
+
+**Ein wartender Sammler hielt alle anderen Kuriere auf** (Fehler, auch in K52): Wartet der sammelnde Held (`rally`) auf einen Weg, schickt keine andere Stadt mehr jemanden los, und der Hauptheld wird in die Stadt des Wartenden gerufen, auch wenn er
+sie nicht erreicht; das sperrt zugleich `unite` für alle anderen Städte. 15 von 63 M-Partien, in 10 davon lagen an 62 Tagen mindestens 15 % des Hauptheeres still, einmal 130.000, während er 26.000 führte. Auf S nie (243 Partien, 1 Tag).
+Schalter `rallyFree 2` (Zweig für K53). Im Nachspiel vier
+von vier gewonnen (FairAI 7 und 11, K51 8 und 20); mit K52 waren FairAI 11 und K51 20 verloren.
+
+**Der Kriegsplan hörte nie auf** (Fehler, auch in K52): Solange ein Held mit 0,8-facher Stärke unseres Haupthelden in der Nähe einer Stadt gesehen wurde, plant der Bauplan zehn Tage voraus, jeden Tag von neuem. In zehn Tagen lohnen sich City Hall
+und Capitol nie. In den 11 verlorenen Partien von `t52_z` galt das an 28 von 53 Tagen nach Tag 14, in 60 gewonnenen an 6 von 35. BattleAI 47: Krieg von Tag 2 an, an 116 von 130 Tagen kein Rathaus im Plan, Einkommen 1.000 bis Tag 63, beim Gegner
+6.000. MMAI 48: 112 Kriegstage nach Tag 14, mit einer Stadt 84 Tage lang 1.000 Gold. Im Labor (`lab/warfade3.cpp`, eine Stadt, Krieg ab Tag 3, Truppen in Tausend an Tag 7, 10, 13, 17, 21, 25, 28, 31): zehn Tage voraus 12 23 23 35 37 53 53 70; Tage
+nach Entfernung gewichtet (1/e nach 14 Tagen) und nach einer Woche Krieg vier Wochen voraus 12 24 25 35 38 47 58 84, Einkommen an Tag 28 4.000 statt 1.200. Schalter `warFade 14`, `warLong 7`. Im Nachspiel stieg das Einkommen bis auf
+das Vierfache, und die Partien dauerten länger, gedreht hat es allein keine (K51 32, 40, 44 und FairAI 15 verloren, BattleAI 47 offen): Mit einer einzigen Stadt reicht es nicht mehr.
+
+**Die einzige Tür war zu teuer** (auch in K52): Ein Ausweg darf ab drei Städten höchstens 8 % des Hauptheeres kosten (`breakoutLossLate`), sonst 20 %, gerechnet in Gold, das bei vollem Beutel bis doppelt zählt. Eine Wache wächst um 10 % in der Woche, so
+schnell wie das Heer, das auf sie wartet. BattleAI 68: Der einzige Weg zum Gegner führte an 114 bis 223 Enchanters vorbei; er hätte ab Tag 60 15 bis 20 % des Hauptheeres gekostet, damals 203.000 gegen 119.000 beim Gegner. Die Partie endete nach 140 Tagen
+offen, mit 721.000 gegen 582.000. An 75 Tagen hieß es „kein bezahlbarer Ausweg". MMAI 76: 62 bis 214 Behemoths vor dem einzigen Ausgang, unser Hauptheer ab Tag 62 mindestens doppelt so stark wie sie und am Ende sechsmal so stark wie das des Gegners
+(1.900.000 gegen 1.000.000 Truppen insgesamt), aufgedeckt blieben 16 % der Karte. Schalter `breakoutPress 5`, `breakoutPressLoss 0.3`: Waren alle wahrscheinlichen Auswege fünf Suchtage lang zu teuer, darf einer 30 % der Truppen kosten.
+
+**Kleinere Funde**: Ein Kurier mit Artefakten nahm die Truppen der Hauptstadt mit, die sie halten sollten (`artOnly`, Fehler, auch in K52). Auf M erkundet unser Hauptheld an Tag 2 bis 10 mit 43 % seiner Bewegung, der Gegner mit 11 bis 13 %
+(Schalter `mainExplore`, `homePriorLead`). Rufe nach Hause kosten 37 % der Tage 8 bis 35 (5 bis 6 je Partie, je 2,3 Tage). Die Heimat von Nullkiller2 ist auf M im Median an Tag 23 bekannt, anderthalbmal so stark sind wir ab Tag 12. Vor einem Castle
+mit drei Wyverns stand ein Heer zwölf Runden im Turmfeuer und verlor 19.400 von 21.100; `siegeStall 1000` dagegen brachte an 45 nachgestellten teuren Belagerungen nichts (Verlust 0,598 ohne, 0,618 mit, ± 0,023).
+
+**Truppen warten am Anfang der Woche** (`waitdow.py`, `loaddow.py`): Anteil des Hauptheeres, der an Tag 1 bis 7 der Woche in den Städten liegt: Schlussprüfung M 0,35 0,34 0,26 0,24 0,18 0,16 0,12, f1m 0,26 0,24 0,20 0,16 0,12 0,09
+0,10, S gegen K51 0,18 0,14 0,14 0,11 0,05 0,02 0,01. Der Kurier wird erst gerufen, wenn die Truppen da sind, bricht auf M im Mittel an Tag 3 auf und ist zwei bis drei Tage unterwegs. Schalter `courierAhead 3`: Er steht zum
+Wochenwechsel in der Stadt.
+
+**Der stärkere Held trägt nur** (`rallylead.py`): In 17 von 176 M-Partien war der sammelnde Held weiter als 15 Felder vom Haupthelden entfernt und im Feld mindestens ein Zehntel stärker, bis zu 14 Abende lang; er weicht dabei Gegnern aus, die er
+schlagen könnte (BattleAI 28, Tag 100 bis 106: 350.000 gegen 36.000 bis 88.000). Schalter `rallyLead 1.2`: Er führt sofort. Nachspiel K51 40 (mit K52 an Tag 105 verloren): `warFade` allein verloren an Tag 47, mit `warFade`, früherem
+Führungswechsel und `courierAhead` gewonnen an Tag 32.
+
+**Der Hauptheld sucht weit weg weiter, und die Lieferung steht neben ihm** (`maindays.py`, `nearwait.py`): Zwei der sechs Niederlagen gegen FairAI beginnen so (63 und 67; 11 hing am wartenden Sammler, 15 und 35 am Kriegsplan, in 75 fehlt ab Tag 12 der Ausweg, und der Gegner wächst schneller). Partie 67: Ab Tag 21 sucht er fünf bis sechs Tage von zu Hause entfernt, an Tag 30
+führt er 30.164 von 110.301 Truppen. Ein Kurier mit 26.538 steht an den Tagen 29 bis 33 in Machina, drei bis sieben Felder neben ihm, und wartet, weil „die Straße nicht sicher" ist; der Hauptheld flieht um die Stadt herum, statt sie zu holen, und
+wird an Tag 34 mit 30.164 gegen 59.898 geschlagen. Zusammen wären sie 1,5-mal so stark gewesen wie der Gegner. Vier Fehler, alle auch in K52: Der Kurier misst die Gefahr am Platz des Haupthelden nur an seinem eigenen Heer; die Sicherheit einer Stadt
+für den Haupthelden zählt nicht, was dort auf ihn wartet, sodass auch der Plan „erst in die Stadt, dann gegen den Feind" (`meetFoe`) still ausfällt; ein wartender Sammler ruft ihn 5,6 Tage weit, obwohl fast so viel 0,3 Tage entfernt liegt; und auf der
+anderen Ebene gilt kein Schritt als Umweg vom Heimweg (Partie 63: drei Tage lang kleine Erkundungsschritte unter der Erde, während 20.000 Truppen zu Hause riefen). Wartende Kuriere und Sammler gibt es an 8 Abenden je Partie gegen FairAI, an 3 bis 4
+gegen die anderen Gegner, meist zwei und mehr Tage vom Haupthelden entfernt.
+
 ### Offen nach K52
 
 - **Hauptheld ohne Aufgabe** (`idlemain.py`, `idlekind.py`, 156 S-Partien gegen K51, Tag 3 bis 21): Hatte er mit 10.000 und mehr Truppen acht Tage und länger kein Ziel, gewann er 1 von 10 Partien, sonst 65 %. Drei Sitze von
@@ -1633,10 +1681,10 @@ ohne Entscheidung und zählt halb. `lockedmaps.py` meldete bis dahin nur Startpl
   unseren Städten, die er sofort gebrauchen könnte, an Tag 22 bis 25 dort und bei anderen Helden 20 bis 29 %. An jedem vierten Tag warten in mehreren Städten zusammen im Median 16 % seines Heeres, in keiner genug für einen
   Kurier (`supplyShare 0.1`, mindestens 1.500, ohne Helden am Ort 3.000). Vorschlag: kleinere Ladungen, ein Kurier sammelt in mehreren Städten, und ein Helfer nimmt mit, was in der Stadt liegt, bevor er zum Haupthelden läuft.
   Auf M gegen Nullkiller2 führt der Hauptheld nur 48 bis 66 % unserer Truppen, der von Nullkiller2 83 % (Tag 28); 27 % der Ladungen, die warten, sind zu klein für einen Kurier.
-- **Wachen nach ihrer Art** (`fitkinds.py`, `fitrule2.py`, `fitrule3.py`, 4.054 Kämpfe des Haupthelden auf S und M): Die durchgespielte Schlacht sagt gegen langsame Wachen (Speed bis 5, ohne Schuss) das 2,8-Fache des wirklichen
-  Verlusts voraus, gegen Schützen das 2,4-Fache, gegen schnelle (ab 8) nur 0,75 davon. `lossFit` gleicht nur den Durchschnitt aus: Langsame kosten 0,55-mal so viel wie danach erwartet, schnelle 1,5-mal. S und M ergeben dieselben
-  Werte. Rechnet die Vorhersage mit 0,65 (Speed bis 5), 0,78 (6 und 7), 1,2 (ab 8) und 0,7 (Schützen) der Zahl, sinkt der mittlere Fehler auf der nicht angepassten Hälfte von 0,065 und 0,081 auf 0,053 und 0,051. Schalter `guardKinds`
-  (Zweig für K53). Offen ist, wie viele Kämpfe gegen langsame Wachen wir zu Unrecht ablehnen: Bei gleicher Stärke sagt die Vorhersage in 7 bis 36 % eine Niederlage voraus, verloren ging von 7.700 geführten keiner (`kindbench.py` stellt sie nach).
+- **Wachen nach ihrer Art** (`fitspeed.py`, `fitkindrule.py`, 8.288 Kämpfe des Haupthelden auf S und M): Die durchgespielte Schlacht sagt gegen langsame Wachen (Speed bis 5, ohne Schuss) das 2,8-Fache des wirklichen Verlusts
+  voraus, gegen Schützen das 2,4-Fache, gegen schnelle (ab 8) nur 0,75 davon. `lossFit` gleicht nur den Durchschnitt aus: Langsame kosten 0,55-mal so viel wie danach erwartet, mittlere (6 und 7) 0,85-mal, schnelle 1,6-mal,
+  Schützen so viel wie erwartet. S und M ergeben dieselben Werte. Mit einem Faktor je Art sinkt der Fehler in Truppen auf der nicht angepassten Hälfte um 8 bis 10 %. Schalter `guardKinds` (Zweig für K53). Offen ist, wie viele Kämpfe
+  gegen langsame Wachen wir zu Unrecht ablehnen: Bei gleicher Stärke sagt die Vorhersage in 7 bis 36 % eine Niederlage voraus, verloren ging von 7.700 geführten keiner (`kindbench.py` stellt sie nach).
 - **Wer das Heer führt** (`herotier.py`, `herotier2.py`, 859 S-Partien mit Claude AI auf beiden Seiten, 272 verschiedene Seitenstarts, Anführer an Tag 3): Mit einem Barbarian gewinnt die Seite 58 % (± 3), mit einem Battle Mage
   29 % (± 4), gegeneinander 72 : 28. Führt nach einem Start mit Battle Mage ein angeworbener Barbarian, sind es 54 %. Die Heere sind bis Tag 7 gleich groß. In 14 von 129 Starts lief ein Knight, Ranger, Beastmaster oder Chieftain
   mit, durfte aber nicht führen, weil `leadClass 3` nur die eigene Fraktion zulässt. Schalter `leadForeign` ist gebaut (Zweig für K53).
