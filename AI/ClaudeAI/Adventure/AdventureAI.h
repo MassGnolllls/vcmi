@@ -1241,6 +1241,7 @@ private:
 	};
 	mutable std::mutex pathsMutex;
 	mutable std::vector<KnownPaths> pathsCache;
+	mutable std::shared_ptr<CPathsInfo> sparePaths; ///< the ways dropped from pathsCache last
 	mutable int pathsComputed = 0;
 	mutable int pathsRemembered = 0;
 	/// (debugging aid) where the ways of `paths` come nearest to `to`, and what stands around that tile

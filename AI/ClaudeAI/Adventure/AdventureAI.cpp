@@ -1503,8 +1503,23 @@ std::shared_ptr<CPathsInfo> AdventureAI::computePaths(const CGHeroInstance * her
 			}
 		++pathsComputed;
 	}
-	auto result = std::make_shared<CPathsInfo>(cb->getMapSize(), hero);
+	std::shared_ptr<CPathsInfo> result;
+	{
+		// (a set of nodes nobody looks at any more is used again: making a new one took a tenth of a turn on large maps)
+		std::unique_lock lock(pathsMutex);
+		if(sparePaths.use_count() == 1)
+			result = std::move(sparePaths);
+	}
+	if(!result)
+		result = std::make_shared<CPathsInfo>(cb->getMapSize(), hero);
 	auto config = std::make_shared<SingleHeroPathfinderConfig>(*result, *cb, hero);
+	// (the game prepares every tile once more for each of these two; they count only for a hero with the bonus, the spell or an airship)
+	const auto crosses = [hero](BonusType bonus, SpellID spell)
+	{
+		return hero->inBoat() || hero->hasBonusOfType(bonus) || hero->canCastThisSpell(spell.toSpell());
+	};
+	config->options.useFlying = crosses(BonusType::FLYING_MOVEMENT, SpellID::FLY);
+	config->options.useWaterWalking = crosses(BonusType::WATER_WALKING, SpellID::WATER_WALK);
 	config->options.ignoreGuards = ignoreGuards;
 	// boats we can see and board; monoliths and gates whose exits we know
 	config->options.useEmbarkAndDisembark = params.boats != 0;
@@ -1528,7 +1543,10 @@ std::shared_ptr<CPathsInfo> AdventureAI::computePaths(const CGHeroInstance * her
 	{
 		std::unique_lock lock(pathsMutex);
 		if(pathsCache.size() >= 12)
+		{
+			sparePaths = std::move(pathsCache.front().paths);
 			pathsCache.erase(pathsCache.begin());
+		}
 		known.paths = result;
 		pathsCache.push_back(std::move(known));
 	}
