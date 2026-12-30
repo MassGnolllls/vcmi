@@ -8745,8 +8745,12 @@ void AdventureAI::updateThreats()
 				defeatedDay[outcome.hero] = today;
 				if(seen != enemySightings.end())
 					enemySightings.erase(seen);
+				continue;
 			}
-			else if(seen != enemySightings.end())
+			// (foeBeaten 2) it beat one of our armies: what that cost it is gone as well
+			if(const double lost = outcome.enemyStrength * (1.0 - std::clamp(outcome.remainingShare, 0.0, 1.0)); params.foeBeaten >= 2 && today <= 35 && lost >= 0.5 * usualFoeArmy())
+				foeArmyBeaten += std::min(lost, usualFoeArmy());
+			if(seen != enemySightings.end())
 			{
 				seen->second.day = today;
 				seen->second.strength *= std::clamp(outcome.remainingShare, 0.0, 1.0);
