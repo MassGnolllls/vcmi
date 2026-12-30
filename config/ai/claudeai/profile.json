@@ -317,8 +317,8 @@
 	//          four maps, worse on one; fixed before the first game: above 0.55).
 	//          The main hero attacks at even strength (heroEdge), reckons with the lower third of the numbers an enemy army shows
 	//          (foeShare), goes for the enemy's home from 1.15 times its strength on (strike), is bound to a town only by an army
-	//          that is a match for it (raceFree), and finishes a trip that leaves time for the way back into the town (dayTrip)
-	"dayTrip" : 1,
+	//          that is a match for it (raceFree), and finishes a trip that leaves time for the way back into the town (dayTrip,
+	//          see group 9b)
 
 	// --- 8. Lessons of games against other AIs (package K51, 29.12.2026). Against itself this AI hardly ever storms a full
 	//        castle and never meets an army like Nullkiller2's; these entries come from games lost against Nullkiller2 and
@@ -402,6 +402,37 @@
 	"hireFirst" : 2,
 	//        - the build plan: it counts the 500 gold a day of every Village Hall (until package K51 it did not know them)
 	"planHall" : 1,
+	//        - couriers: one that brings artifacts takes no troops along (it took whatever stood in a town, past every rule for
+	//          couriers); once a hero that gathers troops has waited two days for a safe way, the other towns send theirs without it
+	"artOnly" : 1,
+	"rallyFree" : 2,
+
+	// --- 9b. The owner's game of 30.12.2026 (small map, Rampart against this AI's Stronghold, lost on day 10). Figures: STATUS.md.
+	//        - battles in the open: the search took every enemy for one that attacks and looked two rounds ahead: before 30 Grand Elves
+	//          behind stacks of one Centaur each it stood and defended until it was shot. Now it sees whether the enemy comes; one
+	//          that stays, whose army is mostly shooters and who gains by standing is gone for, with the battle played on for 12 rounds
+	"fieldSearch" : 12,
+	//        - towns of ours behind a fort or a citadel: our own search defends them, not VCMI's BattleAI, which sent one stack at a time
+	//          out of the gate (10,451 lost for 1,078). Behind a castle BattleAI stays: the towers win for whoever stays inside
+	"siegeDefence" : 2,
+	//        - an enemy hero out of sight: it stays a threat for two days, the strongest one gathers the troops of the others, and counts with what its towns will have grown
+	//          before its first turn of a week, also when we do not know where they are
+	"vanished" : 2,
+	"foeWeek" : 0.8,
+	"foeJoin" : 2,
+	"foeWeekBlind" : 1,
+	//          Computer opponents fetch that growth days late, over 268 test games the caution won nothing against them: it counts
+	//          only for enemies that a human plays (larger maps: for all of them)
+	"foeHumans" : 1,
+	//        - a trip that is back in the town by the evening is not called off at the gate, one step after it began
+	"dayTrip" : 2,
+	//        - after a battle: an army that was beaten, or that beat one of ours at a price, is not taken for a full one again. The day
+	//          after a big battle won on small maps the enemy's strongest army was worth 1,200 in the median (320 battles); the
+	//          assumption went on with 14,700, and the main hero did not follow up
+	"foeBeaten" : 2,
+	//        - less than a day from something worth a town the main hero is not called home for troops (larger maps: section 10)
+	"uniteStay" : 1.0,
+	"uniteStayNear" : 1,
 
 	// --- 10. What the size of the map changes: every section holds from that width on (72: medium maps and larger).
 	"sizes" :
@@ -439,6 +470,10 @@
 			//          heroes that can join within a day count together
 			"foeWeek" : 0.8,
 			"foeJoin" : 1,
+			//        - tested on small maps only: medium ones keep the values of package K52
+			"foeBeaten" : 0,
+			"foeWeekBlind" : 0,
+			"foeHumans" : 0,
 			//        - the first day: small maps only: on larger ones no enemy is near that early, and the scout would set out later
 			"hireFirst" : 0,
 			//        - the build plan: what no building needs is sold on every map; how far ahead it looks on larger maps
