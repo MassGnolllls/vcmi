@@ -8550,6 +8550,8 @@ void AdventureAI::gatherThreats()
 			{
 				const Threat & t = threats[i];
 				const PlayerColor owner = whose(t).first;
+				if(params.foeJoin >= 2 && t.strength < strongest[owner])
+					break; // (a scout does not take over the main army)
 				if(other.hero != t.hero && t.age <= 2 && other.age <= 2 && owner.isValidPlayer() && owner == whose(other).first
 					&& enemyDistance(other.hero, other.pos, other.strength, t.pos, other.radius) <= other.radius)
 					joined[i] += other.strength;
