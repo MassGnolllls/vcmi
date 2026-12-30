@@ -897,6 +897,9 @@ void CServerHandler::debugStartTest(std::string filename, bool save)
 	else
 		startLocalServerAndConnect(false);
 
+	// a busy machine needs longer than the pause below to connect to its own server
+	while(!logicConnection)
+		std::this_thread::sleep_for(std::chrono::milliseconds(50));
 	std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
 	while(!settings["session"]["headless"].Bool() && !ENGINE->windows().topWindow<CLobbyScreen>())
