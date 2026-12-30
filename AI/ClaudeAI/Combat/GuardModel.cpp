@@ -1340,11 +1340,13 @@ bool Model::blocksOwn(const BattleHex & position)
 					reach(0, BattleHex(h), first, second);
 					if((first & second) >> unit & 1)
 						blockingScore += ratio * (enemyUnit ? BLOCKING_OWN_ATTACK_PENALTY : BLOCKING_OWN_MOVE_PENALTY);
+					if(blockingScore > BLOCKING_THRESHOLD)
+						return true;
 				}
 			}
 		}
 	}
-	return blockingScore > BLOCKING_THRESHOLD;
+	return false;
 }
 
 /// BattleEvaluator::moveOrAttack: an attack that can be made from that hex is taken on the way
@@ -1391,6 +1393,8 @@ SimAction Model::goTowards(const BattleHex & wanted)
 			if(dist[h] > speed[me])
 				continue;
 			int distance = BattleHex::getDistance(wanted, BattleHex(h));
+			if(distance >= bestDistance)
+				continue;
 			if(blocksOwn(BattleHex(h)))
 				distance += 100;
 			if(distance < bestDistance)
