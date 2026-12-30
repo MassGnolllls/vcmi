@@ -634,6 +634,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("supplyUpgradeDays", supplyUpgradeDays);
 	read("rallyMid", rallyMid);
 	read("reunite", reunite);
+	read("reuniteLeast", reuniteLeast);
 	read("uniteNear", uniteNear);
 	read("uniteBase", uniteBase);
 	read("foeWeek", foeWeek);
@@ -864,6 +865,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("rallyDay", rallyDay);
 	read("rallyMin", rallyMin);
 	read("rallyTakes", rallyTakes);
+	read("rallyFree", rallyFree);
 	read("rallyEndTowns", rallyEndTowns);
 	read("shutIn", shutIn);
 	read("leadClass", leadClass);
@@ -8975,6 +8977,15 @@ void AdventureAI::updateThreats()
 		const ObjectInstanceID musterBefore = musterTown;
 		musterTown = ObjectInstanceID();
 		musterUrgent = false;
+		// (rallyFree) a town it cannot reach today kept the main hero from every other
+		const auto hasWay = [&](const CGTownInstance * town)
+		{
+			if(!params.rallyFree)
+				return true;
+			const auto way = computePaths(leader, false, 30);
+			const CGPathNode * node = way->getPathInfo(town->visitablePos());
+			return node && node->reachable();
+		};
 		if(params.muster && leader && today >= 14)
 		{
 			const double army = std::max(1.0, static_cast<double>(leader->getArmyStrength()));
@@ -9001,7 +9012,7 @@ void AdventureAI::updateThreats()
 				if(town->id != musterBefore || !open(town))
 					continue;
 				const double stock = stockOf(town);
-				if(stock >= 0.5 * share * army)
+				if(stock >= 0.5 * share * army && hasWay(town))
 				{
 					chosen = town;
 					chosenStock = stock;
@@ -9061,7 +9072,7 @@ void AdventureAI::updateThreats()
 			const CGHeroInstance * carrier = ownHero(rally->hero);
 			const CGTownInstance * waitTown = carrier ? carrier->getVisitedTown() : nullptr;
 			if(waitTown && waitTown->id == rally->waitTown && leader->getVisitedTown() != waitTown
-				&& transferGain(leader, carrier) >= params.rallyShare * std::max(1.0, static_cast<double>(leader->getArmyStrength())))
+				&& transferGain(leader, carrier) >= params.rallyShare * std::max(1.0, static_cast<double>(leader->getArmyStrength())) && hasWay(waitTown))
 			{
 				musterTown = waitTown->id;
 				musterUrgent = true;
@@ -14048,7 +14059,7 @@ void AdventureAI::logWaitingTroops() const
 			why = "it is there";
 		else if((supply && loads(*supply)) || std::any_of(supplyOthers.begin(), supplyOthers.end(), loads))
 			why = "a courier";
-		else if(rally && !rally->direct)
+		else if(rally && !rally->direct && !rallyStands())
 			why = "rally";
 		else if(uniteTown == town->id)
 			why = "it goes there";
@@ -14160,7 +14171,7 @@ void AdventureAI::planSupplyRun()
 				packForFront(ownHero(courierId), town);
 		}
 	}
-	if(supply || !leader || (rally && !rally->direct) || supplyRests())
+	if(supply || !leader || (rally && !rally->direct && !rallyStands()) || supplyRests())
 		return; // (rally: its hero takes what the towns hold)
 	// A large but blocked garrison can win the stock comparison every day.
 	// Try each other staffed town at most once, retaining the full route
@@ -14174,6 +14185,11 @@ void AdventureAI::planSupplyRun()
 			break;
 		leader = ownHero(mainHero);
 	}
+}
+
+bool AdventureAI::rallyStands() const
+{
+	return params.rallyFree && rally && !rally->called && rally->waitDays >= params.rallyFree && rally->waitDay >= today - 1;
 }
 
 double AdventureAI::rallyMeetGain(const CGHeroInstance * leader) const
@@ -14253,7 +14269,7 @@ bool AdventureAI::reuniteArmies()
 	const CGHeroInstance * present = rally ? ownHero(rally->hero) : nullptr;
 	const double brought = present ? transferGain(leader, present) : 0.0;
 	const CGHeroInstance * loose = nullptr;
-	double most = std::max({10000.0, params.reunite * static_cast<double>(leader->getArmyStrength()), 1.5 * brought});
+	double most = std::max({params.reuniteLeast, params.reunite * static_cast<double>(leader->getArmyStrength()), 1.5 * brought});
 	for(const auto * hero : perception.ownHeroes())
 	{
 		// (a courier is on its way already, a second leader and a warden have work of their own)
@@ -15058,6 +15074,8 @@ void AdventureAI::trySupplyTown(const CGHeroInstance * leader, std::set<ObjectIn
 			carrier = town->getGarrisonHero();
 		if(carrier && (carrier->tempOwner != me || carrier->id == mainHero))
 			continue;
+		if(params.rallyFree && carrier && rally && carrier->id == rally->hero)
+			continue; // (it carries for the rally)
 		if(carrier && classHeir.hasValue() && carrier->id == classHeir)
 			carrier = nullptr; // (leadClass 3) waiting behind the walls for a safe way: as if nobody stood there
 		// (supplyRuns 2) nobody stands there: a hero of ours is called to the town, or one is hired

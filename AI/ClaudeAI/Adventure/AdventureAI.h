@@ -714,6 +714,7 @@ private:
 	int rallyDoneDay = -100; ///< the day the last rally reached the main hero (no new one for a week)
 	void planRally();
 	bool reuniteArmies();                       ///< (reunite) the largest army without the lead goes to the main hero; true: a rally has begun
+	bool rallyStands() const;                   ///< (rallyFree) its hero has waited so long that couriers take what the towns hold
 	void switchLead();                          ///< (leadSwitch) the lead goes to the hero whose army waits in vain for the main hero
 	void playRally(ObjectInstanceID heroId);
 	double rallyLoad(ObjectInstanceID heroId, const CGTownInstance * town);
