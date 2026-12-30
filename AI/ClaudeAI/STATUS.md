@@ -66,6 +66,12 @@ gegen einen Menschen rechnet die KI dem Gegner vor dem ersten Tag einer Woche de
 was der Gegner in einer Schlacht verlor, wird von seinem angenommenen Heer abgezogen (`foeBeaten 2`), und der Hauptheld lässt sich kurz vor einem Ziel im Wert einer Stadt nicht mehr nach Hause rufen (`uniteStay 1`). Dazu zwei Fehlerbehebungen
 (`artOnly 1`, `rallyFree 2`). Kampf und Stadtverteidigung gelten auf allen Größen. Ganze Partien auf S: gegen Nullkiller2 + BattleAI 26 : 1, + MMAI 27 : 0, FairAI 25 : 2; gegen K51 und gegen einen Rampart-Gegner mit 30 % mehr Einkommen so stark wie K52 (+0,009 ± 0,014 und +0,028 ± 0,043 Siegquote). Siehe Abschnitt „Partie gegen einen Menschen, 30.12.2026" und die folgenden.
 
+**Seit 30.12.2026 20:59 UTC** (Abschnitte `-71` und `72` des Profils): das Paket „K54" – weniger Truppen an Wachen, mehr Truppen am ersten Tag. Auf S nimmt der Hauptheld keine Wache mehr an, mit der seine Verluste an Wachen in dieser Woche über 20 % des Heeres
+stiegen (`guardWeek 0.2`), kauft an Tag 1 mehr Truppen (`planLeave 40`) und wählt sie nach ihrem Kampfwert statt nach der Wertetabelle (`worthPlan 1`); der Bauplan schaut ab Tag 6 28 Tage voraus (`smallLong`), nach Tag 21 im Krieg weiter als zehn (`warFade 14`). Dazu elf
+kleinere Regeln aus der großen Abstimmung (2.048 Partien Variante gegen Variante). Auf M sammelt das Heer schneller beim Haupthelden, und das Gold geht zuerst in das Capitol (zwölf Werte im Abschnitt `72`); L bleibt wie in K52. Die Kampfsuche findet dieselben Züge mit 40 % weniger Rechenzeit je
+Partie. Direkt gegen K53 auf 106 frischen S-Karten 0,628 ± 0,024 der Punkte, gegen einen Gegner, der steht und schießt, 0,64 statt 0,58. Ganze Partien auf S: Nullkiller2 + BattleAI 51 : 1 (zwei offen), + MMAI 25 : 1 (eine offen), FairAI 26 : 0 (eine offen), K51 und K52 zusammen 60 : 44
+(vier offen); auf M gegen FairAI 35 : 3 (fünf offen; K52 auf denselben Karten 33 : 5), BattleAI 39 : 2, MMAI 19 : 2, in der Probe des fertigen Pakets FairAI 17 : 4 (1 offen), BattleAI 21 : 1, MMAI 10 : 0 (1 offen). Siehe Abschnitt „Nach K53: Kampfwert, Wachen, Belagerungen, M" und „Schlussprüfung K54".
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -2023,6 +2029,30 @@ nichts, weil die KI dann auch vor Harmlosem ausweicht; er ist Teil der großen A
 - **Die Vorhersage ist gegen Schützen zu rosig** (`duelforecast2.py`, 510 Angriffe unseres Haupthelden aus den `v54`-Partien): Anteil des Heeres, der verloren geht, vorhergesagt | wirklich: unter 25 % Schützen beim Gegner 0,38 | 0,38 gegen den
   Rampart-Gegner und 0,39 | 0,52 gegen K53, 25 bis 45 % 0,34 | 0,49 und 0,40 | 0,46, ab 45 % 0,37 | 0,66 und 0,37 | 0,53. Sie lässt den Gegner immer auf uns zukommen und kennt seine Sekundärfertigkeiten nicht. Schalter `duelStand` (in Arbeit): die Schlacht auch
   gegen einen Gegner durchspielen, der stehen bleibt und schießt, das schlechtere Ergebnis zählt.
+
+#### Schlussprüfung K54 (`r54_*`, frische Karten, ganze Partien)
+
+Schwellen vorher festgelegt (`tests-vorab.md`): 50 von 54 gegen BattleAI, 25 von 27 gegen MMAI, 23 von 27 gegen FairAI, die Hälfte der 108 Partien gegen K51 und K52, gegen R höchstens fünf Siege weniger als K53 auf denselben Starts, keine neuen Fehler.
+
+| Größe | Gegner | Partien | gewonnen | verloren | offen (Tag 141) |
+|---|---|---|---|---|---|
+| S | Nullkiller2 + BattleAI | 54 | 51 | 1 | 2 |
+| S | Nullkiller2 + MMAI | 27 | 25 | 1 | 1 |
+| S | FairAI | 27 | 26 | 0 | 1 |
+| S | K51 | 54 | 31 | 21 | 2 |
+| S | K52 | 54 | 29 | 23 | 2 |
+| S | R (steht und schießt, 30 % Aufschlag), K54 | 53 | 38 | 15 | 0 |
+| S | dieselben Starts, K53 | 53 | 29 | 24 | 0 |
+| M | FairAI | 22 | 17 | 4 | 1 |
+| M | Nullkiller2 + BattleAI | 22 | 21 | 1 | 0 |
+| M | Nullkiller2 + MMAI | 11 | 10 | 0 | 1 |
+
+- **Die eine Niederlage gegen BattleAI** (Partie 20, Tag 26): 26 Tage lang nur 1.000 Einkommen, der Hauptheld kam aus der Startzone kaum hinaus. An Tag 8 kosteten ihn 50 Lizard Warriors 53 % des Heeres (vorhergesagt 0,55, mit dem gelernten Maßstab 0,40 zu 0,19 verkleinert).
+- **Der gelernte Maßstab stimmt im Mittel** (`guardcal.py`, 7.123 Kämpfe gegen Wachen aus `r54` und `v54`): wirklicher Verlust durch geschätzten Verlust 0,90 bis 1,17 in jeder Größenklasse von 1 bis 20 %. Sagt die Rechnung mit der wahren Zahl 30 % und mehr voraus (312 Kämpfe), kostet der
+  Kampf im Mittel 0,20 statt der geschätzten 0,12.
+- **Vorhersage gegen Helden** (`duelforecast2.py`, 491 Angriffe): Die Vorhersage auf der Karte erklärt 16 % der Streuung der wirklichen Verluste, dieselbe Rechnung mit den wahren Zahlen 30 %, mit wahren Zahlen, Fertigkeiten und Aufstellung 47 %. Die Karte zeigt nur Mengenbereiche;
+  eine Annahme über den Wochenwuchs der Kreaturen macht den Fehler nicht kleiner (0,118 statt 0,119 im Logarithmus).
+- **Was ein Angriff wert ist** (`attackvalue.py`, 486 Angriffe des Haupthelden im Feld): Die Siegaussicht steigt im Mittel um 0,215 ± 0,014, bei jeder Vorhersage bis 0,80. Einzige Ausnahme sind Heere, die zu mindestens 45 % aus Schützen bestehen, bei vorhergesagtem Verlust über 0,3 (35 Angriffe, −0,05 ± 0,06).
 
 ### Offen nach K52
 
