@@ -36,6 +36,7 @@ set(claudeAI_HEADERS
 		Perception/Perception.h
 		Combat/CombatSim.h
 		Combat/GuardModel.h
+		Combat/HexTables.h
 		Combat/SpellSim.h
 		Combat/FairBattleAI.h
 		Combat/Puppet.h

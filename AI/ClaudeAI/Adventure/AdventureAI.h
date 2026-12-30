@@ -45,6 +45,7 @@ class CGTownInstance;
 class CGObjectInstance;
 class CGDwelling;
 class CArmedInstance;
+class CCreatureSet;
 class IMarket;
 struct CPathsInfo;
 struct CGPath;
@@ -395,6 +396,11 @@ private:
 	// ---- threats (fair: only enemy heroes we saw today or yesterday)
 	std::vector<Threat> threats;
 	void updateThreats();
+	double battleWorth(const CCreature * creature) const; ///< what a creature is worth in battle: the game's table value, corrected by what logged battles show (worthShoot, worthLevel, worthHealth)
+	double armyWorth(const CCreatureSet & army) const;    ///< battleWorth of all troops of an army
+	double troopStrength(const CCreatureSet & army) const; ///< (worthFoe) armyWorth, else the table value
+	double lossWeight() const { return today <= 7 ? params.lossAversion * params.lossWeek1 : params.lossAversion; }
+	bool clashNear(const CGHeroInstance * hero) const; ///< (clashLoss) whether an enemy army that is a match for this hero may be near
 	bool cautionFor(PlayerColor owner) const; ///< (foeHumans) whether foeWeek, foeJoin and vanished count for this enemy
 	void gatherThreats(); ///< (foeWeek, foeJoin) enemy heroes with what they can take along before they reach us
 	std::string gatheredNote; ///< what gatherThreats() last wrote to the log
@@ -867,6 +873,7 @@ private:
 	};
 	ErrandWalk errandWalk;    ///< (focusShare) of the main hero
 	int errandLogDay = -1;    ///< (focusShare) said in the log today
+	int underwayLogDay = -1;  ///< (uniteStay) said in the log today
 	std::set<ObjectInstanceID> breakoutExits; ///< (breakout 2) the guards counted as ways out at the last look
 	std::map<ObjectInstanceID, double> exitChance; ///< (wayChance) guard -> how likely it leads on, as a leader last saw it
 	int exitChanceLog = -1;
@@ -956,7 +963,9 @@ private:
 	std::map<int, int> defeatedDay;             ///< hero type -> day we beat it
 	int decisiveVictoryDay = -1;                ///< the day we beat what was the strongest enemy army we knew of
 	double foeArmyBeaten = 0; ///< (foeBeaten) what the enemy main armies we beat were worth
-	double usualFoeArmy() const; ///< (foePrior) what the enemy's main army usually has by today, less foeArmyBeaten
+	int foeBeatenDay = 0; ///< (foeBeaten 3) the day of the last such battle
+	double usualFoeArmy(bool startRich) const; ///< (foePrior) what the enemy's main army usually has by today, less foeArmyBeaten
+	double usualFoeArmy() const { return usualFoeArmy(params.foePriorTable > 0); }
 	double oppositionHeroes = 0; ///< strongest enemy hero seen in the last three weeks (0: none)
 	double seenHeroes = 0; ///< the same without what foePrior reckons with
 	double hiddenMain = 0;        ///< strongest of those we cannot see today: it may sit in a town (parameter townAmbush)

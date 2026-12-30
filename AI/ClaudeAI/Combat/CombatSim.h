@@ -20,6 +20,8 @@
  */
 #pragma once
 
+#include "HexTables.h"
+
 #include <bitset>
 #include "../../../lib/battle/BattleHex.h"
 #include "../../../lib/constants/EntityIdentifiers.h"
@@ -41,8 +43,6 @@ VCMI_LIB_NAMESPACE_END
 
 namespace CAI::Combat
 {
-
-constexpr int FIELD_SIZE = GameConstants::BFIELD_SIZE;
 
 struct SimUnit
 {
@@ -218,6 +218,10 @@ StackSpec ballistaSpec(BattleSide side, int attack, int defence, int artillery);
 /// process, set anew by every player at its start and at every battle - two players with different
 /// settings in one process (the arena's A/B games) then both play by whichever was set last
 /// (evaluation of 23.12.2026, finding 4).
+/// What a creature is worth in battle: its AI value, corrected by three weights measured in logged battles (Params::worthPlan). The offsets are the
+/// means of a stronghold army of the second week, so that such an army keeps its table value
+double battleWorth(const CCreature & type, double shoots, double level, double health);
+
 struct SimSwitches
 {
 	/// (simMultiHex) attacks that reach several hexes: breath, further heads, bursting shots
@@ -358,6 +362,7 @@ class SimState
 public:
 	std::vector<SimUnit> units;
 	std::array<int16_t, FIELD_SIZE> occupant{}; ///< -1 free, -2 blocked by terrain, -3 the shut gate (free for the defender), >= 0 unit index
+	Bits freeHexes{}; ///< the hexes with -1
 	std::bitset<FIELD_SIZE> gate; ///< (gateOpens) the hexes of the shut gate
 	/// Is the hex free for the troops of that side?
 	bool isFree(int hex, BattleSide who) const { return occupant[hex] == -1 || (occupant[hex] == -3 && who == BattleSide::DEFENDER); }
@@ -411,21 +416,19 @@ public:
 	// --- geometry and movement
 	std::vector<BattleHex> unitHexes(int unit, BattleHex at) const;
 	bool canStand(int unit, BattleHex at) const;
+	/// ... for all hexes at once
+	Bits standing(int unit) const;
 	void reachable(int unit, std::array<int8_t, FIELD_SIZE> & dist) const;
 	/// Would the unit, coming to `at`, stand on a tile that ends its walk?
 	bool stoppedAt(int unit, BattleHex at) const;
 	/// (siegePath) how far it is on foot from every hex to the nearest enemy of `unit` (or to `prey`), in steps: walls and rocks
 	/// in the way count, other units do not; a hex that ends the walk (a moat) costs half a turn more; -1: no way
 	void onFoot(int unit, int prey, std::array<int16_t, FIELD_SIZE> & away) const;
-	/// (siegeStorm) a piece of the wall falls: its hex can be walked on
-	void breach(BattleHex hex)
-	{
-		if(hex.isAvailable() && occupant[hex.toInt()] == -2)
-			occupant[hex.toInt()] = -1;
-	}
 	/// ... within \p range hexes instead of its speed (several moves in a row, taken as one)
 	void reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZE> & dist) const;
 	bool adjacent(int a, BattleHex aPos, int b) const;
+	/// The hexes from which unit a can strike unit b where that one stands, whether a gets there or not
+	const HexTables::Places & placesToStrike(int a, int b) const;
 	bool isBlocked(int unit) const; ///< an enemy stands next to it
 	bool canShoot(int unit) const;
 

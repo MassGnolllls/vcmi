@@ -43,7 +43,7 @@ inline int lowest(uint32_t mask)
 	return std::countr_zero(mask);
 }
 
-float hpFunction(uint64_t healthStart, uint64_t healthEnd, uint64_t maxHealth)
+float hpFunction(int64_t healthStart, int64_t healthEnd, float maxHealth)
 {
 	const float ratioStart = static_cast<float>(healthStart) / maxHealth;
 	const float ratioEnd = static_cast<float>(healthEnd) / maxHealth;
@@ -141,10 +141,17 @@ private:
 	const int n;
 	const int simulationTurns;
 	const SimUnit & self;
+	const HexTables & field = hexes();
+	Bits empty; ///< the hexes nobody stands on
 	float negativeMultiplier = 1;
 
 	// --- the state the decision starts from
 	std::array<int64_t, MAX_UNITS> health{};
+	std::array<int64_t, MAX_UNITS> startCount{};
+	std::array<int64_t, MAX_UNITS> startFirstHP{};
+	std::array<int, MAX_UNITS> startRetaliations{};
+	std::array<int, MAX_UNITS> roundRetaliations{}; ///< in every later round
+	std::array<int, MAX_UNITS> startShots{};
 	std::array<int, MAX_UNITS> speed{};
 	std::array<bool, MAX_UNITS> hasShots{};      ///< Unit::canShoot
 	std::array<bool, MAX_UNITS> shootsNow{};     ///< battleCanShoot: has shots and no enemy next to it
@@ -154,6 +161,7 @@ private:
 	uint32_t alive = 0;
 	uint32_t ownMask = 0;
 	uint32_t foeMask = 0;
+	uint32_t shooters = 0; ///< shootsNow
 
 	// --- turn order of this round and the next: [0] as it stands, [1] if the unit waits
 	std::array<std::array<Order, ORDER_TURNS>, 2> order;
@@ -162,6 +170,14 @@ private:
 	// --- reachability
 	std::array<Distances, MAX_UNITS> distances;
 	uint32_t haveDistances = 0;
+	static constexpr int ZONES = REACH_ROWS + ORDER_TURNS - 1;
+	struct Zones
+	{
+		std::array<Bits, ZONES> after; ///< the hexes a unit gets to within one move, two moves ...
+		bool whole;                    ///< more moves bring it no further
+	};
+	std::array<Zones, MAX_UNITS> zones;
+	uint32_t haveZones = 0;
 	Predecessors myPredecessors;
 	struct ReachRow
 	{
@@ -169,12 +185,49 @@ private:
 		std::array<std::array<uint32_t, FIELD_SIZE>, ORDER_TURNS> queue;
 	};
 	std::array<ReachRow, REACH_ROWS> reachRows;
+	/// who gets next to a unit, and which enemies get to the active one (exchange() asks for every attack)
+	std::array<std::array<uint32_t, MAX_UNITS>, REACH_ROWS> reachAround;
+	std::array<uint32_t, REACH_ROWS> haveReachAround{};
+	std::array<uint32_t, REACH_ROWS> reachSelf;
+	uint32_t haveReachSelf = 0;
 
 	// --- PotentialTargets
 	std::vector<Attack> attacks;
 	Order unreachable;
 	uint32_t unreachableMask = 0;
 	MoveTarget lastMove;
+
+	/// An exchange played already: the attacks on one target from different hexes mostly come to the same
+	struct Played
+	{
+		uint32_t units;
+		uint32_t additional;
+		int target;
+		int turn;
+		int variant;
+		bool real;
+		bool shooting;
+		bool defenderRetaliates;
+		float defenderReduce;
+		float attackerReduce;
+		float collateralReduce;
+		int64_t blockedShooters;
+		int64_t attackerHealth;
+		int64_t defenderHealth;
+		Score score;
+	};
+	std::array<Played, 40> played;
+	int playedCount = 0;
+
+	/// The last result of damageReduce() for a pair of units: an exchange asks for the same ones time and again
+	struct Reduced
+	{
+		int64_t dealt;
+		int64_t left; ///< health of the target, -1: as it stands at the start
+		float value;
+	};
+	std::array<std::array<Reduced, MAX_UNITS>, MAX_UNITS> reduced;
+	std::array<uint32_t, MAX_UNITS> haveReduced{};
 	uint32_t lastExchangeUnits = 0; ///< for the trace
 
 	uint32_t sideMask(int unit) const { return s.units[unit].side == self.side ? ownMask : foeMask; }
@@ -188,20 +241,25 @@ private:
 	bool covers(int unit, const BattleHex & hex) const;
 	void buildOrders();
 	void take(uint32_t mask, bool slowestFirst, bool nextRound, BattleSide & lastMoved, Order & into) const;
-	void walk(const Occupants & occupant, int unit, const BattleHex & start, Distances & dist, Predecessors * pred, const Distances * bypass) const;
+	Bits accessible(const Occupants & occupant, const Bits & nobody, int unit) const;
+	void walk(const Occupants & occupant, const Bits & nobody, int unit, const BattleHex & start, Distances & dist, Predecessors * pred, const Distances * bypass) const;
 	const Distances & distancesOf(int unit);
+	const Zones & zonesOf(int unit);
 	void reach(int turn, const BattleHex & hex, uint32_t & first, uint32_t & second);
+	uint32_t reachesNextTo(int turn, int unit);
+	uint32_t reachesSelf(int turn);
 	float damageReduce(int attacker, int defender, int64_t dealt, int64_t defenderCount, int64_t defenderFirstHP) const;
 	/// against a unit as it stands at the start (the game does not tidy up a stack whose creatures lost
 	/// part of their health to ageing: the first one may still have more than a creature can have now)
 	float reduceBase(int attacker, int defender, int64_t dealt) const
 	{
-		return damageReduce(attacker, defender, dealt, s.units[defender].count, s.units[defender].firstHP);
+		return damageReduce(attacker, defender, dealt, startCount[defender], startFirstHP[defender]);
 	}
 	Attack evaluate(int target, const BattleHex & from, bool shooting, int chargeDistance) const;
 	uint32_t attackedUnits(int attacker, const BattleHex & attackerPos, int defender, const BattleHex & defenderPos) const;
 	void gatherTargets();
 	Score exchange(const Attack & ap, int turn, int variant, uint32_t additional);
+	Score play(const Attack & ap, int turn, int variant, uint32_t additional, uint32_t all, uint32_t reachingAttacker);
 	float scoreValue(const Score & score) const { return score.enemy - score.our * negativeMultiplier; }
 	void findBestTarget(int & best, bool & wait, float & score);
 	bool canBeHitThisTurn();
@@ -219,6 +277,7 @@ Model::Model(const SimState & state, int unit, int turns)
 	// BattleAI.cpp, getStrengthRatio: what we lose counts less the weaker we are
 	int64_t ours = 0;
 	int64_t theirs = 0;
+	bool sweeping = false; // is there anybody whose blows reach several hexes?
 	for(int i = 0; i < n; ++i)
 	{
 		const auto & u = s.units[i];
@@ -228,10 +287,19 @@ Model::Model(const SimState & state, int unit, int turns)
 		alive |= bit(i);
 		(u.side == self.side ? ownMask : foeMask) |= bit(i);
 		health[i] = u.totalHP();
+		startCount[i] = u.count;
+		startFirstHP[i] = u.firstHP;
+		startRetaliations[i] = u.retaliationsLeft;
+		roundRetaliations[i] = u.retaliationsPerRound;
+		startShots[i] = u.shots;
 		speed[i] = u.canMove ? u.speed : 0;
 		hasShots[i] = u.shooter && u.shots > 0;
 		shootsNow[i] = s.canShoot(i);
+		if(shootsNow[i])
+			shooters |= bit(i);
+		sweeping = sweeping || u.attacksAllAdjacent || u.reachCount > 0;
 	}
+	empty = s.freeHexes;
 	const float ratio = theirs == 0 ? 1.0f : static_cast<float>(ours) / theirs;
 	negativeMultiplier = ratio >= 1 ? 1 : ratio * ratio;
 
@@ -271,8 +339,8 @@ Model::Model(const SimState & state, int unit, int turns)
 		if(!(alive >> a & 1))
 			continue;
 		const int count = std::max(1, s.units[a].count);
-		// (against its own side as well: blows that reach several hexes; the original fills these in when asked)
-		for(uint32_t rest = alive & ~bit(a); rest; rest &= rest - 1)
+		// (against its own side as well where blows reach several hexes; the original fills these in when asked)
+		for(uint32_t rest = sweeping ? alive & ~bit(a) : (ownMask >> a & 1) ? foeMask : ownMask; rest; rest &= rest - 1)
 		{
 			const int d = lowest(rest);
 			perCreature[a][d] = static_cast<float>(estimate(a, d)) / count;
@@ -408,10 +476,21 @@ void Model::buildOrders()
 	}
 }
 
+/// The hexes the unit can stand on: free, or its own
+Bits Model::accessible(const Occupants & occupant, const Bits & nobody, int unit) const
+{
+	const auto & u = s.units[unit];
+	Bits result = nobody;
+	for(const auto & hex : battle::Unit::getHexes(u.pos, u.doubleWide, u.side))
+		if(hex.isValid() && occupant[hex.toInt()] == unit)
+			result.set(hex.toInt());
+	return result;
+}
+
 /// CBattleInfoCallback::makeBFS / getFlyingReachability: the distance of every hex for the unit -
 /// not limited by its speed. bypass: hexes of enemies it could cut its way through, with the price
 /// of doing so (getReachabilityWithEnemyBypass).
-void Model::walk(const Occupants & occupant, int unit, const BattleHex & start, Distances & dist, Predecessors * pred, const Distances * bypass) const
+void Model::walk(const Occupants & occupant, const Bits & nobody, int unit, const BattleHex & start, Distances & dist, Predecessors * pred, const Distances * bypass) const
 {
 	const auto & u = s.units[unit];
 	dist.fill(INFINITE_DIST);
@@ -420,32 +499,42 @@ void Model::walk(const Occupants & occupant, int unit, const BattleHex & start, 
 	if(!start.isValid())
 		return;
 
-	auto tileFree = [&](int h)
-	{
-		const int occ = occupant[h];
-		return occ == -1 || occ == unit || (bypass && occ >= 0 && (*bypass)[h] >= 0);
-	};
-	std::array<bool, FIELD_SIZE> accessible;
-	for(int h = 0; h < FIELD_SIZE; ++h)
-	{
-		bool ok = tileFree(h);
-		if(ok && u.doubleWide)
-		{
-			const BattleHex other = battle::Unit::occupiedHex(BattleHex(h), true, u.side);
-			ok = other.isValid() && tileFree(other.toInt());
-		}
-		accessible[h] = ok;
-	}
+	Bits open = accessible(occupant, nobody, unit);
+	if(bypass)
+		for(int h = 0; h < FIELD_SIZE; ++h)
+			if(occupant[h] >= 0 && (*bypass)[h] >= 0)
+				open.set(h);
+	if(u.doubleWide)
+		open = open & (u.side == BattleSide::DEFENDER ? open.down(1) : open.up(1));
 
+	const int from = start.toInt();
 	if(u.flying)
 	{
-		for(int h = 0; h < FIELD_SIZE; ++h)
+		const auto & away = field.distance[from];
+		open.each([&](int h)
 		{
-			if(!accessible[h])
-				continue;
-			dist[h] = BattleHex::getDistance(start, BattleHex(h));
+			dist[h] = away[h];
 			if(pred)
-				(*pred)[h] = static_cast<int16_t>(start.toInt());
+				(*pred)[h] = static_cast<int16_t>(from);
+		});
+		return;
+	}
+
+	if(!pred && !bypass)
+	{
+		// the same distances, a ring of hexes at a time
+		const Bits ground = open & field.availableBits;
+		Bits seen{};
+		seen.set(from);
+		Bits front = seen;
+		dist[from] = 0;
+		for(int d = 1; ; ++d)
+		{
+			front = (field.spread(front) & ground).without(seen);
+			if(front.none())
+				break;
+			front.each([&dist, d](int h) { dist[h] = d; });
+			seen = seen | front;
 		}
 		return;
 	}
@@ -453,20 +542,17 @@ void Model::walk(const Occupants & occupant, int unit, const BattleHex & start, 
 	std::array<int16_t, 2048> queue;
 	int head = 0;
 	int tail = 0;
-	queue[tail++] = static_cast<int16_t>(start.toInt());
-	dist[start.toInt()] = 0;
+	queue[tail++] = static_cast<int16_t>(from);
+	dist[from] = 0;
 	while(head < tail)
 	{
 		const int cur = queue[head++];
 		const int cost = dist[cur] + 1;
-		const BattleHex curHex(cur);
-		for(const auto & neighbour : curHex.getNeighbouringTiles())
+		for(int k = 0; k < field.nextCount[cur]; ++k)
 		{
-			const int to = neighbour.toInt();
-			int extra = 0;
-			if(bypass && (*bypass)[to] >= 0)
-				extra = (*bypass)[to];
-			if(accessible[to] && cost + extra < dist[to])
+			const int to = field.next[cur][k];
+			const int extra = bypass ? std::max(0, (*bypass)[to]) : 0;
+			if(open.test(to) && cost + extra < dist[to])
 			{
 				if(tail < static_cast<int>(queue.size()))
 					queue[tail++] = static_cast<int16_t>(to);
@@ -482,10 +568,51 @@ const Distances & Model::distancesOf(int unit)
 {
 	if(!(haveDistances >> unit & 1))
 	{
-		walk(s.occupant, unit, s.units[unit].pos, distances[unit], unit == me ? &myPredecessors : nullptr, nullptr);
+		walk(s.occupant, empty, unit, s.units[unit].pos, distances[unit], nullptr, nullptr);
 		haveDistances |= bit(unit);
 	}
 	return distances[unit];
+}
+
+/// The same as sets of hexes, one for every number of moves
+const Model::Zones & Model::zonesOf(int unit)
+{
+	Zones & result = zones[unit];
+	if(haveZones >> unit & 1)
+		return result;
+	haveZones |= bit(unit);
+	result.after.fill({});
+	result.whole = true;
+	const auto & u = s.units[unit];
+	if(!u.pos.isValid())
+		return result;
+	const int from = u.pos.toInt();
+	Bits open = accessible(s.occupant, empty, unit);
+	if(u.doubleWide)
+		open = open & (u.side == BattleSide::DEFENDER ? open.down(1) : open.up(1));
+	if(u.flying)
+	{
+		for(int k = 0; k < ZONES; ++k)
+			result.after[k] = open & field.within[from][std::min(HexTables::FARTHEST, speed[unit] * (k + 1))];
+		result.whole = speed[unit] * ZONES >= HexTables::FARTHEST;
+		return result;
+	}
+	open = open & field.availableBits;
+	Bits seen{};
+	seen.set(from);
+	Bits front = seen;
+	int gone = 0;
+	for(int k = 0; k < ZONES; ++k)
+	{
+		for(; gone < speed[unit] * (k + 1) && !front.none(); ++gone)
+		{
+			front = (field.spread(front) & open).without(seen);
+			seen = seen | front;
+		}
+		result.after[k] = seen;
+	}
+	result.whole = front.none();
+	return result;
 }
 
 /// ReachabilityMapCache::computeOneTurnReachableUnits: who gets to this hex - of those still to act
@@ -501,37 +628,37 @@ void Model::reach(int turn, const BattleHex & hex, uint32_t & first, uint32_t & 
 		second = row->queue[1][h];
 		return;
 	}
-	std::array<uint32_t, ORDER_TURNS> result = {0, 0};
+	std::array<uint32_t, ORDER_TURNS> result = {queueMask[0] & shooters, queueMask[1] & shooters};
 	const int occ = s.occupant[h];
-	for(int q = 0; q < ORDER_TURNS; ++q)
+	for(uint32_t rest = (queueMask[0] | queueMask[1]) & ~shooters; rest; rest &= rest - 1)
 	{
-		for(uint32_t rest = queueMask[q]; rest; rest &= rest - 1)
+		const int u = lowest(rest);
+		// an enemy stands there: reaching a hex next to it is enough
+		const bool struck = occ >= 0 && occ != u && s.units[occ].side != s.units[u].side;
+		const Zones & zone = zonesOf(u);
+		for(int q = 0; q < ORDER_TURNS; ++q)
 		{
-			const int u = lowest(rest);
-			if(shootsNow[u])
+			bool there = false;
+			if(turn + q < ZONES || zone.whole)
 			{
-				result[q] |= bit(u);
-				continue;
+				const Bits & after = zone.after[std::min(turn + q, ZONES - 1)];
+				there = after.test(h) || (struck && !(after & field.around[0][h]).none());
 			}
-			const int radius = speed[u] * (turn + q + 1);
-			const Distances & dist = distancesOf(u);
-			bool reachable = dist[h] <= radius;
-			if(!reachable && occ >= 0 && occ != u && s.units[occ].side != s.units[u].side)
+			else
 			{
-				// an enemy stands there: reaching a hex next to it is enough
-				for(const auto & neighbour : hex.getNeighbouringTiles())
-				{
-					if(dist[neighbour.toInt()] <= radius)
-					{
-						reachable = true;
-						break;
-					}
-				}
+				const Distances & dist = distancesOf(u);
+				int32_t away = dist[h];
+				if(struck)
+					for(int k = 0; k < field.nextCount[h]; ++k)
+						away = std::min(away, dist[field.next[h][k]]);
+				there = away <= speed[u] * (turn + q + 1);
 			}
-			if(reachable)
+			if(there)
 				result[q] |= bit(u);
 		}
 	}
+	result[0] &= queueMask[0];
+	result[1] &= queueMask[1];
 	if(row)
 	{
 		row->queue[0][h] = result[0];
@@ -542,30 +669,75 @@ void Model::reach(int turn, const BattleHex & hex, uint32_t & first, uint32_t & 
 	second = result[1];
 }
 
+/// Everybody of both rounds who gets next to the unit
+uint32_t Model::reachesNextTo(int turn, int unit)
+{
+	const bool kept = turn < REACH_ROWS;
+	if(kept && haveReachAround[turn] >> unit & 1)
+		return reachAround[turn][unit];
+	const auto & u = s.units[unit];
+	uint32_t result = 0;
+	uint32_t first = 0;
+	uint32_t second = 0;
+	for(const auto & hex : battle::Unit::getSurroundingHexes(u.pos, u.doubleWide, u.side))
+	{
+		reach(turn, hex, first, second);
+		result |= first | second;
+	}
+	if(kept)
+	{
+		reachAround[turn][unit] = result;
+		haveReachAround[turn] |= bit(unit);
+	}
+	return result;
+}
+
+/// Everybody of both rounds who gets to where the active unit stands
+uint32_t Model::reachesSelf(int turn)
+{
+	const bool kept = turn < REACH_ROWS;
+	if(kept && haveReachSelf >> turn & 1)
+		return reachSelf[turn];
+	uint32_t result = 0;
+	uint32_t first = 0;
+	uint32_t second = 0;
+	for(const auto & hex : battle::Unit::getHexes(self.pos, self.doubleWide, self.side))
+	{
+		reach(turn, hex, first, second);
+		result |= first | second;
+	}
+	if(kept)
+	{
+		reachSelf[turn] = result;
+		haveReachSelf |= bit(turn);
+	}
+	return result;
+}
+
 /// AttackPossibility::calculateDamageReduce: the damage the victim deals to the attacker, for the
 /// share of the victim that the blow removes - half counted by creatures killed, half by health taken
 float Model::damageReduce(int attacker, int defender, int64_t dealt, int64_t defenderCount, int64_t defenderFirstHP) const
 {
 	if(defenderCount <= 0 || dealt <= 0)
 		return 0;
-	const uint64_t maxHealth = static_cast<uint64_t>(std::max(1, s.units[defender].maxHP));
-	const uint64_t count = static_cast<uint64_t>(defenderCount);
-	const uint64_t firstHP = static_cast<uint64_t>(defenderFirstHP);
-	const uint64_t damage = std::min<uint64_t>(dealt, firstHP + (count - 1) * maxHealth);
+	const int64_t maxHealth = std::max(1, s.units[defender].maxHP);
+	const auto healthSpan = static_cast<float>(maxHealth);
+	const int64_t damage = std::min(dealt, defenderFirstHP + (defenderCount - 1) * maxHealth);
 
-	const auto before = static_cast<int64_t>(perCreature[defender][attacker] * count);
-	const uint64_t killed = damage / maxHealth + (damage % maxHealth >= firstHP ? 1 : 0);
-	const double perEnemy = before / static_cast<double>(count);
-	const uint64_t exceeding = damage % maxHealth;
-	float hpValue = static_cast<float>(damage / maxHealth);
-	if(firstHP >= exceeding)
+	const auto before = static_cast<int64_t>(perCreature[defender][attacker] * defenderCount);
+	const int64_t whole = damage / maxHealth;
+	const int64_t exceeding = damage - whole * maxHealth;
+	const int64_t killed = whole + (exceeding >= defenderFirstHP ? 1 : 0);
+	const double perEnemy = before / static_cast<double>(defenderCount);
+	auto hpValue = static_cast<float>(whole);
+	if(defenderFirstHP >= exceeding)
 	{
-		hpValue += hpFunction(firstHP, firstHP - exceeding, maxHealth);
+		hpValue += hpFunction(defenderFirstHP, defenderFirstHP - exceeding, healthSpan);
 	}
 	else
 	{
-		hpValue += hpFunction(firstHP, 0, maxHealth);
-		hpValue += hpFunction(maxHealth, maxHealth + firstHP - exceeding, maxHealth);
+		hpValue += hpFunction(defenderFirstHP, 0, healthSpan);
+		hpValue += hpFunction(maxHealth, maxHealth + defenderFirstHP - exceeding, healthSpan);
 	}
 	return static_cast<float>(perEnemy * (killed * 0.5f + hpValue * 0.5f));
 }
@@ -821,40 +993,51 @@ void Model::gatherTargets()
 /// do damage is the score. turn: how many turns it takes until the attack happens.
 Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additional)
 {
-	Score score;
-	const auto & defender = s.units[ap.target];
-	const uint32_t friends = ownMask; // "our" units in BattleAI's sense: the side of the attacker
-	const uint32_t foes = foeMask;
-
 	// --- getExchangeUnits
-	uint32_t all = additional;
-	uint32_t reachingAttacker = 0;
-	uint32_t first = 0;
-	uint32_t second = 0;
-	for(const auto & hex : battle::Unit::getSurroundingHexes(defender.pos, defender.doubleWide, defender.side))
-	{
-		reach(turn, hex, first, second);
-		all |= first | second;
-	}
+	uint32_t all = additional | reachesNextTo(turn, ap.target);
 	if(!ap.shooting && ap.from.isValid())
 	{
+		uint32_t first = 0;
+		uint32_t second = 0;
 		reach(turn, ap.from, first, second);
 		all |= first | second;
 	}
-	for(const auto & hex : battle::Unit::getHexes(self.pos, self.doubleWide, self.side))
-	{
-		reach(turn, hex, first, second);
-		const uint32_t enemies = (first | second) & foes;
-		all |= enemies;
-		reachingAttacker |= enemies;
-	}
+	const uint32_t reachingAttacker = reachesSelf(turn) & foeMask;
+	all |= reachingAttacker;
 	// enemies the unit cannot attack now that stand shoulder to shoulder with one of them
 	for(uint32_t rest = all; rest; rest &= rest - 1)
 		all |= cluster[lowest(rest)] & unreachableMask;
 	all |= bit(me);
 	lastExchangeUnits = all;
 	if(std::popcount(all) < 2)
-		return score;
+		return {};
+
+	if(ap.othersCount > 0)
+		return play(ap, turn, variant, additional, all, reachingAttacker);
+	for(int i = 0; i < playedCount; ++i)
+	{
+		const Played & p = played[i];
+		if(p.units == all && p.target == ap.target && p.variant == variant && p.turn == turn && p.additional == additional
+			&& p.real == ap.real && p.shooting == ap.shooting && p.defenderRetaliates == ap.defenderRetaliates
+			&& p.defenderReduce == ap.defenderReduce && p.attackerReduce == ap.attackerReduce && p.collateralReduce == ap.collateralReduce
+			&& p.blockedShooters == ap.blockedShooters && p.attackerHealth == ap.attackerHealth && p.defenderHealth == ap.defenderHealth)
+			return p.score;
+	}
+	const Score score = play(ap, turn, variant, additional, all, reachingAttacker);
+	if(playedCount < static_cast<int>(played.size()))
+		played[playedCount++] = {all, additional, ap.target, turn, variant, ap.real, ap.shooting, ap.defenderRetaliates,
+			ap.defenderReduce, ap.attackerReduce, ap.collateralReduce, ap.blockedShooters, ap.attackerHealth, ap.defenderHealth, score};
+	return score;
+}
+
+/// ... with everybody in \p all, those of \p reachingAttacker next to the active unit
+Score Model::play(const Attack & ap, int turn, int variant, uint32_t additional, uint32_t all, uint32_t reachingAttacker)
+{
+	Score score;
+	const uint32_t friends = ownMask; // "our" units in BattleAI's sense: the side of the attacker
+	const uint32_t foes = foeMask;
+	uint32_t first = 0;
+	uint32_t second = 0;
 
 	// shooters that nobody of the exchange can get at: not next to the target
 	uint32_t farShooters = 0;
@@ -870,6 +1053,7 @@ Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additio
 	Order enemyQueue;
 	enemyQueue.add(ap.target);
 	int leader = -1; // the first to act in the exchange
+	uint32_t queued = bit(ap.target);
 	for(int t = 0; t < ORDER_TURNS; ++t)
 	{
 		for(int k = 0; k < turnOrder[t].size; ++k)
@@ -879,40 +1063,32 @@ Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additio
 				continue;
 			if(t == 0 && leader < 0)
 				leader = u;
-			Order & queue = (friends >> u & 1) ? ourQueue : enemyQueue;
-			bool known = false;
-			for(int i = 0; i < queue.size; ++i)
-				known = known || queue.unit[i] == u;
-			if(!known)
-				queue.add(u);
+			if(!(queued >> u & 1))
+				((friends >> u & 1) ? ourQueue : enemyQueue).add(u);
+			queued |= bit(u);
 		}
 	}
 
 	// --- the exchange
 	std::array<int64_t, MAX_UNITS> left = health;
-	std::array<int, MAX_UNITS> retaliations{};
-	std::array<int, MAX_UNITS> shots{};
-	for(uint32_t rest = alive; rest; rest &= rest - 1)
-	{
-		const int u = lowest(rest);
-		retaliations[u] = s.units[u].retaliationsLeft;
-		shots[u] = s.units[u].shots;
-	}
+	std::array<int64_t, MAX_UNITS> count = startCount;
+	std::array<int64_t, MAX_UNITS> firstHP = startFirstHP;
+	std::array<int, MAX_UNITS> retaliations = startRetaliations;
+	std::array<int, MAX_UNITS> shots = startShots;
 	uint32_t standing = alive;
 	uint32_t touched = 0; // whose health has changed in the exchange (the game counts such a stack afresh)
 	uint32_t blockedShooters = 0;
 	bool canUseAp = true;
-	auto countNow = [&](int unit) -> int64_t
-	{
-		return (touched >> unit & 1) ? countOf(unit, left[unit]) : s.units[unit].count;
-	};
 	auto reduce = [&](int attacker, int target, int64_t dealt)
 	{
-		if(!(touched >> target & 1))
-			return reduceBase(attacker, target, dealt);
-		const int64_t maxHP = std::max(1, s.units[target].maxHP);
-		const int64_t count = countOf(target, left[target]);
-		return damageReduce(attacker, target, dealt, count, left[target] - (count - 1) * maxHP);
+		const int64_t state = (touched >> target & 1) ? left[target] : -1;
+		Reduced & known = reduced[attacker][target];
+		if(!(haveReduced[attacker] >> target & 1) || known.dealt != dealt || known.left != state)
+		{
+			known = {dealt, state, damageReduce(attacker, target, dealt, count[target], firstHP[target])};
+			haveReduced[attacker] |= bit(target);
+		}
+		return known.value;
 	};
 
 	auto removeDead = [&](Order & queue)
@@ -927,13 +1103,15 @@ Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additio
 	{
 		left[unit] -= std::min(amount, left[unit]);
 		touched |= bit(unit);
+		count[unit] = countOf(unit, left[unit]);
+		firstHP[unit] = left[unit] - (count[unit] - 1) * std::max(1, s.units[unit].maxHP);
 		if(left[unit] <= 0)
 			standing &= ~bit(unit);
 	};
 	// BattleExchangeVariant::trackAttack for an attack out of the damage cache
 	auto strike = [&](int attacker, int target, bool shooting, bool isOur)
 	{
-		const auto damage = static_cast<int64_t>(perCreature[attacker][target] * countNow(attacker));
+		const auto damage = static_cast<int64_t>(perCreature[attacker][target] * count[attacker]);
 		const float gained = reduce(attacker, target, damage);
 		(isOur ? score.enemy : score.our) += gained;
 		hurt(target, damage);
@@ -941,7 +1119,7 @@ Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additio
 			--shots[attacker];
 		if(left[target] > 0 && retaliations[target] > 0 && !s.units[attacker].blocksRetaliation && !shooting)
 		{
-			const auto answer = static_cast<int64_t>(perCreature[target][attacker] * countNow(target));
+			const auto answer = static_cast<int64_t>(perCreature[target][attacker] * count[target]);
 			const float lost = reduce(target, attacker, answer);
 			(isOur ? score.our : score.enemy) += lost;
 			hurt(attacker, answer);
@@ -954,6 +1132,7 @@ Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additio
 	{
 		const bool movingTurn = exchangeTurn < turn;
 		const Order & queue = turnOrder[std::min(exchangeTurn, ORDER_TURNS - 1)];
+		bool idle = true;
 		for(int k = 0; k < queue.size; ++k)
 		{
 			const int attacker = queue.unit[k];
@@ -977,10 +1156,9 @@ Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additio
 				// the most rewarding target among those of the exchange; the attacker itself is
 				// spared in the first turn by enemies that do not get to it
 				const bool spareAttacker = !isOur && exchangeTurn == 0 && leader != me && !(reachingAttacker >> attacker & 1);
-				const int64_t count = countNow(attacker);
 				auto estimate = [&](int u)
 				{
-					return reduce(attacker, u, static_cast<int64_t>(perCreature[attacker][u] * count));
+					return reduce(attacker, u, static_cast<int64_t>(perCreature[attacker][u] * count[attacker]));
 				};
 				int best = -1;
 				float bestValue = 0;
@@ -1018,6 +1196,8 @@ Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additio
 				target = best;
 			}
 
+			idle = false;
+			const uint32_t before = standing;
 			if(canUseAp && attacker == me && target == ap.target)
 			{
 				// BattleExchangeVariant::trackAttack for the attack itself
@@ -1053,15 +1233,16 @@ Score Model::exchange(const Attack & ap, int turn, int variant, uint32_t additio
 			if(!shooting)
 				blockedShooters |= bit(target);
 			canUseAp = false;
-			removeDead(attackerQueue);
-			removeDead(oppositeQueue);
+			if(standing != before)
+			{
+				removeDead(attackerQueue);
+				removeDead(oppositeQueue);
+			}
 		}
+		if(idle && exchangeTurn >= ORDER_TURNS - 1 && !movingTurn)
+			break; // nobody finds anyone any more: the turns to come would be the same
 		// HypotheticBattle::nextRound: everybody can retaliate again
-		for(uint32_t rest = standing; rest; rest &= rest - 1)
-		{
-			const int u = lowest(rest);
-			retaliations[u] = s.units[u].retaliationsPerRound;
-		}
+		retaliations = roundRetaliations;
 	}
 
 	if(simulationTurns < totalTurns)
@@ -1210,7 +1391,7 @@ MoveTarget Model::findMove()
 					bypassCost[hex.toInt()] = static_cast<int8_t>(turnsToKill * speed[e]); // (the original keeps it in eight bits: a long fight wraps around, below zero means no way through)
 		}
 	}
-	walk(s.occupant, me, self.pos, dist, &pred, self.flying ? nullptr : &bypassCost);
+	walk(s.occupant, empty, me, self.pos, dist, &pred, self.flying ? nullptr : &bypassCost);
 
 	// (the original measures the allies' distance on the map of the active unit: only their width counts)
 	std::array<bool, 2> allyWidth = {false, false};
@@ -1294,12 +1475,19 @@ bool Model::blocksOwn(const BattleHex & position)
 	const int64_t activeDamage = minDamage(me);
 
 	Occupants moved = s.occupant;
+	Bits nobody = empty;
 	for(const auto & hex : battle::Unit::getHexes(self.pos, self.doubleWide, self.side))
 		if(hex.isValid() && moved[hex.toInt()] == me)
+		{
 			moved[hex.toInt()] = -1;
+			nobody.set(hex.toInt());
+		}
 	for(const auto & hex : battle::Unit::getHexes(position, self.doubleWide, self.side))
 		if(hex.isValid())
+		{
 			moved[hex.toInt()] = static_cast<int16_t>(me);
+			nobody.reset(hex.toInt());
+		}
 
 	Distances dist;
 	uint32_t first = 0;
@@ -1314,7 +1502,7 @@ bool Model::blocksOwn(const BattleHex & position)
 				continue;
 			const int64_t blockedDamage = minDamage(unit);
 			const float ratio = blockedDamage / static_cast<float>(blockedDamage + activeDamage + 0.01);
-			walk(moved, unit, s.units[unit].pos, dist, nullptr, nullptr);
+			walk(moved, nobody, unit, s.units[unit].pos, dist, nullptr, nullptr);
 			const int unitSpeed = speed[unit];
 			for(int h = 0; h < FIELD_SIZE; ++h)
 			{
@@ -1406,6 +1594,8 @@ SimAction Model::goTowards(const BattleHex & wanted)
 		return bestHex.isValid() ? moveOrAttack(bestHex) : defend;
 	}
 
+	Distances again;
+	walk(s.occupant, empty, me, self.pos, again, &myPredecessors, nullptr);
 	int current = wanted.toInt();
 	for(int guard = 0; guard < FIELD_SIZE; ++guard)
 	{

@@ -52,6 +52,11 @@ void AdventureAI::updateBuildPlan()
 	planner.days = smallWar ? params.smallAhead : war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
 	planner.ripeDay = war ? 1 : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
 	planner.endWeight = smallWar ? params.smallEnd : war ? 2 : 7;
+	if(smallWar && params.smallLong > 0 && today >= params.smallLongFrom)
+	{
+		planner.days = params.smallLong;
+		planner.endWeight = params.smallLongEnd;
+	}
 	planner.fade = 0;
 	if(war && !smallWar && params.warFade > 0)
 	{
@@ -274,7 +279,7 @@ void AdventureAI::updateBuildPlan()
 					if(!creature)
 						continue;
 					plan::Kind & kind = faction.kinds[level][grade];
-					kind.value = static_cast<float>(creature->getAIValue());
+					kind.value = static_cast<float>(params.worthPlan ? battleWorth(creature) : creature->getAIValue());
 					for(int r = 0; r < plan::RESOURCES; ++r)
 						kind.cost[r] = static_cast<float>(creature->getRecruitCost(GameResID(r)));
 					if(grade == 0)
@@ -374,6 +379,8 @@ void AdventureAI::updateBuildPlan()
 			// (only what a leader without spells or a realm without a tavern would miss; everything else comes when nothing better can be built)
 			if(!building.counts() && building.extra == 0 && town)
 				building.extra = static_cast<float>(building.id == BuildingID::TAVERN && !tavern ? params.planTavern : building.id == BuildingID::MAGES_GUILD_1 || building.id == BuildingID::TAVERN ? params.planExtra : 0.1 * params.planExtra);
+			if(params.planWalls > 0 && smallWar && town && building.id == BuildingID::CITADEL && town->getFactionID() == armyFaction())
+				building.extra = static_cast<float>(params.planWalls);
 		}
 	}
 
@@ -383,7 +390,7 @@ void AdventureAI::updateBuildPlan()
 	{
 		if(!army)
 			return;
-		state.army += static_cast<double>(army->getArmyStrength());
+		state.army += params.worthPlan ? armyWorth(*army) : static_cast<double>(army->getArmyStrength());
 		for(const auto & [slot, stack] : army->Slots())
 		{
 			if(!stack || !stack->getCreature())

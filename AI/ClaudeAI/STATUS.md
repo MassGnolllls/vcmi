@@ -1848,9 +1848,181 @@ nichts, weil die KI dann auch vor Harmlosem ausweicht; er ist Teil der großen A
   `foeHumans 1` nur gegen Spieler, die ein Mensch steuert: gegen Computergegner spielt K53 Zug für Zug wie f2, gegen einen Menschen wie f3. Diese Wahl fiel erst nach den Ergebnissen; die Wirkung gegen einen Menschen in ganzen Partien ist
   nicht gemessen.
 - **Nullkiller2 und FairAI, der Gegner spielt reihum alle neun Städte** (Reihe `p53b`, 54 Karten, 140 Tage): K53 (gegen Computergegner = f2) gewinnt 26 : 1 gegen Nullkiller2 + BattleAI (Ziel 25 von 27), 27 : 0 gegen Nullkiller2 + MMAI (Ziel 25) und 25 : 2 gegen
-  FairAI (Ziel 90 % der entschiedenen); K52 auf denselben 27 Starts gegen FairAI 27 : 0. Die Fassung mit der Vorsicht (f3, in Kraft gegen einen Menschen) spielte 51 dieser 54 Starts gegen Nullkiller2: 27 : 0 und 23 : 2.
+  FairAI (Ziel 90 % der entschiedenen); K52 auf denselben 27 Starts gegen FairAI 27 : 0. Die Fassung mit der Vorsicht (f3, in Kraft gegen einen Menschen) spielte 52 dieser 54 Starts gegen Nullkiller2: 27 : 0 und 23 : 2.
   Zug-für-Zug-Prüfung: n167 mit seinem eigenen Profil gleicht n166 mit den geprüften Werten auf S (drei Partien bis zum Ende, eine bis Tag 30), M (bis Tag 24) und L (bis Tag 12). In einer weiteren S-Partie liefen beide an Tag 5
   auseinander, weil VCMI die Ziele eines dreiköpfigen Angriffs (Cerberus) nach Speicheradressen ordnet; das hat mit der Fassung nichts zu tun.
+
+### Nach K53: Kampfwert, Wachen, Belagerungen, M (30.12.2026, nachmittags)
+
+#### Was Truppen in der Schlacht wert sind
+
+- **7.871 große Feldschlachten** zwischen Helden aus 8.738 eigenen Testpartien (`bigfights.py`; Verhältnis 0,4 bis 2,5, das kleinere Heer ab 3.000), ein logistisches Modell des Siegers aus Verhältnis, Attributen, Stufe, Moral, Glück und
+  Fertigkeiten (`typeworth2.py` je Kreatur, `statworth3.py` nach Eigenschaften). Der Tabellenwert (AI Value) sagt den Kampfwert schief voraus. Faktor auf die Tabelle, ± 0,04 bis 0,08: Cyclops 1,39, Orc Chieftain 1,19, Cyclops King 1,15,
+  Ogre und Orc 1,14, Ancient Behemoth, Behemoth und Ogre Mage 0,92, Roc und Thunderbird 0,89, Goblin 0,88, Wolf Rider 0,84, Raider 0,80, Hobgoblin 0,79.
+- **Formel**: Kampfwert = AI Value · e^(0,33 (Schütze − 0,25) + 0,06 (Stufe − 3,8) + 0,35 (ln(10 · Lebenspunkte / AI Value) + 0,3)), Fehler ± 0,03 | 0,01 | 0,04. Fliegen, Tempo, Schaden und „aufgewertet" bringen darüber hinaus nichts; der
+  kreuzvalidierte Verlust sinkt von 0,1942 auf 0,1730. Es ist ein Zusammenhang aus Partien, kein nachgestellter Beweis.
+- **Bauplan danach** (Schalter `worthPlan`, Labor `lab/planworthk3.cpp`, 52 Startlagen von S): an Tag 7, 10, 14 und 21 7, 4, 5 und 5 % mehr Kampfwert. Ob das Partien gewinnt, misst die große Abstimmung `t53`.
+- **In der Kampfsuche** (`fightWorth`, übrige Truppen nach Kampfwert gewogen): 107 nachgestellte Heldenduelle 48 : 47, Bilanz −0,034 ± 0,019. Verworfen und entfernt.
+
+#### Was Wachen kosten
+
+- 4.790 Kämpfe des Haupthelden (`guardexp.py`, `guardfit2.py`): Im Ganzen stimmt die Vorhersage (5,1 % des Heeres je Kampf), aber schwache Wachen kosten nur das 0,5- bis 0,7-Fache davon, starke das 1,3- bis 1,5-Fache. Die Skala, die im
+  Lauf einer Partie gelernt wird (`forecastCalib`), sagt über den nächsten Kampf fast nichts: Bei Skala 0,41 | 0,59 | 0,79 | 1,21 gingen 0,51 | 0,44 | 0,47 | 0,50 des simulierten Verlusts wirklich verloren.
+- Neue Formel (Schalter `lossModel`): Anteil = 0,36 · Verhältnis^1,25 · (simuliert + 0,006)^0,4, ohne Skala. Sie rückt die Höhe gerade; die Rangfolge der Kämpfe bleibt fast gleich (Korrelation 0,684 statt 0,677). Eine Bilanz des Helden obendrauf
+  senkt die Abweichung nur um 2 % und ist nicht gebaut.
+
+#### Niederlagen gegen einen Gegner nach Art des Nutzers
+
+- `rg4`, 6 der 23 verlorenen Partien Tag für Tag: ein Tag zu spät vor der Stadt des Gegners; der stärkere Gegner einen Tag außer Sicht und danach nicht mehr mitgerechnet; einzelne Wachkämpfe zum Vierfachen der Vorhersage (`disaster.py`: 52
+  Fälle in 47 von 214 Partien, meist schnelle Wachen; diese Partien bringen 0,52 statt 0,58 Punkte, zu holen ist also nur rund 0,01).
+- Dieser Gegner (30 % mehr Einkommen und Wuchs) hat an Tag 3 bis 7 10.400 bis 11.700 Truppen gegen 13.200 bis 14.500 bei uns und führt an Tag 9 19.000 bis 21.000 gegen 14.000 bis 14.700. Mit offener
+  Karte (Laborversuch `labt`, unsere Seite sieht ab Tag 1 alles) gewinnen wir auf denselben 54 Starts 30 statt 31 Partien: Den Gegner früher zu finden bringt mit den jetzigen Regeln nichts.
+
+- Wer gewinnt, hat an Tag 14 im Schnitt 2,8 Städte, der Verlierer 1,2 (`townsby.py`, 54 Partien; gegen K51 2,9 und 1,0). In den späten Niederlagen nimmt der Gegner an Tag 8 bis 13 die schwach besetzte zweite Stadt und hält danach 3 bis 5
+  Städte gegen eine.
+
+#### Der Bauplan nach Tag 21 auf S
+
+- **Fehler**: In `rg4_rrb` 48 stand von Tag 11 bis 33 jeden Tag „+6 Mess Hall" im Plan der einzigen Stadt, gebaut wurde nichts, Holz und Erz wurden jede Woche verkauft: 1.000 Gold am Tag bis zur Niederlage an Tag 34. Ab Tag 22 plant die KI
+  auf S neben einem starken Gegner täglich neu nur zehn Tage voraus (`warAhead`); City Hall und Capitol zahlen sich darin nie aus.
+- **Labor** (`lab/stall.cpp`: aufgezeichnete Zustände des Planers, Tag für Tag neu geplant und ausgeführt): 27 Zustände der Tage 11 bis 22, Änderung der Siegaussicht gegen den heutigen Plan: zehn Tage voraus −0,035 ± 0,005, 18 Tage
+  −0,010, 24 Tage +0,012 ± 0,004, 28 Tage +0,011. Fünf Zustände von Tag 22 im Krieg mit `warFade 14`: nach vier Wochen 4.300 statt 2.200 Gold am Tag und 7 % mehr Truppen, dazwischen bis zu 11 % weniger; +0,036 ± 0,012 bei 5 % Schlachten
+  am Tag, 0 bei 10 %.
+- **`warFade 14` gilt jetzt auch auf S** (auf M seit der Schlussprüfung unten, nicht auf L).
+
+#### Belagerungen, die wir führen
+
+- **Anlass** (`c53_bat` 38, M, Tag 7): 9.085 gegen 2.044 hinter einer Citadel, zwölf Runden Hin und Her im Turmfeuer, alles verloren. In 9.806 Testpartien (`blundercount.py`) stehen 10.940 Belagerungen mit mindestens doppelter Übermacht; 163
+  kosteten das halbe Heer oder mehr, 40 davon gingen verloren. Unser Verlust je Verhältnis auf M (128 Partien): 1,0 bis 1,3 0,41, 2 bis 3 0,23, 3 bis 5 0,19, 5 bis 10 0,08, darüber 0,04, zusammen rund 27.000 Truppen je Partie.
+- **Nachgestellt** (`blunderset.py`: `bl` = die 159 teuren, `bo` = 86 gewöhnliche; Verdächtige also, die Wiederholung kostet nur noch rund die Hälfte):
+
+| Fassung | Belagerungen | Verlust, alt → neu | Unterschied |
+|---|---|---|---|
+| zwölf statt zwei Runden vorausschauen (`siegeAhead 12`) | 132 | 0,508 → 0,545 | +0,036 ± 0,017 |
+| dazu gemeinsam zuschlagen (alle erst an den Rand der Reichweite) | 100 | 0,465 → 0,473 | +0,008 ± 0,017 |
+| MMAI führt den Angriff | 84 | 0,443 → 0,442 | −0,001 ± 0,023 |
+
+  Nichts davon trägt; Schalter entfernt. Was nach „hilft in langen Belagerungen" aussah, war Rückkehr zum Mittel: Bei denen, die mit der alten Fassung neun Runden und länger dauerten, −0,03 ± 0,03, bei denen, die mit der neuen so lange
+  dauerten, +0,10 ± 0,02.
+
+#### M: Schlussprüfung (`c53`, 43 frische Karten `rmc`, 140 Tage)
+
+| Fassung | Gegner | gewonnen | verloren | offen |
+|---|---|---|---|---|
+| K52 | FairAI | 33 | 5 | 5 |
+| neu | FairAI, dieselben Starts | 35 | 3 | 5 |
+| neu | Nullkiller2 + BattleAI | 39 | 2 | 2 |
+| neu | Nullkiller2 + MMAI | 19 | 2 | 1 |
+
+- **Neu** heißt: die vierzehn Werte `artOnly`, `rallyFree`, `courierAhead`, `reunite`, `reuniteLeast`, `rallyLead`, `massLead`, `leadSwitch`, `leadSwitchEdge`, `together` (Truppen, die fern vom Haupthelden stehen), `warFade`, `foreignAll` (Gold)
+  und `breakoutPress`, `wayOne` (eingesperrter Hauptheld). Vorher festgelegte Bedingung: gegen FairAI mindestens so viele Punkte wie K52 auf denselben Starts, 39 von 43 und 16 von 22 gegen Nullkiller2, keine Fehler in den Protokollen. Erfüllt.
+  Ziele: FairAI 85 % der entschiedenen Partien (erreicht), BattleAI 40 Siege (39), MMAI 20 (19).
+- **Niederlagen**: 38 BattleAI: Der Hauptheld war unterwegs, als an Tag 4 die einzige Stadt fiel, dann die Belagerung oben. 27 FairAI: Hauptheld an Tag 2 mit 6.958 gegen 7.902 angegriffen. 4 FairAI: an Tag 33 bis 36 30.856 Truppen an Wachen
+  verloren. 40 MMAI: Heimatstadt an Tag 12 verloren und 45 Tage mit 1.000 Einkommen gespielt, weil der Hauptheld die letzte, fast leere Stadt bewachte, statt die Heimat zurückzuholen, als er doppelt so stark war. 76 MMAI: Hauptheld von Tag
+  10 bis 43 hinter Dread Knights (195.000) eingesperrt. 39 FairAI und 66 BattleAI: ohne neuen Befund.
+- **Was als Nächstes zählt**: Der Hauptheld führt an Tag 28 | 42 | 70 nur 63 | 58 | 46 % aller Truppen, der des Gegners 76 | 70 | 65 % (109 Partien, Median). Und an 5,8 Tagen je gewonnener Partie ist er mindestens 1,3-mal so stark wie der
+  stärkste Held des Gegners und kennt eine Stadt, findet aber keinen Weg (`noway.py`; in 12 von 45 Partien acht Tage und mehr): meist würde ein Castle mit dem Haupthelden des Gegners darin mehr als das halbe Heer kosten (`siegeMost`),
+  sonst verschließt eine einzige sehr starke Wache alles (`nowaywhy.py`).
+
+#### Geprüft und nicht übernommen
+
+- **Truppen erst zum Montag kaufen** (`lab/planvisit.cpp`, 13 Startlagen): an Tag 8 gleich viele, an Tag 15 24.700 | 23.300 | 22.600 je nach Anteil 0 | 0,5 | 1. Ob der Hauptheld an Tag 9 den neuen Wuchs hat, ist kein klarer Hebel
+  (`mondayworth.py`, 858 Partien: +0,06 ± 0,04 ohne Starteffekt, −0,09 ± 0,04 innerhalb desselben Starts).
+
+#### Rechenzeit der Kampfsuche
+
+- **Profil einer S-Partie** (`lab/prof.c`, Stichproben der Rechenzeit): 42 % steckten im Modell der Wachen (`guardAction`, dem Nachbau der Regeln von VCMIs BattleAI), 12 % in der übrigen Suche, 28 % im Zug auf der Abenteuerkarte.
+- **Umbau ohne geänderte Entscheidungen**: Felder als Bits (`HexTables.h`), die Reichweite einer Einheit nach einem, zwei, drei … Zügen als Feldmengen statt als Entfernungen, bereits gespielte Schlagabtausche und Schadensrechnungen werden
+  gemerkt, die Plätze, von denen aus eine Einheit eine andere schlagen kann, stehen in einer Tabelle.
+- **Geprüft**: altes und neues Modell nebeneinander in acht Partien, in 500.000 Aufrufen immer derselbe Zug (jeder 50. samt allen Zwischenwerten); danach zwanzig ganze Partien Zeile für Zeile gleich, darunter elf zufällig gezogene der laufenden Abstimmung. Eine S-Partie braucht damit 40 % weniger Rechenzeit (3.730 → 2.254 Stichproben).
+
+#### Was früh über S-Partien entscheidet
+
+- **Siegaussicht aus dem Stand eines Tages** (`vday.py`, 6.767 S-Partien, 16 Größen beider Seiten): erklärter Anteil des Ausgangs an Tag 8 30 %, Tag 10 42 %, Tag 14 56 %, Tag 17 65 %, Tag 20 79 %. Am stärksten zählen alle Truppen zusammen
+  und das Einkommen, dann Angriff und Verteidigung des Haupthelden; ihr Anteil beim Haupthelden zählt wenig, jeder weitere Held eher negativ.
+- **Tag für Tag gegen K51** (`lx5`, 642 Partien, wir | K51): Hauptheer Tag 4 11.098 | 12.315, Tag 7 9.904 | 11.724, Tag 9 15.496 | 17.221, Tag 14 16.794 | 16.969. An Wachen verloren bis Tag 7 3.753 | 1.800. Einkommen Tag 5 1.460 | 1.116,
+  Tag 14 1.999 | 1.836. Zwei Städte schon an Tag 4 in 49 | 4,5 % der Partien. Die schwache Phase sind also die Tage 5 bis 10: 13 bis 18 % weniger Heer, bezahlt mit frühem Einkommen.
+- **Frühe Niederlagen**: An Tag 2 bis 4 wird unser Hauptheld 65-mal im Freien angegriffen und gewinnt nur 23 % (0,80-fache Stärke). In den vier Tagen davor hatte er 2.203 Truppen an Wachen verloren, K51 323; mit ihnen stünde es 0,96. In 45 von
+  1.267 Nächten nach einem Kampf gegen eine Wegwache griff ein großes Heer an, alle 45 Kämpfe gingen verloren (`doors.py`). Die Tageszeit des Wachkampfs ändert daran nichts.
+- **Was ein Wachkampf wert ist** (`guardpay.py`, 2.447 Partien, Fassungen auf demselben Start verglichen): an Tag 1 bis 3 +0,023 ± 0,013 Siegaussicht je Kampf und −0,039 ± 0,011 je 1.000 verlorene Truppen; früh lohnt ein Kampf also bis rund 600
+  Truppen Verlust. In Partien ohne frühes Treffen kosten 1.000 Truppen nur halb so viel (−0,021).
+- **Neue Schalter dagegen**: `lossDays` (der Verlust an einer Wache zählt für den Haupthelden als verlorene Tage), `clashLoss` (ist ein ebenbürtiger Gegner nah, keine Wachen über diesem Anteil des Heeres), `foeBeaten 3` (ein geschlagener Gegner
+  wächst in unserer Annahme erst mit dem nächsten Montag wieder), `lossWeek1` (Preis der Verluste in Woche 1). Ihr Wert steht in der Abstimmung unten.
+- **Untätige Tage** (`glitch.py`, `hiding.py`): Der Hauptheld wartet an 4,4 % der Abende vor einem stärkeren Gegner in der Stadt, an 1,6 % zu Unrecht. Kein großer Hebel.
+
+#### Werte nur für kleine Karten
+
+- Ein Profilabschnitt mit negativer Zahl gilt bis zu dieser Kartenbreite: `"-71"` also nur für S. So bleiben M und L von den S-Werten unberührt.
+
+#### Der Bauplan auf M: nahe am Besten
+
+- **Labor** (`lab/stall.cpp`, 56 aufgezeichnete Zustände der Tage 1, 8 und 15 aus zwölf M-Partien, 2 % Schlachten am Tag): Bisher zählt das Heer an Tag d mit d/42 (`planRipe 42`). Mit `planRipe 21` stehen von Tag 1 aus an Tag 8 49 %, an Tag 11 26 %
+  mehr Truppen, danach gleich viele (−3 % nach vier Wochen): +0,006 bis +0,014 Siegaussicht. `planRipe 60`, 49 Tage und Endgewicht 21 sind gleich gut oder schlechter. Kein eigener Test, `planRipe` läuft in der Abstimmung für M mit.
+
+#### Der Bauplan auf S: ab Tag 6 weiter voraus (`smallLong`)
+
+- **Befund**: Auf S plant die KI bis Tag 21 vierzehn Tage voraus (`smallAhead`). Weiter reicht der Blick nicht, also lohnt sich City Hall kaum; im Labor bleibt das Einkommen vier Wochen lang bei 600 bis 1.000 Gold am Tag.
+- **Wie oft entschieden wird** (`hazard.py`, 2.504 S-Partien): An jedem der Tage 3 bis 21 haben 5 bis 10 % der noch offenen Partien ihre erste große Schlacht, im Mittel 7 %; auf M (151 Partien) in den ersten drei Wochen 1 bis 2 %.
+- **Labor** (`lab/stall.cpp`, je 13 bis 16 aufgezeichnete Zustände der Tage 4 | 6 | 8 | 11, 7 % Schlachten am Tag): 28 Tage voraus ab Tag 6 mit Endgewicht 0 ist +0,028 | +0,048 | +0,029 | −0,006 Siegaussicht wert (je ± 0,01 bis 0,02). An Tag 8 bis 11
+  fehlen 0 bis 5 % der Truppen, nach vier Wochen sind es 9 bis 16 % mehr bei anderthalbfachem Einkommen. Schon ab Tag 5 und mit Endgewicht 7 ist im Mittel gleich viel wert, kostet aber an Tag 9 bis 12 10 bis 14 % der Truppen, also gerade dann, wenn ein Mensch angreift.
+- **Schalter** `smallLong`, `smallLongFrom`, `smallLongEnd`: so viele Tage voraus, ab welchem Tag, Gewicht des letzten Tages.
+- **In Partien** (`lp2`, 214 Partien direkt gegen die alte Fassung, bis Tag 42): 0,508 ± 0,021. Vorher festgelegt war: ab 0,50 angenommen. Ein messbarer Gewinn ist das nicht, nur kein Schaden.
+
+#### Große Abstimmung auf S (`t53`, `t53s`)
+
+- **Aufbau**: 321 bis 399 Zahlen und Regeln zugleich zufällig verstellt, 413 Zeilen gegen feste Gegner (K51, K52, der Rampart-Gegner), danach 1.024 Zeilen Variante gegen ihr Spiegelbild, beide Plätze, 21 Tage. Eine Partie der zweiten Art sagt viermal so viel aus wie
+  eine der ersten (Rauschen je Zeile 0,29 statt 0,54). Auswertung `ebtune.py` (gemeinsame Ausgleichsrechnung, jede Gruppe für sich geschrumpft), dazu ein ruhigeres Maß aus dem Stand der Tage 8, 12 und 16 (`stateidx.py`).
+- **Zahlen**: nicht von Zufall zu unterscheiden (z-Werte 0,89 und 0,96 breit). Keine wurde verstellt.
+- **Regeln**: etwas breiter als Zufall (1,15 in beiden Maßen). Geschätzte Wirkung auf die Siegaussicht (± 0,009): `worthPlan` +0,033, `planLeave 40` +0,030, `together 15` +0,019, `guardWeek 0.2` und `foreignAll` +0,018, `battleMemory 2` +0,017, `artKeep` und
+  `guardKinds 1` +0,016, `townLearning` +0,015, `dwellingTownGrowth` mit `dwellingEarly` +0,013; dazu mit kleinerem Beleg `simAfterHit`, `seekTowns`, `fetchByShare`, `towerView`. `planLeave 40` (das Heer von Tag 1 zählt im Bauplan so, als käme es 40 Tage lang
+  zum Einsatz, denn der Hauptheld geht an diesem Tag mit allem, was da ist) bringt 8 % mehr Truppen an Tag 5 und 8, 13 % an Tag 12 und 6 bis 9 % mehr Einkommen.
+- **Regeln der alten Fassung**: 70 wurden in einem Viertel der Zeilen zurückgenommen, keine erreichte die Schwelle zum Streichen.
+
+#### Höchstens 20 % des Heeres je Woche an Wachen (`guardWeek 0.2`)
+
+- **Anlass** (Frage des Nutzers): Die KI verliert einen großen Teil des Heeres an Wachen und wird dann geschlagen. Nachgezählt auf S gegen K51 (`creeps.py`): bis Tag 8 K52 3.928 Truppen, K53 4.030, je gut ein Viertel des Heeres.
+- **Regel**: Der Hauptheld nimmt keine Wache an, mit der seine Verluste an Wachen in dieser Woche über 20 % des Heeres stiegen. Sie spart bis Tag 8 570 ± 54 Truppen, Partien mit über 30 % Verlust werden um 9 Punkte seltener. In der nachgespielten Partie unten sind es bis
+  Tag 8 2.827 statt 5.087.
+- **Vier weitere Vorsichtsregeln** (`lossDays 10`, `clashLoss 0.05`, `lossAversion 1.35`, `lossFit 0.64`) sparen je 270 bis 500, kosten aber gegen den Rampart-Gegner 0,086 ± 0,044 und bleiben aus.
+
+#### K54 auf S gegen K53 (`v54`, `v54_r*`)
+
+| Reihe | K53 | K54 | mit den vier Vorsichtsregeln |
+|---|---|---|---|
+| direkt gegen K53, 106 frische Karten, beide Plätze | 0,500 | 0,628 ± 0,024 | 0,618 ± 0,025 |
+| gegen den Rampart-Gegner, 107 Starts | 0,579 ± 0,044 | 0,635 ± 0,043 | 0,549 ± 0,045 |
+
+  Gezählt sind Siege 1, Niederlagen 0, offene Partien an Tag 21 mit der Siegaussicht aus `vday.json`. Entschieden waren bis dahin nur 13 : 7 und 11 : 0.
+
+#### Testpartien enden, wenn sie entschieden sind (`--arena-stop`)
+
+- Der Testclient liest Gewichte je Tag (dieselben wie `vday.json`) und beendet eine Partie, sobald die Siegaussicht einer Seite 95 % übersteigt. Eine Partie, die sonst bis Tag 21 läuft, endet so im Mittel an Tag 12 bis 13 statt an Tag 18. Der Läufer schreibt die Gewichte je Partie (`run_tournament.py --stop-model`).
+
+#### Die Partie vom 30.12. nachgespielt: ab wann verloren, was hätte gewonnen
+
+- **Aufbau**: rund 600 Partien ab vier Zeitpunkten (Tag 1 auf der aus der Startzahl wieder erzeugten Karte, dazu die Abende der Tage 6, 7 und 8). Das Heer des Menschen führt K53 mit fester Kampfregel (`playRule 8`: steht um die Schützen, verteidigt sofort), geht an
+  Tag 7 heim und sammelt am Montag den Wochenwuchs ein. Laborschalter für unsere Seite (nicht im Code): bis Tag N zu Hause bleiben (nur Wege, von denen der Hauptheld abends zurück ist, und Angriffe auf Helden in Reichweite), Mauern zuerst, sofort angreifen.
+
+| Ausgangspunkt | Vorgehen | gewonnen | verloren | offen | Siegaussicht |
+|---|---|---|---|---|---|
+| Tag 1 | K52 | 20 | 28 | 2 | 0,44 ± 0,07 |
+| Tag 1 | K53 | 9 | 20 | 1 | 0,32 ± 0,08 |
+| Tag 1 | K54 | 24 | 23 | 3 | 0,51 ± 0,07 |
+| Tag 1 | K54, bis Tag 21 nahe der Stadt | 31 | 17 | 2 | 0,64 ± 0,07 |
+| Abend von Tag 6 | K52 | 0 | 15 | 1 | 0,04 ± 0,04 |
+| Abend von Tag 6 | K52, zu Hause oder sofortiger Angriff | 0 | 36 | 0 | 0,00 |
+| Abend von Tag 6 | K53, bis Tag 21 zu Hause | 5 | 25 | 0 | 0,17 ± 0,07 |
+| Abend von Tag 6 | K54 | 7 | 16 | 1 | 0,32 ± 0,09 |
+| Abend von Tag 6 | K54, bis Tag 21 zu Hause | 14 | 1 | 9 | 0,79 ± 0,06 |
+| Abend von Tag 7 | neun Vorgehensweisen | 8 | 103 | 9 | 0,10 |
+| Tag 8, nach der Schlacht | drei Vorgehensweisen | 0 | 30 | 0 | 0,00 |
+
+- **Was K54 zu Hause besser macht**: 594 statt 2.238 Truppen an Wachen verloren (Tag 6 bis 8), an Tag 14 28.900 Truppen gegen 23.000 (K52 20.200 gegen 23.300). Dann greift sie selbst an, im Mittel an Tag 20 mit 1,3-facher Stärke.
+- **Große Schlachten gegen dieses Heer** (30 bis 44 Grand Elves unter Ivor mit Expert Archery): Als Angreifer gewinnen wir bei 0,8- bis 1,0-facher Stärke 12 % (48 Schlachten), bis 1,2-facher 30 % (69), bis 1,4-facher 68 % (50), darüber 61 von 62. Angegriffen gewinnen
+  wir bei 0,8- bis 1,2-facher Stärke 9 % (164).
+- **Die Vorhersage ist gegen Schützen zu rosig** (`duelforecast2.py`, 510 Angriffe unseres Haupthelden aus den `v54`-Partien): Anteil des Heeres, der verloren geht, vorhergesagt | wirklich: unter 25 % Schützen beim Gegner 0,38 | 0,38 gegen den
+  Rampart-Gegner und 0,39 | 0,52 gegen K53, 25 bis 45 % 0,34 | 0,49 und 0,40 | 0,46, ab 45 % 0,37 | 0,66 und 0,37 | 0,53. Sie lässt den Gegner immer auf uns zukommen und kennt seine Sekundärfertigkeiten nicht. Schalter `duelStand` (in Arbeit): die Schlacht auch
+  gegen einen Gegner durchspielen, der stehen bleibt und schießt, das schlechtere Ergebnis zählt.
 
 ### Offen nach K52
 

@@ -434,9 +434,25 @@
 	"uniteStay" : 1.0,
 	"uniteStayNear" : 1,
 
-	// --- 10. What the size of the map changes: every section holds from that width on (72: medium maps and larger).
+	// --- 10. What the size of the map changes: every section holds from that width on (72: medium maps and larger), one with a
+	//         negative width up to it (-71: small maps only).
 	"sizes" :
 	{
+		// small maps only (package K54, 30.12.2026). Found in 2,048 games of variants against each other, confirmed on 106 fresh maps
+		// against package K53 (.63 of the points) and on 107 starts against an enemy that stands and shoots (.64 against K53's .58):
+		//       - troops for the main hero on the first day before buildings that pay later (planLeave), bought by what they are worth in
+		//         battle, not by the table (worthPlan)
+		//       - map guards cost the main hero no more than a fifth of its army in a week (guardWeek); what is known of each kind of guard
+		//         counts (guardKinds)
+		//       - the build plan: from day 6 on 28 days ahead, and after day 21 the war fades from it slowly (smallLong, warFade)
+		//       - the rest as on medium maps or small repairs: couriers, artifacts, schools in towns, dwellings, what a hero remembers of a battle
+		"-71" :
+		{
+			"artKeep" : 1, "battleMemory" : 2, "dwellingEarly" : 1, "dwellingTownGrowth" : 1, "fetchByShare" : 1, "foreignAll" : 1,
+			"guardKinds" : 1, "guardWeek" : 0.2, "planLeave" : 40.0, "seekTowns" : 1, "simAfterHit" : 1, "smallLong" : 28,
+			"smallLongEnd" : 0, "smallLongFrom" : 6, "together" : 15, "towerView" : 1.0, "townLearning" : 1, "warFade" : 14,
+			"worthPlan" : 1
+		},
 		// Medium maps. The enemy's home lies four to six days away there (3.5 was the limit for a march on it), and the main hero does not
 		// spend a night on its way where an enemy hero 1.1 times as strong can reach it: 5 main armies lost in 43 games, before
 		// it was 35 in 66
@@ -479,11 +495,45 @@
 			//        - the build plan: what no building needs is sold on every map; how far ahead it looks on larger maps
 			"planSell" : 2,
 			"planDays" : 42,
-			"planRipe" : 42
+			"planRipe" : 42,
+			//        - troops far from the main hero: a courier waits for what grows at the turn of the week (3 days ahead); smaller
+			//          loads join the main army; an army on the way that is stronger than the main hero's leads from now on, or after
+			//          two days without a safe way; what waits near the main hero counts for its safety
+			"courierAhead" : 3,
+			"reunite" : 0.1,
+			"reuniteLeast" : 3000,
+			"rallyLead" : 1.2,
+			"massLead" : 1.2,
+			"leadSwitch" : 2,
+			"leadSwitchEdge" : 1.1,
+			"together" : 15,
+			//        - gold: at war the plan looks three times as far ahead, a day counting less the farther it lies; no dwellings and
+			//          walls in a second town of another faction before the first one has its Capitol
+			"warFade" : 14,
+			"foreignAll" : 1,
+			//        - a main hero shut in: after five days of searching it pays more for the way out that most likely leads on; from day
+			//          21 on one of the ways we know has to lead on
+			"breakoutPress" : 5,
+			"wayOne" : 21
+			//          These twelve on 43 fresh maps against FairAI: 35 won, 3 lost, 5 open (package K52 on the same maps: 33, 5, 5);
+			//          39 of 43 won against BattleAI
 		},
 		// Large maps
 		"108" :
 		{
+			//        - tested on medium maps only (the twelve values at the end of the section above): as in package K52 here
+			"courierAhead" : 0,
+			"rallyLead" : 0,
+			"massLead" : 1.5,
+			"leadSwitch" : 3,
+			"leadSwitchEdge" : 1.5,
+			"reunite" : 0.25,
+			"reuniteLeast" : 10000,
+			"together" : 0,
+			"warFade" : 0,
+			"foreignAll" : 0,
+			"breakoutPress" : 0,
+			"wayOne" : 0,
 			//        - ways out: a door has a guard at both ends
 			"farGuard" : 1,
 			//        - the main hero's time: land that scouts can look at is left to them; one twice as strong as any enemy hero does
