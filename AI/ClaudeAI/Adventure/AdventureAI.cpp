@@ -979,6 +979,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("planHall", planHall);
 	read("hirePlan", hirePlan);
 	read("planForeign", planForeign);
+	read("foreignAll", foreignAll);
 	read("uniteDetour", uniteDetour);
 	read("uniteCalm", uniteCalm);
 	read("uniteBudget", uniteBudget);
@@ -29089,7 +29090,7 @@ void AdventureAI::manageTowns(bool endOfTurn)
 		sellByPlan();
 	}
 	int64_t homeGold = 0; // (planForeign) what the troops of the main army's own kind will cost until the next growth day, less the income
-	const FactionID homeFaction = params.planForeign > 0 && smallMapNow() ? armyFaction() : FactionID(FactionID::NONE);
+	const FactionID homeFaction = params.planForeign > 0 && (params.foreignAll || smallMapNow()) ? armyFaction() : FactionID(FactionID::NONE);
 	if(homeFaction.hasValue())
 	{
 		std::stable_partition(buildOrder.begin(), buildOrder.end(), [&](const CGTownInstance * town) { return town->getFactionID() == homeFaction; });

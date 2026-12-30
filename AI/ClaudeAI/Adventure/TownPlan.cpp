@@ -353,7 +353,7 @@ void AdventureAI::updateBuildPlan()
 	// ---- what a building is worth besides growth and income (a guild for our leader, a smith): the old measure, in army value
 	// (planTavern) the first tavern: two heroes with their troops on the first day instead of the third or fourth
 	const auto ours = perception.ownTowns();
-	if(params.planForeign > 0 && params.planForeign < 1 && small)
+	if(params.planForeign > 0 && params.planForeign < 1 && (small || params.foreignAll))
 	{
 		// (planForeign) the troops of another faction find no stack of their kind with the main hero: they fill places or stay at home
 		const FactionID home = armyFaction();
