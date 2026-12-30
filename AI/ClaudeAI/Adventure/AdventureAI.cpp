@@ -642,6 +642,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("uniteBase", uniteBase);
 	read("foeWeek", foeWeek);
 	read("foeJoin", foeJoin);
+	read("foeWeekBlind", foeWeekBlind);
 	read("foeGarrison", foeGarrison);
 	read("uniteWeek", uniteWeek);
 	read("townFirst", townFirst);
@@ -789,6 +790,15 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("duelSpells", duelSpells);
 	read("spellForce", spellForce);
 	read("duelFoe", duelFoe);
+	read("playRule", playRule);
+	read("fieldSearch", fieldSearch);
+	read("fieldLeast", fieldLeast);
+	read("fieldShooters", fieldShooters);
+	read("fieldDoubt", fieldDoubt);
+	read("fieldSweeps", fieldSweeps);
+	read("fieldTop", fieldTop);
+	read("fieldBudget", fieldBudget);
+	read("fieldRules", fieldRules);
 	read("duelEarly", duelEarly);
 	read("duelThink", duelThink);
 	read("duelSamples", duelSamples);
@@ -8520,15 +8530,27 @@ void AdventureAI::gatherThreats()
 			if(town.type == Obj::TOWN && isEnemy(town.owner) && town.army && today - town.lastSeenDay <= 3
 				&& std::none_of(known.begin(), known.end(), [&town = town](const auto & other) { return other.second.type == Obj::HERO && sameArmyShown(town, other.second); }))
 				garrisons[id] = observedDanger(town);
+	// the owner of an enemy hero and what its skills add, also of one out of sight (vanished)
+	const auto whose = [&](const Threat & t) -> std::pair<PlayerColor, double>
+	{
+		if(const auto object = known.find(t.hero); object != known.end())
+			return {object->second.owner, heroFactor(object->second)};
+		for(const auto & [type, seen] : enemySightings)
+			if(params.foeWeekBlind && seen.id == t.hero && seen.owner.isValidPlayer())
+				return {seen.owner, seen.factor};
+		return {PlayerColor::NEUTRAL, 1.0};
+	};
+	std::map<PlayerColor, double> strongest; // (foeWeekBlind) the hero that would lead what grows
+	for(const Threat & t : threats)
+		strongest[whose(t).first] = std::max(strongest[whose(t).first], t.strength);
 	std::vector<double> joined(threats.size(), 0.0);
 	if(params.foeJoin)
 		for(size_t i = 0; i < threats.size(); ++i)
 			for(const Threat & other : threats)
 			{
 				const Threat & t = threats[i];
-				const auto one = known.find(t.hero);
-				const auto two = known.find(other.hero);
-				if(other.hero != t.hero && t.age <= 2 && other.age <= 2 && one != known.end() && two != known.end() && one->second.owner == two->second.owner
+				const PlayerColor owner = whose(t).first;
+				if(other.hero != t.hero && t.age <= 2 && other.age <= 2 && owner.isValidPlayer() && owner == whose(other).first
 					&& enemyDistance(other.hero, other.pos, other.strength, t.pos, other.radius) <= other.radius)
 					joined[i] += other.strength;
 			}
@@ -8537,10 +8559,9 @@ void AdventureAI::gatherThreats()
 	for(size_t i = 0; i < threats.size(); ++i)
 	{
 		Threat & t = threats[i];
-		const auto object = known.find(t.hero);
-		if(object == known.end() || t.age > 2)
+		const auto [owner, factor] = whose(t);
+		if(!owner.isValidPlayer() || t.age > 2)
 			continue;
-		const PlayerColor owner = object->second.owner;
 		const double alone = t.strength;
 		t.strength += joined[i];
 		t.friends = joined[i];
@@ -8549,12 +8570,13 @@ void AdventureAI::gatherThreats()
 		const bool newWeek = params.foeWeek > 0 && weekGrowth > 0 && turn > 1 && turn % 7 == 1;
 		if(newWeek || !garrisons.empty())
 		{
-			const double factor = heroFactor(object->second);
 			double inTown = 0;
+			bool homeKnown = false;
 			for(const auto & [id, town] : known)
 			{
 				if(town.type != Obj::TOWN || (town.owner != owner && town.owner != me))
 					continue;
+				homeKnown = homeKnown || town.owner == owner;
 				const auto held = garrisons.find(id);
 				const double fresh = factor * ((newWeek ? params.foeWeek * weekGrowth : 0.0) + (held != garrisons.end() && town.owner == owner ? held->second : 0.0));
 				if(fresh <= 0)
@@ -8583,6 +8605,8 @@ void AdventureAI::gatherThreats()
 					after.through = town.visitablePos;
 				more.push_back(after);
 			}
+			if(params.foeWeekBlind && newWeek && !homeKnown && alone >= strongest[owner])
+				inTown = factor * params.foeWeek * weekGrowth;
 			if(inTown > 0)
 			{
 				t.strength += inTown;
@@ -8849,6 +8873,7 @@ void AdventureAI::updateThreats()
 			auto & sighting = enemySightings[object.subtype.getNum()];
 			sighting.reach = t.reach;
 			sighting.id = id;
+			sighting.owner = object.owner;
 		}
 		if(params.enemyMobility)
 		{
@@ -19154,7 +19179,8 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 				// the town cannot hold on its own against what can reach it: the main hero should stand guard
 				value += (params.townKeep ? 2.0 * params.enemyTownValue * (1.0 + std::min(today, 140) / 28.0) : params.townDefenceValue) * townNeed(town, hero);
 			}
-			else if(enemySeenNear(town->visitablePos(), 3, 20))
+			else if(enemySeenNear(town->visitablePos(), 3, 20)
+				&& !(params.dayTrip >= 2 && isMain(hero) && std::ranges::any_of(races, [&](const TownRace & race) { return race.town == town->id; })))
 				value += 2500; // enemies seen near the town: the main hero should stand guard
 			return value > 300 ? value : 0;
 		}

@@ -2608,6 +2608,214 @@ BattleHex SimState::rallyHex(int unit) const
 	return best;
 }
 
+bool SimState::huntAction(int unit, SimAction & out) const
+{
+	const auto & u = units[unit];
+	if(!u.canMove)
+		return false;
+	const auto & field = hexes();
+	const int n = static_cast<int>(units.size());
+	std::array<int8_t, FIELD_SIZE> dist;
+	reachable(unit, dist);
+	const auto crowd = [&](const BattleHex & at, int but)
+	{
+		int near = 0;
+		for(int k = 0; k < n; ++k)
+			near += k != but && units[k].alive() && units[k].side != u.side && adjacent(unit, at, k);
+		return near;
+	};
+
+	// whom: the one that shoots hardest; one that somebody of ours holds already counts half
+	int prey = -1;
+	double preyWorth = 0;
+	int struck = -1;
+	double struckWorth = 0;
+	BattleHex struckFrom;
+	for(int i = 0; i < n; ++i)
+	{
+		const auto & e = units[i];
+		if(!e.alive() || e.side == u.side || !e.shooter || e.shots <= 0 || !e.pos.isAvailable())
+			continue;
+		const double worth = e.remainingValue() * (isBlocked(i) && !adjacent(unit, u.pos, i) ? 0.5 : 1.0);
+		if(worth > preyWorth)
+		{
+			preyWorth = worth;
+			prey = i;
+		}
+		if(worth <= struckWorth)
+			continue;
+		int bestRank = std::numeric_limits<int>::max();
+		for(int h = 0; h < FIELD_SIZE; ++h)
+		{
+			if(dist[h] < 0 || !adjacent(unit, BattleHex(h), i) || (h != u.pos.toInt() && stoppedAt(unit, BattleHex(h))))
+				continue;
+			const int rank = crowd(BattleHex(h), i) * 64 + dist[h];
+			if(rank < bestRank)
+			{
+				bestRank = rank;
+				struck = i;
+				struckWorth = worth;
+				struckFrom = BattleHex(h);
+			}
+		}
+	}
+	if(struck >= 0)
+	{
+		out = {SimActionType::ATTACK, struck, struckFrom};
+		return true;
+	}
+	if(prey < 0)
+		return false;
+
+	const auto turnsToKill = [&](int e)
+	{
+		const double blow = std::max(1.0, static_cast<double>(damage->melee(unit, e)) * u.count * u.meleeAttacks);
+		return std::clamp(static_cast<int>(std::ceil(units[e].totalHP() / blow)), 1, 6);
+	};
+	const auto best = [&](const auto & left)
+	{
+		int to = u.pos.toInt();
+		for(int h = 0; h < FIELD_SIZE; ++h)
+			if(dist[h] >= 0 && left(h) < left(to))
+				to = h;
+		return to;
+	};
+	int to = -1;
+	int blocker = -1;
+	if(u.flying)
+	{
+		// a free place next to it, with as few of its friends around as possible; without any, whoever dies first makes room
+		int place = -1;
+		int bestRank = std::numeric_limits<int>::max();
+		for(int h = 0; h < FIELD_SIZE; ++h)
+		{
+			if(!adjacent(unit, BattleHex(h), prey) || !canStand(unit, BattleHex(h)))
+				continue;
+			const int rank = 4 * crowd(BattleHex(h), prey) + field.distance[u.pos.toInt()][h];
+			if(rank < bestRank)
+			{
+				bestRank = rank;
+				place = h;
+			}
+		}
+		if(place < 0)
+		{
+			for(int i = 0; i < n; ++i)
+				if(units[i].alive() && units[i].side != u.side && i != prey && units[i].pos.isAvailable() && adjacent(prey, units[prey].pos, i)
+					&& (blocker < 0 || turnsToKill(i) < turnsToKill(blocker)))
+					blocker = i;
+			if(blocker < 0)
+				return false;
+			place = units[blocker].pos.toInt();
+		}
+		to = best([&](int h) { return static_cast<int>(field.distance[h][place]); });
+	}
+	else
+	{
+		// on foot: a step costs one, a step onto one of ours two, onto an enemy the turns it takes to cut it down
+		std::array<int16_t, FIELD_SIZE> cost;
+		std::array<int16_t, FIELD_SIZE> away;
+		const auto & second = field.tail[u.side == BattleSide::DEFENDER ? 1 : 0];
+		const int turn = std::max(1, u.speed);
+		std::array<int16_t, 64> toll;
+		for(int i = 0; i < std::min<int>(n, toll.size()); ++i)
+			toll[i] = static_cast<int16_t>(i == unit ? 1 : units[i].side == u.side ? 2 : std::min(30, turn * turnsToKill(i)));
+		for(int h = 0; h < FIELD_SIZE; ++h)
+		{
+			const int who = occupant[h];
+			cost[h] = static_cast<int16_t>(!field.available[h] || who == -2 || who >= static_cast<int>(toll.size()) ? -1 : who < 0 ? 1 : toll[who]);
+			if(cost[h] > 0 && stoppers.test(h))
+				cost[h] = static_cast<int16_t>(std::min(30, cost[h] + turn));
+		}
+		const auto step = [&](int h) { return !u.doubleWide || second[h] < 0 ? cost[h] : cost[h] < 0 || cost[second[h]] < 0 ? static_cast<int16_t>(-1) : std::max(cost[h], cost[second[h]]); };
+		away.fill(std::numeric_limits<int16_t>::max());
+		static thread_local std::array<std::vector<int16_t>, 32> buckets;
+		for(auto & bucket : buckets)
+			bucket.clear();
+		for(const auto & h : battle::Unit::getHexes(units[prey].pos, units[prey].doubleWide, units[prey].side))
+			if(h.isAvailable())
+			{
+				away[h.toInt()] = 0;
+				buckets[0].push_back(static_cast<int16_t>(h.toInt()));
+			}
+		int idle = 0;
+		for(int d = 0; idle < static_cast<int>(buckets.size()) && d < 1000; ++d)
+		{
+			auto & bucket = buckets[d % buckets.size()];
+			idle = bucket.empty() ? idle + 1 : 0;
+			for(size_t k = 0; k < bucket.size(); ++k)
+			{
+				const int cur = bucket[k];
+				if(away[cur] != d)
+					continue;
+				const int into = d == 0 ? 1 : step(cur);
+				if(into < 0)
+					continue;
+				for(int j = 0; j < field.nextCount[cur]; ++j)
+				{
+					const int next = field.next[cur][j];
+					if(step(next) < 0 || away[next] <= d + into)
+						continue;
+					away[next] = static_cast<int16_t>(d + into);
+					buckets[(d + into) % buckets.size()].push_back(static_cast<int16_t>(next));
+				}
+			}
+			bucket.clear();
+		}
+		to = best([&](int h) { return static_cast<int>(away[h]); });
+		if(away[to] == std::numeric_limits<int16_t>::max())
+			return false;
+		for(int j = 0; j < field.nextCount[to] && blocker < 0; ++j)
+		{
+			const int next = field.next[to][j];
+			if(away[next] == std::numeric_limits<int16_t>::max() || away[next] == 0 || away[next] + step(next) != away[to])
+				continue;
+			for(const int h : {next, u.doubleWide ? static_cast<int>(second[next]) : -1})
+				if(h >= 0 && occupant[h] >= 0 && units[occupant[h]].alive() && units[occupant[h]].side != u.side)
+					blocker = occupant[h];
+		}
+	}
+	if(blocker >= 0)
+	{
+		if(adjacent(unit, BattleHex(to), blocker))
+		{
+			out = {SimActionType::ATTACK, blocker, BattleHex(to)};
+			return true;
+		}
+		int bestRank = std::numeric_limits<int>::max();
+		int from = -1;
+		for(int h = 0; h < FIELD_SIZE; ++h)
+			if(dist[h] >= 0 && adjacent(unit, BattleHex(h), blocker))
+				if(const int rank = crowd(BattleHex(h), blocker) * 64 + dist[h]; rank < bestRank)
+				{
+					bestRank = rank;
+					from = h;
+				}
+		if(from >= 0)
+		{
+			out = {SimActionType::ATTACK, blocker, BattleHex(from)};
+			return true;
+		}
+	}
+	// whoever stands next to where the walk ends is struck in passing, when that pays
+	int beside = -1;
+	double gain = 0;
+	for(int i = 0; i < n; ++i)
+		if(units[i].alive() && units[i].side != u.side && adjacent(unit, BattleHex(to), i))
+			if(const double value = meleeTradeValue(unit, i); value > gain)
+			{
+				gain = value;
+				beside = i;
+			}
+	if(beside >= 0)
+		out = {SimActionType::ATTACK, beside, BattleHex(to)};
+	else if(to != u.pos.toInt())
+		out = {SimActionType::MOVE, -1, BattleHex(to)};
+	else
+		out = {u.waited ? SimActionType::DEFEND : SimActionType::WAIT, -1, BattleHex()};
+	return true;
+}
+
 void SimState::playDefault(int unit)
 {
 	const auto & u = units[unit];
@@ -2684,6 +2892,17 @@ void SimState::playDefault(int unit)
 	{
 		apply(unit, {SimActionType::DEFEND, -1, BattleHex()});
 		return;
+	}
+
+	if(own == Stance::HUNT)
+	{
+		SimAction chosen;
+		if(huntAction(unit, chosen))
+		{
+			apply(unit, chosen);
+			return;
+		}
+		own = Stance::CHARGE;
 	}
 
 	std::array<int8_t, FIELD_SIZE> dist;

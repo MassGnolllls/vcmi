@@ -913,6 +913,7 @@ private:
 		double factor = 0;   ///< ... and the hero factor we gave it
 		double reach = 0;    ///< (vanished) tiles it may cover in a day
 		ObjectInstanceID id; ///< (vanished) its object
+		PlayerColor owner = PlayerColor::NEUTRAL; ///< (vanished)
 	};
 	int oppositionHero = -1; ///< the hero type behind oppositionHeroes (for the log)
 	mutable std::set<int> heavyPartLog; ///< (safeParts) day and hero already logged

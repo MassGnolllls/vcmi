@@ -985,6 +985,69 @@ void FairBattleAI::policyCheck(const BattleID & battleID, const BattleAction & a
 	}
 }
 
+double FairBattleAI::foeStays() const
+{
+	return foeTurns >= fieldLeast / 10.0 ? foeStayed / foeTurns : 0;
+}
+
+bool FairBattleAI::standingCosts(SimState stand)
+{
+	if(foeShooters < 0)
+	{
+		double all = 0;
+		double shooting = 0;
+		for(const auto & u : stand.units)
+			if(u.side != side && u.canMove)
+			{
+				all += u.remainingValue();
+				shooting += u.shooter ? u.remainingValue() : 0;
+			}
+		foeShooters = shooting / std::max(1.0, all);
+	}
+	if(foeShooters < fieldShooters / 100.0)
+		return false;
+	if(foeCost > 0)
+		return true;
+	const double army = stand.sideValue(side);
+	const double before = stand.evaluate(side);
+	stand.stance = {Stance::HOLD, Stance::HOLD};
+	stand.playout(stand.round + 1);
+	foeCost = (before - stand.evaluate(side)) / std::max(1.0, army);
+	return foeCost > 0;
+}
+
+void FairBattleAI::watchFoe(const BattleID & battleID, const BattleAction & action)
+{
+	const auto battle = cb ? cb->getBattle(battleID) : nullptr;
+	const auto * unit = battle ? battle->battleGetStackByID(action.stackNumber, true) : nullptr;
+	if(!unit || unit->hasBonusOfType(BonusType::SIEGE_WEAPON) || unit->getMovementRange() <= 0 || (unit->isShooter() && unit->shots.available() > 0))
+		return;
+	bool stayed = action.actionType == EActionType::DEFEND;
+	if(action.actionType == EActionType::WALK)
+	{
+		const auto targets = action.getTarget(battle.get());
+		if(targets.empty())
+			return;
+		const auto gap = [&](const BattleHex & hex)
+		{
+			int nearest = GameConstants::BFIELD_SIZE;
+			for(const auto * other : battle->battleGetAllStacks(false))
+				if(other->alive() && other->unitSide() == side)
+					nearest = std::min<int>(nearest, BattleHex::getDistance(hex, other->getPosition()));
+			return nearest;
+		};
+		stayed = 2 * (gap(unit->getPosition()) - gap(targets.front().hexValue)) <= static_cast<int>(unit->getMovementRange());
+	}
+	else if(!stayed) // (who waits has yet to show what it is up to, and a blow may be struck by one that came or by one we came to)
+		return;
+	const int round = battle->battleGetRound();
+	const double fade = std::pow(0.5, std::max(0, round - foeWatchRound));
+	foeWatchRound = round;
+	const double weight = unit->getCount() > 1 ? 1.0 : 0.5;
+	foeTurns = foeTurns * fade + weight;
+	foeStayed = foeStayed * fade + (stayed ? weight : 0);
+}
+
 void FairBattleAI::actionStarted(const BattleID & battleID, const BattleAction & action)
 {
 	if(battleTraceEnabled() && side == BattleSide::ATTACKER && cb)
@@ -1009,6 +1072,8 @@ void FairBattleAI::actionStarted(const BattleID & battleID, const BattleAction &
 			Puppet::report(*battle, action, actionsSeen);
 	}
 	++actionsSeen;
+	if(fieldSearch > 0 && action.side != side && action.side != BattleSide::NONE)
+		watchFoe(battleID, action);
 	if(breathCare == 7 && action.side != side && seenRound <= 1)
 	{
 		if(auto battle = cb->getBattle(battleID); battle && battle->battleGetRound() == 1)
@@ -1347,6 +1412,15 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	duelSpells = params.duelSpells;
 	spellForce = params.spellForce;
 	duelFoe = params.duelFoe;
+	playRule = params.playRule;
+	fieldSearch = params.fieldSearch;
+	fieldDoubt = params.fieldDoubt;
+	fieldSweeps = params.fieldSweeps;
+	fieldTop = params.fieldTop;
+	fieldBudget = params.fieldBudget;
+	fieldRules = params.fieldRules;
+	fieldLeast = params.fieldLeast;
+	fieldShooters = params.fieldShooters;
 	duelEarly = params.duelEarly;
 	duelSamples = params.duelSamples;
 	duelThink = params.duelThink;
@@ -1399,6 +1473,11 @@ void FairBattleAI::battleStart(const BattleID & battleID, const CCreatureSet * a
 	simSwitches.moatDamage = 0;
 	actionsSeen = 0;
 	enemyOpenings.clear();
+	foeTurns = 0;
+	foeStayed = 0;
+	foeCost = 0;
+	foeShooters = -1;
+	foeWatchRound = 0;
 	Puppet::battleBegins();
 	quietDecisions = 0;
 	seenRound = -1;
@@ -3436,6 +3515,35 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 	if(me < 0)
 		return {BattleAction::makeDefend(stack), base.evaluate(side), "defend"};
 
+	if(playRule > 0 && roundsAhead < 0 && battle->sideToPlayer(battle->otherSide(side)).isValidPlayer() && !walled(*battle))
+	{
+		const std::array<Stance, 7> known = {Stance::HOLD, Stance::STALK, Stance::AMBUSH, Stance::LATE, Stance::GUARD, Stance::HUNT, Stance::CHARGE};
+		SimState sim = base;
+		sim.stance[static_cast<int>(side)] = playRule == 8 ? Stance::GUARD : known[std::clamp<int>(playRule, 1, known.size()) - 1];
+		sim.playDefault(me);
+		SimAction action = sim.lastAction;
+		if(playRule == 8 && action.type == SimActionType::WAIT)
+			action.type = SimActionType::DEFEND;
+		const auto * target = action.target >= 0 ? battle->battleGetUnitByID(base.units[action.target].id) : nullptr;
+		switch(action.type)
+		{
+			case SimActionType::SHOOT:
+				return {BattleAction::makeShotAttack(stack, target), 0, "shoot (rule)"};
+			case SimActionType::ATTACK:
+				return {BattleAction::makeMeleeAttack(stack, target->getPosition(), action.hex), 0, "attack (rule)"};
+			case SimActionType::MOVE:
+				return {BattleAction::makeMove(stack, action.hex), 0, "advance (rule)"};
+			case SimActionType::WAIT:
+				return {BattleAction::makeWait(stack), 0, "wait (rule)"};
+			default:
+				return {BattleAction::makeDefend(stack), 0, "defend (rule)"};
+		}
+	}
+
+	// (fieldSearch) an enemy that lets us come, and standing still costs us more than them
+	const bool goForThem = fieldSearch > 0 && roundsAhead < 0 && battle->sideToPlayer(battle->otherSide(side)).isValidPlayer() && !walled(*battle)
+		&& foeStays() >= fieldDoubt / 100.0 && standingCosts(base);
+
 	// Scope this to the current search. A player's visible breath attack
 	// also matters on retaliation. Changing the global multi-hex switch
 	// here would affect adventure estimates and the other player's AI.
@@ -3723,6 +3831,8 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 			enemyShoots = enemyShoots || (e.alive() && e.side != base.units[me].side && e.shooter);
 		if(enemyShoots && !holdFire && !walls)
 			addMove(pick([&](const BattleHex & h) { return closestEnemyDistance(h, true, false); }), "advance to shooters");
+		if(SimAction hunt; ((goForThem ? fieldRules : duelRules) & 64) && roundsAhead < 0 && battle->sideToPlayer(battle->otherSide(side)).isValidPlayer() && enemyShoots && !holdFire && !walls && base.huntAction(me, hunt) && hunt.type == SimActionType::MOVE)
+			addMove(hunt.hex, "advance at the shooters' shield");
 		// The nearest hex can put a fast, two-hex stack one step inside
 		// enemy reach. Offer the search a staging hex just outside it.
 		// Check both footprints, then let the ordinary obstacle-aware
@@ -6051,12 +6161,27 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		options.thinkRounds = std::max(1, duelThinkRounds);
 		options.thinkNext = lookAheadWeight;
 		options.thinkShare = std::clamp(duelThinkPct, 0, 100) / 100.0;
-		const std::array<Stance, 6> known = {Stance::HOLD, Stance::STALK, Stance::AMBUSH, Stance::LATE, Stance::GUARD, Stance::LATE_ONCE};
-		options.enemyStance = duelFoe == 1 ? Stance::STALK : duelFoe == 2 ? Stance::LATE : duelFoe == 3 ? Stance::LATE_ONCE : duelFoe == 4 ? Stance::HOLD : Stance::CHARGE;
+		int ruleSet = duelRules;
+		if(goForThem)
+		{
+			options.rounds = fieldSearch;
+			options.next = 1.0;
+			options.passes = 0;
+			options.sweeps = std::max(1, fieldSweeps);
+			options.top = std::max(1, fieldTop);
+			options.budget = std::max(50, fieldBudget);
+			options.seed = true;
+			options.forethought = false;
+			options.think = 0;
+			options.mix = 0;
+			ruleSet = fieldRules;
+		}
+		const std::array<Stance, 7> known = {Stance::HOLD, Stance::STALK, Stance::AMBUSH, Stance::LATE, Stance::GUARD, Stance::LATE_ONCE, Stance::HUNT};
+		options.enemyStance = goForThem ? Stance::GUARD : duelFoe == 1 ? Stance::STALK : duelFoe == 2 ? Stance::LATE : duelFoe == 3 ? Stance::LATE_ONCE : duelFoe == 4 ? Stance::HOLD : Stance::CHARGE;
 		// (siegeCommit 4) a siege we lead, and there is a way in: nobody plans to stand before the moat
 		const bool storm = (siegeCommit & 4) != 0 && side == BattleSide::ATTACKER && walled(*battle) && wayIn(*battle);
 		for(size_t i = 0; i < known.size(); ++i)
-			if((duelRules & (1 << i)) && !storm)
+			if((ruleSet & (1 << i)) && !storm)
 				options.rules.push_back(known[i]);
 		if(siegeFinish > 0 && side == BattleSide::ATTACKER && walled(*battle))
 		{
@@ -6101,9 +6226,9 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		if(static const bool showDuel = std::getenv("FAI_CANDIDATES") != nullptr; showDuel)
 			for(const auto & c : candidates)
 				logAi->info("FairAI choice|R%d|%s|%s|%.0f", base.round, stack->getDescription(), c.description, c.score);
-		logAi->debug("FairBattleAI: %s duel search %s %s (%.0f) over %s (%.0f), %d play-outs, %d thoughts, %d rules changed, %.1f ms", stack->getDescription(), best != before ? "takes" : "confirms",
+		logAi->debug("FairBattleAI: %s duel search %s %s (%.0f) over %s (%.0f), %d play-outs, %d thoughts, %d rules changed, %.1f ms, enemy stays %.2f, standing costs %.3f%s", stack->getDescription(), best != before ? "takes" : "confirms",
 			best->description, best->score, before->description, before->score, search.playouts, search.thoughts, search.changes,
-			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
+			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count(), foeStays(), foeCost, goForThem ? ", go for them" : "");
 	}
 
 	// (siegeStorm) A siege we lead: does everybody go in now, or does everybody stay out for another round? Both are played to

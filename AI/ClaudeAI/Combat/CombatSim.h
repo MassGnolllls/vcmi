@@ -309,7 +309,8 @@ enum class Stance : uint8_t
 	KITE,   ///< shoot and stay out of reach: a unit an enemy could strike before its next turn steps out of that enemy's reach; shooters shoot while they are safe; the others wait for the enemy to move and then strike only where nothing strikes back. While our side has a shot left - then it advances
 	DRAIN,  ///< (drainPlan) only the units that drain life (vampire lords) go for the enemy; the others hold their ground - owner's rule 5 of 4.12.2026
 	LATE,   ///< (duelSearch) wait first, whatever is in reach, then strike or advance: the last word of this round and, for a fast unit, the first of the next
-	LATE_ONCE ///< (duelSearch) the same in the current round only (SimState::rulesRound), from the next on strike or advance at once: two blows in a row
+	LATE_ONCE, ///< (duelSearch) the same in the current round only (SimState::rulesRound), from the next on strike or advance at once: two blows in a row
+	HUNT      ///< (duelSearch) go for the enemy's shooters: strike the one that harms us most, else come closer to it, round its shield or through the weakest of it
 };
 
 /// Engine-evaluated result of one attack (including special abilities and retaliation)
@@ -467,6 +468,8 @@ public:
 	/// ahead (the decision itself only: too slow for play-outs)
 	bool kiteDeep = false;
 	bool stopAtKiteEnd = false; ///< playout() returns when staying out of reach is over for a side (to try what comes after)
+	/// Stance::HUNT: what \p unit does to get at the enemy's shooters (false: there is none, or no way to it)
+	bool huntAction(int unit, SimAction & out) const;
 	/// The unit our side closes ranks around: its most valuable stack that can shoot (-1: none)
 	int anchorOf(BattleSide side) const;
 	/// Where \p unit would stand to close ranks: the hex next to the anchor it reaches in this turn,

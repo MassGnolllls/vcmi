@@ -104,6 +104,15 @@ private:
 	int64_t leastEnemyHealth = 0; ///< ... and of the enemy's
 	int lastChangeRound = 0;      ///< the last round in which one of the two was lower than ever before, or a hero cast
 	int lastGainRound = 0;        ///< ... in which the enemy's was, or a hero cast
+	/// (fieldSearch) the turns of the enemy's units that do not shoot (every round counts half of the next), and those on which they did not come for us
+	double foeTurns = 0;
+	double foeStayed = 0;
+	int foeWatchRound = 0;
+	double foeShooters = -1; ///< (fieldShooters) share of shooters in the army of the enemy, by value, when they were first looked at
+	double foeCost = 0; ///< (fieldSearch) what standing still cost us more than them when it was last looked at, as a share of our army
+	double foeStays() const; ///< the share of the second in the first
+	bool standingCosts(SimState stand); ///< (fieldSearch) is it on us to go for an enemy that lets us come?
+	void watchFoe(const BattleID & battleID, const BattleAction & action);
 	int firstFireRound = -1;     ///< start of the current run of rounds taking unanswered ranged hits
 	int lastFireRound = -1;
 	int deadlockSince = -1;       ///< the round in which the battle was found to stand still (-1: it moves)
@@ -228,6 +237,15 @@ private:
 	int duelSpells = 8;
 	int spellForce = 0;
 	int duelFoe = 0;
+	int playRule = 0;
+	int fieldSearch = 0;
+	int fieldDoubt = 60;
+	int fieldSweeps = 3;
+	int fieldTop = 12;
+	int fieldBudget = 20000;
+	int fieldRules = 79;
+	int fieldLeast = 15;
+	int fieldShooters = 45;
 	int duelEarly = 0;
 	int duelThink = 0;
 	int duelSamples = 0;
