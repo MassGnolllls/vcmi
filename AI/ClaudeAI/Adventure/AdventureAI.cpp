@@ -643,6 +643,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("foeWeek", foeWeek);
 	read("foeJoin", foeJoin);
 	read("foeWeekBlind", foeWeekBlind);
+	read("foeHumans", foeHumans);
 	read("foeGarrison", foeGarrison);
 	read("uniteWeek", uniteWeek);
 	read("townFirst", townFirst);
@@ -8518,6 +8519,16 @@ double AdventureAI::usualFoeArmy() const
 /// (foeGarrison) a threat with a number from here down is no hero we know but one hired in a town of theirs
 static constexpr int garrisonHero = -2000;
 
+bool AdventureAI::cautionFor(PlayerColor owner) const
+{
+	if(!params.foeHumans)
+		return true;
+	// (who is human is part of the game's set-up, known to everybody)
+	const auto & players = cb->getStartInfo()->playerInfos;
+	const auto player = players.find(owner);
+	return player != players.end() && player->second.isControlledByHuman();
+}
+
 void AdventureAI::gatherThreats()
 {
 	if(params.foeWeek <= 0 && !params.foeJoin && !params.foeGarrison)
@@ -8550,7 +8561,7 @@ void AdventureAI::gatherThreats()
 			{
 				const Threat & t = threats[i];
 				const PlayerColor owner = whose(t).first;
-				if(params.foeJoin >= 2 && t.strength < strongest[owner])
+				if(!cautionFor(owner) || (params.foeJoin >= 2 && t.strength < strongest[owner]))
 					break; // (a scout does not take over the main army)
 				if(other.hero != t.hero && t.age <= 2 && other.age <= 2 && owner.isValidPlayer() && owner == whose(other).first
 					&& enemyDistance(other.hero, other.pos, other.strength, t.pos, other.radius) <= other.radius)
@@ -8569,7 +8580,7 @@ void AdventureAI::gatherThreats()
 		t.friends = joined[i];
 		t.gathered = joined[i] > 0;
 		const int turn = owner < me ? today + 1 : today; // (the players move in the order of their colours)
-		const bool newWeek = params.foeWeek > 0 && weekGrowth > 0 && turn > 1 && turn % 7 == 1;
+		const bool newWeek = params.foeWeek > 0 && weekGrowth > 0 && turn > 1 && turn % 7 == 1 && cautionFor(owner);
 		if(newWeek || !garrisons.empty())
 		{
 			double inTown = 0;
@@ -8906,7 +8917,7 @@ void AdventureAI::updateThreats()
 	// the corner. Such a hero stays a threat for some days, from where we saw it last.
 	for(const auto & [type, seen] : enemySightings)
 	{
-		if(today - seen.day > params.vanished || seen.reach <= 0
+		if(today - seen.day > params.vanished || seen.reach <= 0 || !cautionFor(seen.owner)
 			|| std::any_of(threats.begin(), threats.end(), [&seen = seen](const Threat & t) { return t.hero == seen.id; }))
 			continue;
 		Threat t;

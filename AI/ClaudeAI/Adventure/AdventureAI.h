@@ -395,6 +395,7 @@ private:
 	// ---- threats (fair: only enemy heroes we saw today or yesterday)
 	std::vector<Threat> threats;
 	void updateThreats();
+	bool cautionFor(PlayerColor owner) const; ///< (foeHumans) whether foeWeek, foeJoin and vanished count for this enemy
 	void gatherThreats(); ///< (foeWeek, foeJoin) enemy heroes with what they can take along before they reach us
 	std::string gatheredNote; ///< what gatherThreats() last wrote to the log
 	/// Strongest enemy hero that might attack this tile before our next turn
