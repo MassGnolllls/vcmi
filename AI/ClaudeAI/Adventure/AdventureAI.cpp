@@ -793,6 +793,16 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("duelRules", duelRules);
 	read("duelRounds", duelRounds);
 	read("duelNextPct", duelNextPct);
+	read("duelPower", duelPower);
+	read("duelPlain", duelPlain);
+	read("evalSlope", evalSlope);
+	read("evalBase", evalBase);
+	read("evalMost", evalMost);
+	read("evalMatch", evalMatch);
+	read("evalShooter", evalShooter);
+	read("evalSize", evalSize);
+	read("evalMachine", evalMachine);
+	read("evalLate", evalLate);
 	read("duelPasses", duelPasses);
 	read("duelTop", duelTop);
 	read("duelMix", duelMix);
@@ -1038,6 +1048,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("leaveFar", leaveFar);
 	read("strikeMeet", strikeMeet);
 	read("duelLaw", duelLaw);
+	read("duelStand", duelStand);
 	read("duelCap", duelCap);
 	read("homePrior", homePrior);
 	read("homePriorLead", homePriorLead);
@@ -9931,13 +9942,23 @@ double AdventureAI::heroFightLoss(const CGHeroInstance * hero, const ObservedObj
 			casting.switches = simSwitches();
 			casting.casters = params.casterForecast != 0; // (casterForecast) faerie dragons in an enemy hero's army cast too
 			addBallistas(stacks, layout, hero, &enemy);
-			const Combat::Forecast forecast = Combat::forecastBattle(stacks, BattleSide::ATTACKER, layout, 30, Combat::Stance::CHARGE, ownSpells(hero, ownSpec), enemySpells, casting);
-			// against a hero the spell points are well spent: the plan that keeps most of the army
-			const int plan = forecast.bestPlan(0);
-			result.win = forecast.win(plan);
-			result.lossShare = forecast.lossShare(plan);
-			result.mana = forecast.manaSpent[plan];
-			result.manaShare = pointShare * result.mana;
+			for(const Combat::Stance enemyStance : {Combat::Stance::CHARGE, Combat::Stance::GUARD})
+			{
+				const Combat::Forecast forecast = Combat::forecastBattle(stacks, BattleSide::ATTACKER, layout, 30, enemyStance, ownSpells(hero, ownSpec), enemySpells, casting);
+				// against a hero the spell points are well spent: the plan that keeps most of the army
+				const int plan = forecast.bestPlan(0);
+				const double lossShare = forecast.win(plan) ? forecast.lossShare(plan) : 1.0;
+				if(enemyStance == Combat::Stance::CHARGE || lossShare > result.lossShare)
+				{
+					result.win = forecast.win(plan);
+					result.lossShare = forecast.lossShare(plan);
+					result.mana = forecast.manaSpent[plan];
+					result.manaShare = pointShare * result.mana;
+				}
+				// (duelStand) an enemy that stands around its shooters may cost us more than one that comes
+				if(!params.duelStand || !result.win)
+					break;
+			}
 		}
 		catch(const std::exception & e)
 		{

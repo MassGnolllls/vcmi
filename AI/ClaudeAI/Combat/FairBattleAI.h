@@ -215,6 +215,9 @@ private:
 	int duelRules = 0;
 	int duelRounds = 1;
 	int duelNextPct = 50;
+	double duelPower = 1.0;
+	int duelPlain = 0;
+	Combat::OutcomeWeights outcome; ///< (Params.h, evalSlope)
 	int duelPasses = 1;
 	int duelTop = 5;
 	int duelMix = 0;

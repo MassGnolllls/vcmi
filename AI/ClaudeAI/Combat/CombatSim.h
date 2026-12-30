@@ -44,6 +44,19 @@ VCMI_LIB_NAMESPACE_END
 namespace CAI::Combat
 {
 
+/// What a state of a battle between heroes is worth (DuelSearch::outcome): how much of both armies will be left at the end
+struct OutcomeWeights
+{
+	double slope = 0;   ///< 0: not used. How steeply a side's share follows the logarithm of both strengths ...
+	double base = 0;    ///< ... at equal strength
+	double most = 0;    ///< ... the most it keeps
+	double match = 0;   ///< exponents of a unit's weight: damage and health against these enemies instead of the creature list
+	double shooter = 0; ///< it can shoot
+	double late = 0;    ///< each turn it still has to walk to the next enemy
+	double size = 0;    ///< size of the stack
+	double machine = 0; ///< a war machine
+};
+
 struct SimUnit
 {
 	uint32_t id = 0;

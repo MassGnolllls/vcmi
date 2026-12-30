@@ -1377,6 +1377,9 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	duelRules = params.duelRules;
 	duelRounds = params.duelRounds;
 	duelNextPct = params.duelNextPct;
+	duelPower = params.duelPower;
+	duelPlain = params.duelPlain;
+	outcome = {params.evalSlope, params.evalBase, params.evalMost, params.evalMatch, params.evalShooter, params.evalLate, params.evalSize, params.evalMachine};
 	duelPasses = params.duelPasses;
 	duelTop = params.duelTop;
 	duelMix = params.duelMix;
@@ -6068,6 +6071,10 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		const bool siege = (siegeRounds > 0 || siegeNextPct > 0) && walled(*battle);
 		options.rounds = std::max(0, siege && siegeRounds > 0 ? siegeRounds : duelRounds);
 		options.next = std::clamp(siege && siegeNextPct > 0 ? siegeNextPct : duelNextPct, 1, 200) / 100.0;
+		options.power = std::clamp(duelPower, 0.5, 4.0);
+		options.plain = duelPlain != 0;
+		if(!walled(*battle))
+			options.outcome = outcome;
 		options.passes = std::max(0, duelPasses);
 		options.top = std::max(1, duelTop);
 		options.mix = std::clamp(duelMix, 0, 100) / 100.0;

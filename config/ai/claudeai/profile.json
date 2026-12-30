@@ -87,7 +87,7 @@
 	"itinerary" : 64000132,
 	"screenPolicy" : 3,
 	"campRecruit" : 100,
-	"battleNextPct" : 15,
+	"battleNextPct" : 35, // (15 until package K54)
 
 	// --- 4. Claude AI's own additions: what a test carried and the owner agreed to (AI/ClaudeAI/STATUS.md).
 	//        Owner's word of 24.12.2026 19:36: the S-map build rule out, and "whatever gives the better
@@ -148,6 +148,13 @@
 	"duelThinkRounds" : 2,
 	"duelSamples" : 4,
 	"planSamples" : 4,
+	//          Package K55 (30.12.2026), tuned on 2,900 staged battles between heroes, variant against variant: a state counts for what
+	//          both sides will have left at the end of the battle (evalSlope ... evalLate, fitted on 1,076 of them), in sieges by the
+	//          square law (duelPower); the enemy strikes or advances in 30 % of the value and in every second sample. On fresh battles
+	//          as much as 4 % more troops
+	"duelMix" : 30, "duelThinkPct" : 70, "duelPower" : 2.0, "duelPlain" : 1,
+	"evalSlope" : 2.7, "evalBase" : 0.2, "evalMost" : 0.98, "evalMatch" : 0.5, "evalShooter" : 0.25, "evalSize" : 0.28,
+	"evalMachine" : 0.57, "evalLate" : -0.11,
 	"heroEdge" : 1.0, // (1.15 until package K50, see the end of group 7)
 	"duelMin" : 0.05,
 	"surrender" : 2,
@@ -442,15 +449,16 @@
 		// against package K53 (.63 of the points) and on 107 starts against an enemy that stands and shoots (.64 against K53's .58):
 		//       - troops for the main hero on the first day before buildings that pay later (planLeave), bought by what they are worth in
 		//         battle, not by the table (worthPlan)
-		//       - map guards cost the main hero no more than a fifth of its army in a week (guardWeek); what is known of each kind of guard
-		//         counts (guardKinds)
-		//       - the build plan: from day 6 on 28 days ahead, and after day 21 the war fades from it slowly (smallLong, warFade)
+		//       - map guards cost the main hero no more than a tenth of its army in a week (guardWeek, a fifth until K54); what is known of
+		//         each kind of guard counts (guardKinds)
+		//       - an attack on an enemy hero is also judged against an enemy that stands around its shooters (duelStand, K55)
+		//       - the build plan: from day 3 on 28 days ahead (from day 6 until K54), and after day 21 the war fades from it slowly (smallLong, warFade)
 		//       - the rest as on medium maps or small repairs: couriers, artifacts, schools in towns, dwellings, what a hero remembers of a battle
 		"-71" :
 		{
 			"artKeep" : 1, "battleMemory" : 2, "dwellingEarly" : 1, "dwellingTownGrowth" : 1, "fetchByShare" : 1, "foreignAll" : 1,
-			"guardKinds" : 1, "guardWeek" : 0.2, "planLeave" : 40.0, "seekTowns" : 1, "simAfterHit" : 1, "smallLong" : 28,
-			"smallLongEnd" : 0, "smallLongFrom" : 6, "together" : 15, "towerView" : 1.0, "townLearning" : 1, "warFade" : 14,
+			"duelStand" : 1, "guardKinds" : 1, "guardWeek" : 0.1, "planLeave" : 40.0, "seekTowns" : 1, "simAfterHit" : 1, "smallLong" : 28,
+			"smallLongEnd" : 0, "smallLongFrom" : 3, "together" : 15, "towerView" : 1.0, "townLearning" : 1, "warFade" : 14,
 			"worthPlan" : 1
 		},
 		// Medium maps. The enemy's home lies four to six days away there (3.5 was the limit for a march on it), and the main hero does not

@@ -27,6 +27,7 @@
 #include "CombatSim.h"
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 
 namespace CAI::Combat
 {
@@ -37,9 +38,12 @@ struct DuelOptions
 	int lastRound = 0;                      ///< the current round
 	int rounds = 1;                         ///< rounds played on after it
 	double next = 0.5;                      ///< weight of each further round, as a share of the one before
+	double power = 1.0;                     ///< what counts is the difference of what both sides have left, each to this power (2: the square law, the stronger side is the more careful one)
+	OutcomeWeights outcome;                 ///< slope > 0: a state counts for what will be left at the end of the battle
 	int passes = 1;                         ///< how often their rules are improved against ours (0: they strike or advance, as the plain search has it)
 	int top = 5;                            ///< actions for which our rules are searched
 	double mix = 0;                         ///< share of the value that comes from an enemy that simply strikes or advances
+	bool plain = false;                     ///< in every second of the samples the enemy strikes or advances instead of thinking
 	int budget = 2000;                      ///< play-outs one decision may spend
 	int sweeps = 1;                         ///< how often the rules of a side are gone through, unit by unit, while something still changes
 	bool seed = false;                      ///< our rules start from the best single rule for all our units
@@ -74,6 +78,9 @@ public:
 		values.assign(n, 0);
 		if(!n)
 			return;
+		if(o.outcome.slope > 0)
+			prepareOutcome(before ? *before : after.front());
+		scale = std::pow(std::max(1.0, 0.5 * (after.front().sideValue(o.side) + after.front().sideValue(enemy))), 1.0 - o.power);
 		Rules start(after.front().units.size(), static_cast<uint8_t>(Stance::CHARGE));
 		for(size_t u = 0; u < start.size(); ++u)
 			if(after.front().units[u].side == enemy)
@@ -207,6 +214,121 @@ private:
 	BattleSide enemy = BattleSide::DEFENDER;
 	bool thinking = false; ///< the rules are being improved against units that search for themselves
 	uint64_t dice = 0;     ///< (judgePlans) the dice of a play-out with rolled damage
+	double scale = 1.0;    ///< (DuelOptions::power) brings the powers back to the size of an army
+
+	std::vector<double> listed;  ///< (outcome) value of one creature by the creature list
+	std::vector<double> weights; ///< ... and the part of its weight that stays the same during the search
+
+	void prepareOutcome(const SimState & s)
+	{
+		if(!listed.empty())
+			return;
+		const double WALKS = 0.75; // who has to walk strikes in fewer rounds than who shoots
+		const auto & w = o.outcome;
+		const auto melee = [&s](size_t i, size_t e)
+		{
+			const auto & u = s.units[i];
+			return u.meleeAttacks * u.meleeFactor * s.damage->melee(i, e);
+		};
+		const auto shots = [&s](size_t i, size_t e)
+		{
+			const auto & u = s.units[i];
+			return u.shooter && u.shots > 0 ? 0.5 * u.rangedAttacks * u.rangedFactor * (s.damage->ranged(i, e, false) + s.damage->ranged(i, e, true)) : 0.0;
+		};
+		const size_t n = s.units.size();
+		listed.assign(n, 0.0);
+		weights.assign(n, 1.0);
+		std::vector<std::optional<double>> match(n); // logarithm of what a creature counts for in this battle over its value in the list
+		double mean = 0;
+		double sum = 0;
+		for(size_t i = 0; i < n; ++i)
+		{
+			const auto & u = s.units[i];
+			listed[i] = u.value;
+			double blows = 0;
+			double arrows = 0;
+			double suffered = 0;
+			double health = 0;
+			for(size_t e = 0; e < n; ++e)
+			{
+				const auto & foe = s.units[e];
+				if(!foe.alive() || foe.machine || foe.side == u.side)
+					continue;
+				const double part = static_cast<double>(foe.totalHP());
+				health += part;
+				blows += part * melee(i, e);
+				arrows += part * shots(i, e);
+				suffered += foe.count * std::max(melee(e, i), shots(e, i));
+			}
+			if(u.value <= 0 || health <= 0 || suffered <= 0)
+				continue;
+			const double dealt = (u.shots > 0 ? std::max(arrows, blows) : WALKS * blows) / health;
+			match[i] = 0.5 * std::log(std::max(1e-9, dealt * u.maxHP / suffered)) - std::log(u.value);
+			if(!u.machine)
+			{
+				mean += u.remainingValue() * *match[i];
+				sum += u.remainingValue();
+			}
+		}
+		mean /= std::max(1.0, sum);
+		for(size_t i = 0; i < n; ++i)
+			weights[i] = std::exp((match[i] ? w.match * (*match[i] - mean) : 0.0) + (s.units[i].machine ? w.machine : 0.0));
+	}
+
+	/// turns unit \p i still has to walk before it can strike an enemy, four at most
+	static int turnsAway(const SimState & sim, size_t i)
+	{
+		const auto & u = sim.units[i];
+		int far = FIELD_SIZE;
+		for(const auto & e : sim.units)
+			if(e.side != u.side && e.alive() && !e.machine)
+				far = std::min<int>(far, BattleHex::getDistance(u.pos, e.pos));
+		const int speed = std::max(1, u.speed);
+		return std::clamp((far - 2 + speed) / speed, 0, 4);
+	}
+
+	/// What will be left of \p side at the end of the battle, minus what will be left of the other one. Fitted on staged
+	/// battles between heroes: each side keeps a share that follows from the logarithm of both strengths, a unit's
+	/// strength being its value times a weight
+	double outcome(const SimState & sim, BattleSide side) const
+	{
+		const auto & w = o.outcome;
+		std::array<double, 2> strength{1.0, 1.0};
+		std::array<double, 2> left{};
+		for(size_t i = 0; i < sim.units.size(); ++i)
+		{
+			const auto & u = sim.units[i];
+			if(!u.alive() || listed[i] <= 0)
+				continue;
+			const int k = u.side == side ? 0 : 1;
+			const double value = listed[i] * (u.count - 1 + static_cast<double>(u.firstHP) / u.maxHP);
+			double weight = weights[i];
+			if(!u.machine)
+			{
+				left[k] += value;
+				double exponent = w.size * std::log(std::max(1.0, value) / 2000.0);
+				if(!u.shooter || u.shots <= 0)
+					exponent += w.late * turnsAway(sim, i);
+				else if(!sim.isBlocked(static_cast<int>(i)))
+					exponent += w.shooter;
+				weight *= std::exp(exponent);
+			}
+			strength[k] += value * weight;
+		}
+		const double edge = std::log(strength[0] / strength[1]);
+		const auto kept = [&w](double x) { return w.most / (1.0 + std::exp(-(w.base + w.slope * x))); };
+		return left[0] * kept(edge) - left[1] * kept(-edge);
+	}
+
+	/// What a state is worth to a side: what it has left minus what the other side has left
+	double worth(const SimState & sim, BattleSide side) const
+	{
+		if(o.outcome.slope > 0)
+			return sim.battleOver() ? sim.evaluate(side) : outcome(sim, side);
+		if(o.power == 1.0)
+			return sim.evaluate(side);
+		return scale * (std::pow(sim.sideValue(side), o.power) - std::pow(sim.sideValue(side == o.side ? enemy : o.side), o.power));
+	}
 
 	/// (test) CAI_DUEL_TRACE=FILE: every line of the second look step by step into a file
 	static std::FILE * traced()
@@ -249,7 +371,7 @@ private:
 		for(int r = 0; r <= o.rounds; ++r)
 		{
 			sim.playout(o.lastRound + r);
-			const double value = sim.evaluate(o.side);
+			const double value = worth(sim, o.side);
 			if(sim.battleOver())
 			{
 				// nothing changes any more: what is left counts for all the rounds still to come
@@ -350,11 +472,11 @@ private:
 			t.apply(unit, action);
 			++thoughts;
 			t.playout(s.round);
-			double value = t.evaluate(own);
+			double value = worth(t, own);
 			if(o.thinkNext > 0 && !t.battleOver())
 			{
 				t.playout(s.round + 1);
-				value += o.thinkNext * (t.evaluate(own) - value);
+				value += o.thinkNext * (worth(t, own) - value);
 			}
 			if(value > bestValue + 1e-6)
 			{
@@ -368,10 +490,10 @@ private:
 	double thinkingRun(const SimState & start, const Rules & rules)
 	{
 		if(o.samples <= 0)
-			return thinkingRun(start, rules, 0);
+			return thinkingRun(start, rules, 0, true);
 		double sum = 0;
 		for(int run = 0; run < o.samples; ++run)
-			sum += thinkingRun(start, rules, diceOf(run));
+			sum += o.plain && run % 2 == 0 ? thinkingRun(start, withEnemy(start, rules, Stance::CHARGE), diceOf(run), false) : thinkingRun(start, rules, diceOf(run), true);
 		return sum / o.samples;
 	}
 
@@ -384,7 +506,7 @@ private:
 		return z ? z : 1;
 	}
 
-	double thinkingRun(const SimState & start, const Rules & rules, uint64_t dice)
+	double thinkingRun(const SimState & start, const Rules & rules, uint64_t dice, bool enemyThinks)
 	{
 		SimState sim = start;
 		if(traced())
@@ -406,7 +528,7 @@ private:
 					if(unit < 0 || sim.round > o.lastRound + r)
 						break;
 					const auto & u = sim.units[unit];
-					if(u.active && u.stunned < 0.5 && (u.canMove || u.shooter) && ((o.think & 2) || u.side == enemy))
+					if(u.active && u.stunned < 0.5 && (u.canMove || u.shooter) && (u.side == enemy ? enemyThinks : (o.think & 2) != 0))
 						sim.apply(unit, thought(sim, unit));
 					else
 						sim.playDefault(unit);
@@ -416,7 +538,7 @@ private:
 			}
 			else
 				sim.playout(o.lastRound + r);
-			const double value = sim.evaluate(o.side);
+			const double value = worth(sim, o.side);
 			if(traced())
 				tell(sim, "after round", -1, value);
 			if(sim.battleOver())
@@ -443,16 +565,17 @@ private:
 		const double value = run(start, rules.data());
 		if(o.mix <= 0)
 			return value;
-		bool answered = false;
+		const Rules plain = withEnemy(start, rules, Stance::CHARGE);
+		return plain == rules ? value : (1 - o.mix) * value + o.mix * run(start, plain.data());
+	}
+
+	Rules withEnemy(const SimState & start, const Rules & rules, Stance stance) const
+	{
 		Rules plain = rules;
 		for(size_t u = 0; u < plain.size(); ++u)
-		{
-			if(start.units[u].side != enemy || plain[u] == static_cast<uint8_t>(Stance::CHARGE))
-				continue;
-			plain[u] = static_cast<uint8_t>(Stance::CHARGE);
-			answered = true;
-		}
-		return answered ? (1 - o.mix) * value + o.mix * run(start, plain.data()) : value;
+			if(start.units[u].side == enemy)
+				plain[u] = static_cast<uint8_t>(stance);
+		return plain;
 	}
 
 	/// One round over the units of \p whose, the most valuable first: each takes the rule that is best for its side
