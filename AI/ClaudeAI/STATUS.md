@@ -82,6 +82,11 @@ anderthalb Wochen ihres Wuchses mehr (`planHigh 1.5`). Die Wochengrenze für Wac
 und leere Plätze füllen einzelne Kreaturen (`fillSlots 1`, Regel des Nutzers vom 27.11.2026). Direkt gegen K55 auf 81 frischen S-Karten 0,560 ± 0,030 der Punkte. Schlussprüfung in ganzen Partien auf frischen Karten (Siege zu Niederlagen): Nullkiller2 mit BattleAI 53:1, mit MMAI 27:0, FairAI 27:0, K55 26:28, K54 31:23, gegen einen Gegner,
 der steht und schießt und 30 % mehr bekommt, 46:8 (K55 auf denselben Starts 43:11). Siehe Abschnitt „K56 auf S" und „Schlussprüfung K56".
 
+**Seit 31.12.2026 13:46 UTC**: das Paket „K57" – der Gral, wahre Werte, weniger Ballast. Neu sucht die KI auf S und M den Gral: Obelisken, das Bild der Puzzle-Karte neben dem Land, das sie selbst erkundet hat, Graben und Bau (`grailWorth`, `grailSense`). Auf S stehen
+Kuriere vor dem Wochenwechsel in der Stadt (`courierAhead 3`), Wachen auf der Straße zählen nur, was sie wirklich versperren (`trueBar`), und ein Späher sieht nach, wo der Weg zum Gral im Nebel verschwindet (`grailLook`). Auf M bleibt der Hauptheld in der letzten Stadt (`holdGate`), sammelt mehr Erfahrung (`expValueMain 5`) und nimmt nahe Kämpfe zuerst (`nearFights 1`, `regionValue 0`, `fillSlots 1`). L spielt wie K56.
+176 Einstellungen und rund 7.700 Zeilen, die nichts brachten, sind entfernt. Direkt gegen K56 auf frischen Karten: S 0,551 ± 0,021 der Punkte, M 0,553 ± 0,031. Schlussprüfung auf S in ganzen Partien (Siege zu Niederlagen): Nullkiller2 mit BattleAI 51:1, mit MMAI 25:1, FairAI 25:1, K56 34:20, K55 31:23, gegen einen Gegner, der steht und schießt und 30 % mehr bekommt, 39:14 (1 offen) (K56 auf denselben Starts 41:12 (1 offen));
+auf M FairAI 9:1 (1 offen), BattleAI 10:0, MMAI 5:0. Siehe Abschnitt „K57" und „Schlussprüfung K57".
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -2190,6 +2195,81 @@ Schwellen vorher festgelegt (`tests-vorab.md`): 50 von 54 gegen BattleAI, 25 von
   dieselbe Wache, auch weil ein wenig nützlicher Kampf die Woche schon verbraucht hatte. Gegen beides gibt es Schalter (`trueBar 1`, auf M und L schon an, und `guardWeekFree 3`); sie laufen auf S in der nächsten Reihe (`s57a`).
 - **Startstadt verloren, Hauptheer am Leben** (`hometaken.py`, 215 Partien aus `k56c` und `r56_k55`): In 41 Partien verlor genau eine Seite in den ersten zwei Wochen ihre Startstadt, während ihr Hauptheer so stark war wie das des Gegners; die Aussicht am Ende lag dann bei 0,16. In 13 der 41 Fälle war der Hauptheld an eine andere, meist frisch
   genommene Stadt gebunden, weil der Gegner dort zuerst sein konnte (`race` wählte nur nach der Zeit, nicht nach dem Wert der Stadt). Dafür gebaut und in der nächsten Reihe geprüft: `raceWorth`.
+
+#### K57: der Gral, wahre Werte und eine Prüfung jeder alten Regel (`s57b`, `o57`, `m56`, `b57`)
+
+- **Anlass**: Die Reihen `s56b` (S) und `m56` (M) zeigen beide dasselbe Bild: Die z-Werte der Stufen streuen wie bei reinem Zufall (1,03 und 1,00). Weiteres Drehen an Zahlen bringt nichts mehr. K57 besteht deshalb aus neuen Fähigkeiten, aus der Behebung von Fehlern in der Bewertung und aus einer Prüfung der Regeln, die nie einzeln gemessen waren.
+  Seit dem 31.12.2026 dürfen auch die Spielregeln des Nutzers nach Messung geändert oder entfernt werden (Entscheidung des Nutzers). Unverändert gilt: kein Mogeln, `arena/check_fairness.py` muss sauber sein.
+
+##### Der Gral
+
+- **Regeln der Engine**: Jede Zufallskarte hat einen Gral. Obelisken je Karte: S im Mittel 2,6 (4 % der Karten keinen), M 6,5, L 10. Graben braucht volle Bewegungspunkte auf dem Feld und kostet den Tag; das Gebäude braucht den Helden mit dem Gral im Tor und die Bauaktion des Tages. Es bringt 5.000 Gold am Tag, die Hälfte mehr Wuchs und im Ort +20 Angriff.
+- **Was die KI sieht**: nur, was ein Spieler auf der Puzzle-Karte sieht. `Perception::layPuzzle` legt die aufgedeckten Teile auf Land, das wir selbst erkundet haben, und auf den Kartenrand; Boden im Nebel wird nie gelesen (`check_fairness.py` verbietet `getGrailPos` außerhalb der Wahrnehmung). Der Ort selbst gilt erst, wenn alle Obelisken besucht sind.
+- **Wahrscheinlichkeit je Feld** (`grailChances`): Am Tag des ersten Obelisken bleiben auf S im Median 32 von 2.592 Feldern, die Ebene stimmt fast immer, das wahrscheinlichste Feld liegt zwei Felder daneben. Mit mindestens 50 verglichenen Bodenfeldern war die Stelle in 86 von 86 Fällen richtig.
+- **Suche** (`grailWorth 30000`): Obelisken zählen den Wert geteilt durch die noch fehlenden; Späher, Tore und Teleporter zählen, was sie von den möglichen Feldern aufdecken; ab 40 % für ein Feld gräbt ein Nebenheld und trägt den Gral in die nächste eigene Stadt; die Wachen auf dem billigsten Weg dorthin zählen den Anteil des Grals. Ab Tag 8 geht ein Obelisk oder die Wache davor im Umkreis von 0,6 Tagen dem Erkunden vor.
+- **Wirkung auf S** (`s57b`, 633 Zeilen): +0,041 ± 0,017 Siegaussicht am Ende. Steht der Gral in einer Stadt, liegt sie bei 0,87 bis 0,91; das Heer ist gegen das des Gegners am Tag des Baus 1,03-mal so groß, nach sieben Tagen 1,27-mal, nach zehn 1,5-mal. In 12 von 121 Partien fiel die Stadt wieder.
+- **In ganzen Partien** zählt er mehr als in 28 Tagen: In 45 Partien der Schlussprüfung gegen K56 stand er zehnmal bei uns, neun davon sind gewonnen (ohne ihn 23:12). An Tag 22 hatten diese Seiten im Mittel 4.482 gegen 1.195 Gold am Tag und 46.700 gegen 21.100 Truppen.
+- **Verworfen**: Der Hauptheld bleibt nach dem Bau in der Nähe der Stadt (`grailHold`, −0,067 ± 0,043 nach 32 Paaren, vorzeitig beendet); der Hauptheld gräbt selbst und setzt bis zur Hälfte des Heeres für die Wache davor ein (`grailSense 2`: 12 Grale mehr in 370 Partiepaaren, Siegaussicht −0,008).
+
+##### Regeln für S (`s57b`, 22 Faktoren, 1.280 Partien)
+
+| Regel | Wirkung |
+|---|---|
+| `grailWorth 30000` (100.000: +0,029) | +0,041 ± 0,017 |
+| `trueBar 1` (die Wache auf der Straße zählt, was sie wirklich versperrt; auf M und L schon an) | +0,021 ± 0,011 |
+| `nearFightMost 15000` (nahe Kämpfe gehen einem Marsch zu einer neutralen Stadt nicht vor) | +0,020 ± 0,016 |
+| `courierAhead 3` (Kuriere stehen vor dem Wochenwechsel in der Stadt; mit `s56b` zusammen) | +0,016 ± 0,008 |
+| `raceWorth 1.5` (bindet eine Stadt den Haupthelden, zählt auch ihr Wert, nicht nur die Zeit) | +0,010 |
+| `gateMark 2`, `pocketWorth 1` (der Wert von Dingen hinter Dingen zählt für das Ding davor) | +0,007, +0,007 ± 0,011 |
+
+  Ohne Wirkung oder schädlich und samt Code entfernt: `weeklyRetry`, `buyWarMachines` auf S, `tour`, `lastTowns`, `concentrate`, `guardFogFactor 0.3`, `smallLongFade` und andere.
+- **Bestätigung verfehlt**: Alle sieben zusammen direkt gegen K56 auf 79 frischen Karten (`k57s`) 0,482 ± 0,032, verlangt war 0,50. Die Einzelwirkungen aus `s57b` hatten +0,10 ergeben; das war vor allem Auswahl unter 27 Stufen. Übernommen sind deshalb nur die drei mit z ≥ 2 (`grailWorth 30000`, `courierAhead 3`, `trueBar 1`) und `grailLook 1` (ein Späher sieht nach, wo der kürzeste denkbare Weg zum Gral im Nebel verschwindet; 139 Partiepaare, Grale +0,029 ± 0,014, Siegaussicht +0,017).
+- **Zweite Bestätigung** (`j57`, diese vier gegen K56 auf 160 weiteren frischen Karten, 28 Tage): 0,551 ± 0,021 der Punkte.
+
+##### M (`m56`, 90 Faktoren, 768 Partien; `c57m`)
+
+- Klar besser als K56 waren nur zwei bisher ausgeschaltete Regeln: `holdGate 1` (+0,029 ± 0,012; in der letzten Stadt bleibt der Hauptheld nach der Rückkehr dort) und `regionValue 0` (+0,028 ± 0,013; unerkundetes Land hinter Wachen zählt nicht zusätzlich). Dazu kommen `expValueMain 5` (+0,019), `nearFights 1` (+0,014), `fillSlots 1` und `pocketWorth 1`.
+- Klar schädlich: `ownerPlan 28` (−0,243), `magicFocus` (−0,037), `resourcePlan 2` (−0,031), `gateSupply` (−0,027).
+- Bestätigung auf 43 frischen Karten (`rme`, 28 Tage): direkt gegen K56 0,553 ± 0,031, gegen FairAI 0,784 statt 0,730 mit K56 auf denselben Starts.
+
+##### Jede alte Regel einmal aus (`o57`)
+
+- 121 Regeln, die auf S eingeschaltet, aber nie einzeln gemessen waren, dazu vier bisher ausgeschaltete: 1.280 Partien Variante gegen Variante (640 Zeilen, 28 Tage), jede Regel in jeder Zeile auf genau einer Seite aus.
+- **Klar nötig** sind elf davon (Siegaussicht am Ende ohne die Regel, je ± 0,015): `planSell` −0,099, `heroesByWork` −0,053, `handOver` −0,034, `hireFirst` −0,033, `wallsNow` −0,033, `leadClass` −0,031, `surrender` −0,031, `towerView` −0,029, `planWait` −0,025, `bankEarly` −0,024, `uniteDetour` −0,020. Das meiste davon ist Wirtschaft: Rohstoffe verkaufen, die nichts im Bauplan braucht, und die ersten Helden früh anwerben.
+- Alle anderen sind einzeln nicht von Zufall zu unterscheiden (Streuung ihrer z-Werte 1,01). Klar schädlich ist keine. In K57 bleiben sie deshalb unverändert. Die 20 mit dem besten Wert ohne Regel (z ≥ 1, vorneweg `leaveTown`, `statPlaces`, `fleeAll`) werden für K58 zusammen gegen K57 geprüft und entfallen auf S, wenn die KI ohne sie nicht schlechter spielt.
+- Von den vier ausgeschalteten hilft keine (`fastKeeper`, `scoutsFirst`, `skillChoice`, `nightWatch`).
+
+##### Schlachten (`b57`, `c57`)
+
+- 20 Regeln der Schlachtensuche in 1.200 nachgestellten Schlachten zweier Helden, jede auf einer Seite aus oder anders eingestellt. Keine ist überflüssig. Klar nötig sind der Vorrang des ersten Schlags (`blowFirst`, ohne −0,015 ± 0,005 des Heeres) und die vier Regeln gegen Schützen (`duelRules`, ohne eine −0,012 bis −0,022).
+- Ein höherer Wert für Mana (`manaShare 0.3` statt 0,15) sah unter 30 Stufen am besten aus (+0,015 ± 0,007), hielt aber auf 450 frischen Schlachten nicht (−0,003 ± 0,002). An der Schlachtensuche ändert K57 nichts.
+- **Wachkämpfe**: Dieselben Wachen und dasselbe Heer aus Woche 1, drei Kampf-KIs. Im Mittel verliert unsere 42 % des Heeres, BattleAI 61 % (89 Kämpfe), MMAI 54 % (52 Kämpfe).
+
+##### Nachgespielte Partie
+
+- Die Partie eines Menschen vom 30.12.2026 ab dem ersten Tag, 50 Durchgänge gegen eine KI, die seine Spielweise nachbildet: K57 33:16 bei einer offenen, K56 34:15 bei einer offenen; gepaart −0,018 ± 0,042, also gleich.
+
+##### Aufgeräumt
+
+- 176 Einstellungen und rund 7.700 Zeilen, die nach den Reihen der letzten Wochen nichts bringen und überall aus waren oder nur an solchen Regeln hingen, sind entfernt (`AdventureAI.cpp` 32.600 auf 24.900 Zeilen, 741 auf 571 Einstellungen). Die Partien laufen danach Tag für Tag gleich (sechs auf S, vier auf M, zwei auf L).
+- Woche 1 auf S: Am Anfang von Tag 8 kennt eine Seite 14 Rohstoffhaufen, 4 Truhen und 2 Artefakte; frei zu holen sind nur zwei bis drei Haufen, alles andere liegt hinter Wachen. Mehr Sammler bringen nichts.
+
+#### Schlussprüfung K57 (`r57_*`, frische Karten, ganze Partien)
+
+Schwellen vorher festgelegt (`tests-vorab.md`): 48 von 52 gegen BattleAI, 24 von 26 gegen MMAI, 22 von 26 gegen FairAI, mindestens die Hälfte gegen K56 und K55 zusammen, gegen R höchstens drei Siege weniger als K56 auf denselben Starts (beide mit der Vorsicht, die sie gegen Menschen zeigen), keine neuen Fehler.
+
+| Größe | Gegner | Partien | gewonnen | verloren | offen |
+|---|---|---|---|---|---|
+| S | Nullkiller2 + BattleAI | 52 | 51 | 1 | 0 |
+| S | Nullkiller2 + MMAI | 26 | 25 | 1 | 0 |
+| S | FairAI | 26 | 25 | 1 | 0 |
+| S | K56 | 54 | 34 | 20 | 0 |
+| S | K55 | 54 | 31 | 23 | 0 |
+| S | R (steht und schießt, 30 % Aufschlag), K57 | 54 | 39 | 14 | 1 |
+| S | dieselben Starts, K56 | 54 | 41 | 12 | 1 |
+| M | FairAI | 11 | 9 | 1 | 1 |
+| M | Nullkiller2 + BattleAI | 10 | 10 | 0 | 0 |
+| M | Nullkiller2 + MMAI | 5 | 5 | 0 | 0 |
 
 ### Offen nach K52
 
