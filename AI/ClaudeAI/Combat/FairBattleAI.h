@@ -195,8 +195,6 @@ private:
 	double siegeOverrun = 0;  ///< a siege we lead: weak defenders are stormed at once, played by BattleAI (see Params.h)
 	bool overrunJudged = false; ///< (siegeOverrun) the decision of this battle is made ...
 	bool overrunning = false; ///< ... and the storm is on
-	int siegeRounds = 0;      ///< a siege: rounds the search over both sides' rules looks beyond the current one, 0 = duelRounds
-	int siegeNextPct = 0;     ///< ... and the weight of each of them, 0 = duelNextPct
 	std::array<double, 3> towerHealth{}; ///< (siegeFire) health the keep and the two side towers took from the besieger's troops in this battle ...
 	std::array<int, 3> towerShots{};     ///< ... in so many shots
 	void readSiegeFire(const BattleID & battleID); ///< (siegeFire) what the towers that stand shoot, for the simulator

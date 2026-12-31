@@ -15,6 +15,13 @@
 #include "../../../lib/GameLibrary.h"
 #include "../../../lib/IGameSettings.h"
 #include "../../../lib/bonuses/Bonus.h"
+#include "../../../lib/TerrainHandler.h"
+#include "../../../lib/mapObjects/ObjectTemplate.h"
+#include "../../../lib/mapping/TerrainTile.h"
+#include "../../../lib/filesystem/CInputStream.h"
+#include "../../../lib/filesystem/Filesystem.h"
+#include "../../../lib/entities/faction/CFaction.h"
+#include "../../../lib/StartInfo.h"
 #include "../../../lib/entities/ResourceTypeHandler.h"
 #include "../../../lib/mapObjectConstructors/CRewardableConstructor.h"
 #include "../../../lib/mapObjects/CRewardableObject.h"
@@ -28,6 +35,8 @@
 #include "../../../lib/mapObjects/MiscObjects.h"
 #include "../../../lib/mapObjects/army/CArmedInstance.h"
 #include "../../../lib/mapObjects/army/CStackInstance.h"
+
+#include <boost/container_hash/hash.hpp>
 
 namespace CAI
 {
@@ -753,6 +762,200 @@ std::set<int3> Perception::staleTiles() const
 {
 	std::unique_lock lock(mx);
 	return hiddenAgain;
+}
+
+double Perception::puzzleShare() const
+{
+	double share = 0;
+	cb->getGrailPos(&share);
+	return share;
+}
+
+void Perception::openPuzzle(int gone) const
+{
+	// The window of the puzzle map (CPuzzleWindow) has the grail's tile in the middle of a view of 592 x 544 pixels, 8 pixels from
+	// its corner, and lays the pieces of our faction over it: the same pictures, at the same places
+	constexpr int WIDTH = 600;
+	constexpr int HEIGHT = 552;
+	constexpr int EDGE = 8;
+	constexpr int TILE = 32;
+	puzzleGone = gone;
+	puzzleOpen.clear();
+	const auto & players = cb->getStartInfo()->playerInfos;
+	const auto mine = players.find(me);
+	const CFaction * faction = mine != players.end() && mine->second.castle.hasValue() ? mine->second.castle.toFaction() : nullptr;
+	if(!faction)
+		return;
+	std::vector<uint8_t> covered(WIDTH * HEIGHT, 0);
+	for(const SPuzzleInfo & piece : faction->puzzleMap)
+	{
+		if(piece.whenUncovered <= gone)
+			continue;
+		// a picture of the original game: size, width, height, a byte for every pixel, 0 where nothing is drawn; any other kind
+		// counts as larger than every piece there is
+		int width = 280;
+		int height = 260;
+		std::vector<uint8_t> pixels;
+		const auto path = piece.filename.addPrefix("DATA/");
+		if(CResourceHandler::get()->existsResource(path))
+		{
+			const auto file = CResourceHandler::get()->load(path)->readAll();
+			const auto number = [&](int at) { return file.first[at] | file.first[at + 1] << 8 | file.first[at + 2] << 16 | file.first[at + 3] << 24; };
+			if(file.second > 12 && number(4) > 0 && number(8) > 0 && number(0) == static_cast<int64_t>(number(4)) * number(8) && number(0) + 12 <= file.second)
+			{
+				width = number(4);
+				height = number(8);
+				pixels.assign(file.first.get() + 12, file.first.get() + 12 + number(0));
+			}
+		}
+		for(int y = 0; y < height && piece.position.y + y < HEIGHT; ++y)
+			for(int x = 0; x < width && piece.position.x + 1 + x < WIDTH; ++x)
+				if(piece.position.y + y >= 0 && piece.position.x + 1 + x >= 0 && (pixels.empty() || pixels[y * width + x] != 0))
+					covered[(piece.position.y + y) * WIDTH + piece.position.x + 1 + x] = 1;
+	}
+	for(int dy = -8; dy <= 8; ++dy)
+		for(int dx = -9; dx <= 9; ++dx)
+		{
+			const int left = (EDGE + WIDTH) / 2 - TILE / 2 + TILE * dx;
+			const int top = (EDGE + HEIGHT) / 2 - TILE / 2 + TILE * dy;
+			int seen = 0;
+			int all = 0;
+			for(int y = std::max(EDGE, top); y < std::min(HEIGHT, top + TILE); ++y)
+				for(int x = std::max(EDGE, left); x < std::min(WIDTH, left + TILE); ++x)
+				{
+					++all;
+					seen += covered[y * WIDTH + x] ? 0 : 1;
+				}
+			if(all >= 700 && seen >= 0.9 * all)
+				puzzleOpen.push_back(int3(dx, dy, 0));
+		}
+}
+
+void Perception::layPuzzle(const int3 & grail, bool unexplored, const std::function<void(const int3 &, int, int, int)> & fits) const
+{
+	// what the window draws of a tile: the ground and the scenery, no roads, no rivers, nothing that can be visited; 0 where we have
+	// not been yet
+	const int3 size = cb->getMapSize();
+	std::vector<size_t> pictures(static_cast<size_t>(size.x) * size.y * size.z, 0);
+	const auto place = [&](const int3 & tile) { return (static_cast<size_t>(tile.z) * size.y + tile.y) * size.x + tile.x; };
+	std::vector<int3> candidates;
+	for(int z = 0; z < size.z; ++z)
+		for(int y = 0; y < size.y; ++y)
+			for(int x = 0; x < size.x; ++x)
+			{
+				const int3 at(x, y, z);
+				const TerrainTile * tile = cb->isVisible(at) ? cb->getTile(at, false) : nullptr;
+				if(!tile)
+				{
+					if(unexplored)
+						candidates.push_back(at);
+					continue;
+				}
+				size_t picture = 2 + static_cast<size_t>(tile->getTerrainID().getNum());
+				bool free = tile->isLand() && tile->getTerrain()->isPassable();
+				for(const CGObjectInstance * object : cb->getBlockingObjs(at))
+				{
+					if(!object)
+						continue;
+					if(object->ID != Obj::HERO)
+						free = false;
+					if(object->isVisitable() || !object->appearance)
+						continue;
+					size_t part = 0;
+					boost::hash_combine(part, object->appearance->animationFile.getName());
+					boost::hash_combine(part, object->anchorPos().x - x);
+					boost::hash_combine(part, object->anchorPos().y - y);
+					picture += part;
+				}
+				pictures[place(at)] = std::max<size_t>(picture, 2);
+				if(free)
+					candidates.push_back(at);
+			}
+	// the open part of the window: 1 beyond the edge of the map, 0 where we have not been, we do not read what it shows there
+	std::vector<std::pair<int3, size_t>> shown;
+	for(const int3 & offset : puzzleOpen)
+	{
+		const int3 at = grail + offset;
+		shown.emplace_back(offset, cb->isInTheMap(at) ? pictures[place(at)] : 1);
+	}
+	for(const int3 & at : candidates)
+	{
+		int compared = 0;
+		int edge = 0; // (beyond the edge of the map: the same on both levels)
+		int unread = 0;
+		bool fitting = true;
+		for(const auto & [offset, picture] : shown)
+		{
+			const int3 beside = at + offset;
+			const size_t ours = cb->isInTheMap(beside) ? pictures[place(beside)] : 1;
+			if(ours == 0 && picture != 1)
+				continue;
+			if(picture == 0 && ours != 1)
+			{
+				++unread;
+				continue;
+			}
+			fitting = ours == picture;
+			if(!fitting)
+				break;
+			++(picture == 1 ? edge : compared);
+		}
+		if(fitting)
+			fits(at, compared, edge, unread);
+	}
+}
+
+std::vector<std::pair<int3, int>> Perception::grailPlaces(int leastCompared, bool edgeCounts) const
+{
+	double share = 0;
+	const int3 grail = cb->getGrailPos(&share);
+	if(share <= 0 || !cb->isInTheMap(grail))
+		return {};
+	if(share >= 1)
+		return {{grail, 0}};
+	const int gone = static_cast<int>(GameConstants::PUZZLE_MAP_PIECES * share);
+	if(gone != puzzleGone)
+		openPuzzle(gone);
+	std::vector<std::pair<int3, int>> result;
+	layPuzzle(grail, false, [&](const int3 & at, int compared, int edge, int)
+	{
+		compared += edgeCounts ? edge : 0;
+		if(compared >= leastCompared)
+			result.emplace_back(at, compared);
+	});
+	return result;
+}
+
+std::vector<float> Perception::grailChances() const
+{
+	double share = 0;
+	const int3 grail = cb->getGrailPos(&share);
+	if(share <= 0 || !cb->isInTheMap(grail))
+		return {};
+	const int3 size = cb->getMapSize();
+	const auto place = [&](const int3 & tile) { return (static_cast<size_t>(tile.z) * size.y + tile.y) * size.x + tile.x; };
+	std::vector<float> chances(static_cast<size_t>(size.x) * size.y * size.z, 0.0f);
+	if(share >= 1)
+	{
+		chances[place(grail)] = 1.0f;
+		return chances;
+	}
+	const int gone = static_cast<int>(GameConstants::PUZZLE_MAP_PIECES * share);
+	if(gone != puzzleGone)
+		openPuzzle(gone);
+	// every tile that fits speaks for a place. Land we know at a place, and not where the picture was taken, speaks against it: laid
+	// beside the picture it will hardly look the same
+	double total = 0;
+	layPuzzle(grail, true, [&](const int3 & at, int compared, int edge, int unread)
+	{
+		chances[place(at)] = static_cast<float>(std::pow(1.15, std::min(compared + edge, 60)) * std::pow(0.7, unread));
+		total += chances[place(at)];
+	});
+	if(total <= 0)
+		return {};
+	for(float & chance : chances)
+		chance = static_cast<float>(chance / total);
+	return chances;
 }
 
 std::string Perception::summary() const

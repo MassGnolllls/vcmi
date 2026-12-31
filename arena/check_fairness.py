@@ -55,6 +55,7 @@ ONLY_IN_PERCEPTION = {
     r"\bgetPopupComponents\s*\(": "what a right click shows must go through Perception",
     r"\bwasScouted\s*\(": "what a right click shows must go through Perception",
     r"\bgenerateConfiguration\s*\(": "tables are read in Perception, by the kind of building alone",
+    r"\bgetGrailPos\s*\(": "the puzzle map must go through Perception: the place itself only once every obelisk has been visited",
 }
 
 

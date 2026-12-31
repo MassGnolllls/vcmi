@@ -470,10 +470,8 @@ std::optional<Target> AdventureAI::planJourney(const CGHeroInstance * hero, cons
 		{
 			const auto oid = other->id;
 			const auto pos = other->visitablePos();
-			if(oid == hero->id || pos.z != here.z || leads(other) || isWarden(other) || townGuards.count(oid)
-				|| upgradeErrands.count(oid) || other->inBoat() || other->isGarrisoned()
-				|| !other->movementPointsRemaining() || (supply && supply->courier == oid)
-				|| (chainActive && chainLinkOf(oid)))
+			if(oid == hero->id || pos.z != here.z || leads(other) || upgradeErrands.count(oid) || other->inBoat() || other->isGarrisoned()
+				|| !other->movementPointsRemaining() || (supply && supply->courier == oid))
 				continue;
 			const auto close = [&](const Visit & v)
 			{

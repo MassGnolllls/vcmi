@@ -30,6 +30,7 @@
 #include "../../../lib/constants/EntityIdentifiers.h"
 #include "../../../lib/rewardable/Configuration.h"
 #include "../../../lib/ResourceSet.h"
+#include <functional>
 
 VCMI_LIB_NAMESPACE_BEGIN
 class CCallback;
@@ -220,6 +221,17 @@ public:
 	/// Only what the window shows: the portrait and, with enough taverns, the primary skills.
 	GuildInfo thievesGuild() const;
 
+	/// The share of the puzzle map that lies open: the obelisks visited, of all there are on the map
+	double puzzleShare() const;
+	/// The tiles of the map we know where the grail can lie by the puzzle map, each with the number of tiles compared. Its window
+	/// shows the land around the grail - ground and scenery, nothing that can be visited - under pieces, and an obelisk visited
+	/// takes some of them away. What lies open is laid beside the land we have explored, as a player would do it. With the whole
+	/// map open it is the place itself (0 tiles compared).
+	std::vector<std::pair<int3, int>> grailPlaces(int leastCompared, bool edgeCounts = true) const;
+	/// How likely the grail lies under each tile of the map (z, y, x; 1 all together) by what lies open of the puzzle map, explored or
+	/// not: 0 where the land we know contradicts it. Empty without an obelisk.
+	std::vector<float> grailChances() const;
+
 	/// Short status line for logs
 	std::string summary() const;
 
@@ -236,6 +248,14 @@ private:
 
 	mutable std::mutex numbersMx;
 	mutable std::map<ObjectInstanceID, GuardNumber> guardNumbers;
+
+	/// tiles around the grail (from -9 to 9 across, -8 to 8 down) no piece of the puzzle map covers any more, and the pieces taken away
+	mutable std::vector<int3> puzzleOpen;
+	mutable int puzzleGone = -1;
+	void openPuzzle(int gone) const;
+	/// lays what is open beside every tile of the map we know (or every tile there is) and hands on where nothing contradicts it, with
+	/// the tiles compared, and the tiles we know there but not at the place shown
+	void layPuzzle(const int3 & grail, bool unexplored, const std::function<void(const int3 &, int, int, int)> & fits) const;
 
 	mutable std::mutex tableMx;
 	mutable std::map<std::pair<int, int>, std::shared_ptr<const RewardTable>> tables; ///< object type, subtype -> table (nullptr: none)

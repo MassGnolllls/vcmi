@@ -73,7 +73,6 @@
 	"blowFirst" : 1,
 	"leaderChoice" : 1,
 	"scrollValue" : 1,
-	// ("smallMap" stood here: taken out on the owner's word of 24.12.2026 19:36, see group 4)
 	"calibLeaders" : 1,
 	"breakout" : 4,
 
@@ -90,10 +89,8 @@
 	"battleNextPct" : 35, // (15 until package K54)
 
 	// --- 4. Claude AI's own additions: what a test carried and the owner agreed to (AI/ClaudeAI/STATUS.md).
-	//        Owner's word of 24.12.2026 19:36: the S-map build rule out, and "whatever gives the better
-	//        results" - the settings of sequential test 4, which won 40 : 20 against FairAI V170
-	//        (test 3, the same without "smallMap" : 0, ended 43 : 40).
-	"smallMap" : 0,
+	//        Owner's word of 24.12.2026 19:36: "whatever gives the better results" - the settings of
+	//        sequential test 4, which won 40 : 20 against FairAI V170.
 	"siegeShots" : 1,
 	"siegeSingles" : 2,
 	"siegeSearch" : 7, // (3 until 26.12.2026, see group 5)
@@ -165,7 +162,6 @@
 	//        - exploring: straight on after a way out, a way out counts 2.5 times what it did, every scout may look for
 	//          one, on both levels, and first on the level the enemy comes from once we hold three towns; a free town
 	//          we know of counts as much as the way to one we do not know
-	"breakoutPause" : 0,
 	"breakoutWeek" : 0.25,
 	"breakoutTowns" : 3,
 	"searchEarly" : 0.03,
@@ -195,7 +191,6 @@
 	"reunite" : 0.25,
 	"leadSwitch" : 3,
 	"massLead" : 1.5,
-	"rallyMid" : 0,
 	"supplyMax" : 3,
 	"supplyDays" : 8,
 	"supplyUpgrade" : 1,
@@ -458,8 +453,13 @@
 		//       - the build plan: 21 days ahead from day 1 on (28 days from day 3 on in K55), the dwelling of the sixth level counts one and a
 		//         half weeks of its creatures more (planHigh, K56), and after day 21 the war fades from the plan slowly (smallLong, warFade)
 		//       - the rest as on medium maps or small repairs: couriers, artifacts, schools in towns, dwellings, what a hero remembers of a battle
+		//       - the Grail is looked for (grailWorth, K57): obelisks, the uncovered part of the puzzle map laid over the land we
+		//         explored, a scout looks where the way there runs out of sight (grailLook), a hero without a task digs
+		//       - couriers stand ready before the turn of the week (courierAhead, K57), only a guard that cannot be walked round
+		//         bars a way (trueBar). With these four on 160 fresh maps 0.551 of the points against package K56
 		"-71" :
 		{
+			"grailWorth" : 30000, "grailLook" : 1, "courierAhead" : 3, "trueBar" : 1,
 			"artKeep" : 1, "battleMemory" : 2, "dwellingEarly" : 1, "dwellingTownGrowth" : 1, "fetchByShare" : 1, "foreignAll" : 1,
 			"duelStand" : 1, "fillSlots" : 1, "guardKinds" : 1, "guardWeek" : 0.1, "guardWeekFree" : 1, "guardWeekIdle" : 0.1, "nearFights" : 0.5,
 			"planHigh" : 1.5, "planLeave" : 40.0, "seekTowns" : 1, "simAfterHit" : 1, "smallLong" : 21, "smallLongEnd" : 0, "smallLongFrom" : 1,
@@ -526,9 +526,21 @@
 			//        - a main hero shut in: after five days of searching it pays more for the way out that most likely leads on; from day
 			//          21 on one of the ways we know has to lead on
 			"breakoutPress" : 5,
-			"wayOne" : 21
+			"wayOne" : 21,
 			//          These twelve on 43 fresh maps against FairAI: 35 won, 3 lost, 5 open (package K52 on the same maps: 33, 5, 5);
 			//          39 of 43 won against BattleAI
+			//        - package K57, 90 rules in 768 games of variants against each other: the main hero in our last town stays there after
+			//          it has come back; unknown land behind guards counts for nothing beyond what is known; experience and cheap guards
+			//          nearby come first; single creatures hold the places the army leaves empty. On 43 fresh maps 0.553 of the points
+			//          against package K56
+			"holdGate" : 1,
+			"regionValue" : 0,
+			"expValueMain" : 5,
+			"nearFights" : 1,
+			"fillSlots" : 1,
+			//        - the Grail and what lies behind other things (K57, as on small maps; a Grail is worth more in longer games)
+			"grailWorth" : 100000,
+			"pocketWorth" : 1
 		},
 		// Large maps
 		"108" :
@@ -546,6 +558,14 @@
 			"foreignAll" : 0,
 			"breakoutPress" : 0,
 			"wayOne" : 0,
+			//        - not yet tested on large maps: the values of package K57 for medium ones
+			"holdGate" : 0,
+			"regionValue" : 8000,
+			"expValueMain" : 0.6,
+			"nearFights" : 0,
+			"fillSlots" : 0,
+			"grailWorth" : 0,
+			"pocketWorth" : 0,
 			//        - ways out: a door has a guard at both ends
 			"farGuard" : 1,
 			//        - the main hero's time: land that scouts can look at is left to them; one twice as strong as any enemy hero does

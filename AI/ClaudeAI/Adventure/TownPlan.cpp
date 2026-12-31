@@ -57,7 +57,6 @@ void AdventureAI::updateBuildPlan()
 	{
 		planner.days = params.smallLong;
 		planner.endWeight = params.smallLongEnd;
-		planner.fade = params.smallLongFade;
 	}
 	if(war && !smallWar && params.warFade > 0)
 	{
@@ -101,30 +100,6 @@ void AdventureAI::updateBuildPlan()
 		if(res < 0 || res >= plan::RESOURCES)
 			continue;
 		state.income[res] += res == GameResID::GOLD ? 1000.0f : (res == GameResID::WOOD || res == GameResID::ORE) ? 2.0f : 1.0f;
-	}
-	if(params.planReach > 0)
-	{
-		// (planReach) the guards around our towns, the nearest twelve we know: what beating them asks for
-		std::vector<std::pair<double, double>> near;
-		for(const auto & [id, object] : perception.knownObjects())
-		{
-			if(object.type != Obj::MONSTER)
-				continue;
-			double distance = 1e9;
-			for(const auto * town : perception.ownTowns())
-				if(town->visitablePos().z == object.visitablePos.z)
-					distance = std::min(distance, static_cast<double>(town->visitablePos().dist2d(object.visitablePos)));
-			if(distance <= params.planReachTiles)
-				near.push_back({distance, params.planReach * observedDanger(object)});
-		}
-		std::sort(near.begin(), near.end());
-		if(near.size() > 12)
-			near.resize(12);
-		if(near.size() >= 3)
-			for(const auto & [distance, need] : near)
-				state.guards.push_back(static_cast<float>(need));
-		std::sort(state.guards.begin(), state.guards.end());
-		state.findLeast = static_cast<float>(params.planReachLeast);
 	}
 	for(int r = 0; r < plan::RESOURCES; ++r)
 		state.finds[r] = static_cast<float>(r == GameResID::GOLD ? params.planFindGold : (r == GameResID::WOOD || r == GameResID::ORE) ? params.planFindWood : params.planFindRare);
@@ -170,8 +145,7 @@ void AdventureAI::updateBuildPlan()
 			if(auto found = findsByDay.find(day); found != findsByDay.end())
 				for(int r = 0; r < plan::RESOURCES; ++r)
 					sum[r] += found->second[r];
-			auto open = findOpenByDay.find(day);
-			days += open != findOpenByDay.end() ? open->second : 1.0f; // (planReach) a day on which the guards kept us in says little
+			days += 1.0f;
 		}
 		for(int r = 0; r < plan::RESOURCES; ++r)
 			state.finds[r] = (7.0f * state.finds[r] + sum[r]) / (7.0f + days);
@@ -358,8 +332,6 @@ void AdventureAI::updateBuildPlan()
 	}
 
 	// ---- what a building is worth besides growth and income (a guild for our leader, a smith): the old measure, in army value
-	// (planTavern) the first tavern: two heroes with their troops on the first day instead of the third or fourth
-	const auto ours = perception.ownTowns();
 	if(params.planForeign > 0 && params.planForeign < 1 && (small || params.foreignAll))
 	{
 		// (planForeign) the troops of another faction find no stack of their kind with the main hero: they fill places or stay at home
@@ -370,8 +342,6 @@ void AdventureAI::updateBuildPlan()
 					for(auto & kind : planner.factions[f].kinds[level])
 						kind.value *= static_cast<float>(level < 4 ? params.planForeign : 0.5 * (1.0 + params.planForeign));
 	}
-	const bool tavern = params.planTavern <= 0 || today > 14 || perception.ownHeroes().size() >= 3 || state.have[plan::GOLD] < GameConstants::HERO_GOLD_COST + 500
-		|| std::any_of(ours.begin(), ours.end(), [](const auto * town) { return town->hasBuilt(BuildingID::TAVERN); });
 	for(size_t t = 0; t < towns.size(); ++t)
 	{
 		const auto * town = ownTownById(towns[t]);
@@ -380,9 +350,7 @@ void AdventureAI::updateBuildPlan()
 		{
 			// (only what a leader without spells or a realm without a tavern would miss; everything else comes when nothing better can be built)
 			if(!building.counts() && building.extra == 0 && town)
-				building.extra = static_cast<float>(building.id == BuildingID::TAVERN && !tavern ? params.planTavern : building.id == BuildingID::MAGES_GUILD_1 || building.id == BuildingID::TAVERN ? params.planExtra : 0.1 * params.planExtra);
-			if(params.planWalls > 0 && smallWar && town && building.id == BuildingID::CITADEL && town->getFactionID() == armyFaction())
-				building.extra = static_cast<float>(params.planWalls);
+				building.extra = static_cast<float>(building.id == BuildingID::MAGES_GUILD_1 || building.id == BuildingID::TAVERN ? params.planExtra : 0.1 * params.planExtra);
 			if(params.planHigh > 0 && building.level == 5 && building.grade == 0)
 				building.extra = static_cast<float>(params.planHigh) * faction.growth[5] * faction.kinds[5][0].value;
 		}
@@ -416,10 +384,6 @@ void AdventureAI::updateBuildPlan()
 		if(!town->getGarrisonHero())
 			count(town);
 	planner.state = state;
-	if(params.planReach > 0)
-		findOpenByDay[today] = planner.openShare(state.army);
-	if(params.planDump && planLogDay != today)
-		logAi->debug("FairAI %s day %d: plan state %s", me.toString(), today, planner.save());
 
 	// ---- where the search starts: yesterday's order, income first, dwellings first, and income first in the town furthest on
 	using Goals = std::vector<uint8_t>;
@@ -596,7 +560,7 @@ void AdventureAI::updateBuildPlan()
 		const int now = outcome.today.build[t];
 		planToday[towns[t]] = now >= 0 ? BuildingID(faction.buildings[now].id) : BuildingID(BuildingID::NONE);
 	}
-	if(!danger || war || params.planDanger >= 2)
+	if(!danger || war)
 	{
 		for(int r = 0; r < plan::RESOURCES; ++r)
 			planHeld[GameResID(r)] = static_cast<int>(std::ceil(outcome.today.held[r]));
@@ -689,7 +653,7 @@ void AdventureAI::sellByPlan()
 /// (buildPlanner) builds what the plan says for this town today; false: the plan has nothing to say, the old rules decide
 bool AdventureAI::buildByPlan(const CGTownInstance * town)
 {
-	if(!params.buildPlanner || !town)
+	if(!params.buildPlanner || !town || town->id == grailTown)
 		return false;
 	auto entry = planToday.find(town->id);
 	if(entry == planToday.end())

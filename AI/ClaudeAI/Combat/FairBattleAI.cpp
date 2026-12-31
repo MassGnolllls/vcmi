@@ -1366,8 +1366,6 @@ void FairBattleAI::initBattleInterface(std::shared_ptr<Environment> ENV, std::sh
 	siegeFlee = params.siegeFlee;
 	siegeOverrun = params.siegeOverrun;
 	siegePath = params.siegePath;
-	siegeRounds = params.siegeRounds;
-	siegeNextPct = params.siegeNextPct;
 	planSamples = std::clamp(params.planSamples, 0, 16);
 	guardSearch = params.guardSearch;
 	guardSearchTop = params.guardSearchTop;
@@ -6068,9 +6066,8 @@ FairBattleAI::UnitChoice FairBattleAI::bestUnitAction(const std::shared_ptr<Hypo
 		DuelOptions options;
 		options.side = side;
 		options.lastRound = base.round;
-		const bool siege = (siegeRounds > 0 || siegeNextPct > 0) && walled(*battle);
-		options.rounds = std::max(0, siege && siegeRounds > 0 ? siegeRounds : duelRounds);
-		options.next = std::clamp(siege && siegeNextPct > 0 ? siegeNextPct : duelNextPct, 1, 200) / 100.0;
+		options.rounds = std::max(0, duelRounds);
+		options.next = std::clamp(duelNextPct, 1, 200) / 100.0;
 		options.power = std::clamp(duelPower, 0.5, 4.0);
 		options.plain = duelPlain != 0;
 		if(!walled(*battle))
