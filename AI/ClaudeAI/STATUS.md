@@ -77,6 +77,11 @@ Partie. Direkt gegen K53 auf 106 frischen S-Karten 0,628 ± 0,024 der Punkte, ge
 auf S wie auf M, gegen BattleAI und MMAI rund 3 % besser als K54. Auf S dazu höchstens 10 % statt 20 % des Heeres je Woche an Wachen (`guardWeek 0.1`), 28 Tage Vorausschau schon ab Tag 3 (`smallLongFrom 3`), und vor einem Angriff wird auch gegen einen Gegner gerechnet, der stehen bleibt und schießt (`duelStand 1`).
 Direkt gegen K54 auf 107 frischen S-Karten 0,541 ± 0,023 der Punkte. Schlussprüfung auf frischen Karten in ganzen Partien, S: Nullkiller2 mit BattleAI 54 von 54, mit MMAI 27 von 27, FairAI 25 von 27, K54 27:23, K52 32:18 (Siege zu Niederlagen); M: FairAI 10 von 11, BattleAI 11 von 11, MMAI 4 von 6. M und L bekommen nur die Kampfwerte. Siehe Abschnitt „Die Kampfsuche abgestimmt", „K55 auf S" und „Schlussprüfung K55".
 
+**Seit 31.12.2026 04:18 UTC** (Abschnitt `-71` des Profils, also nur S; M und L spielen wie K55): das Paket „K56" – mehr Truppen in der zweiten Woche. Der Bauplan schaut schon ab Tag 1 weit voraus, jetzt 21 statt 28 Tage und ohne Endgewicht (`smallLong 21`, `smallLongFrom 1`, `smallLongEnd 0`), und zählt für die Cyclops Cave
+anderthalb Wochen ihres Wuchses mehr (`planHigh 1.5`). Die Wochengrenze für Wachen gilt nicht auf dem Weg zu einer Stadt, die fällt (`guardWeekFree 1`), und hat der Hauptheld sonst nichts zu tun, darf die Woche 10 % mehr kosten (`guardWeekIdle 0.1`). Billige Wachen in der Nähe kommen vor jedem weiten Marsch (`nearFights 0.5`),
+und leere Plätze füllen einzelne Kreaturen (`fillSlots 1`, Regel des Nutzers vom 27.11.2026). Direkt gegen K55 auf 81 frischen S-Karten 0,560 ± 0,030 der Punkte. Schlussprüfung in ganzen Partien auf frischen Karten (Siege zu Niederlagen): Nullkiller2 mit BattleAI 53:1, mit MMAI 27:0, FairAI 27:0, K55 26:28, K54 31:23, gegen einen Gegner,
+der steht und schießt und 30 % mehr bekommt, 46:8 (K55 auf denselben Starts 43:11). Siehe Abschnitt „K56 auf S" und „Schlussprüfung K56".
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -2123,6 +2128,68 @@ auf M, wo nur der Kampf neu ist, eine kleine Probe: FairAI 7 von 11, BattleAI 9 
 - **Die beiden Niederlagen gegen FairAI auf S** haben eine gemeinsame Ursache, die Wochengrenze `guardWeek 0.1`. Einmal war der Hauptheld an Tag 10 bis 14 doppelt so stark wie der Gegner (27.424 im Feld gegen 13.555), der Weg zu dessen Stadt aber nur wegen der Woche gesperrt; an Tag 19 hatte der Gegner 38.677 Truppen.
   Einmal blieb er 21 Tage hinter Wachen eingesperrt, die ihn 6 bis 13 % gekostet hätten. Ab Tag 14 sucht der Hauptheld gegen FairAI an 49 von 249 Tagen eine Stadt und findet jeden Weg hinaus zu teuer (`weekexits.py`), bei K54 waren es 10 von 344. Zwei Ausnahmen (`guardWeekFree`) werden für K56 geprüft.
 - **Bekannt und nicht behoben**: Trifft sie um den Beginn der Woche 2 oder 3 im Freien auf ein Heer mit frischem Wochenwuchs, das sie nicht gesehen hat, verliert sie weiter das Hauptheer.
+
+#### K56 auf S: Bauplan, Wochengrenze und 50 weitere Größen (`s56a`, `s56b`)
+
+- **Anlass** waren die beiden Niederlagen von K55 gegen FairAI (Abschnitt „Schlussprüfung K55"): Die Wochengrenze für Wachen (`guardWeek 0.1`) sperrte einmal den Weg zu einer Stadt, die sicher gefallen wäre, und hielt den Haupthelden einmal 21 Tage in seiner Zone fest.
+- **Verfahren**: Variante gegen Variante auf den gesehenen S-Karten, jede Zeile von beiden Plätzen, 28 Tage. Zwei Maße: die Siegaussicht am Ende und der Stand an Tag 8, 12 und 16. Übernommen wird, was nach beiden zusammen mindestens einen Fehler über null liegt; darüber entscheidet die Bestätigung auf frischen Karten.
+
+| Regel (`s56a`, 320 Zeilen, Grundfassung K55) | Wirkung |
+|---|---|
+| `smallLongFrom 1` (28 Tage Vorausschau des Bauplans schon ab Tag 1) | +0,047 ± 0,017 |
+| `guardWeekIdle 0.1` (hat der Hauptheld sonst nichts zu tun, darf die Woche 10 % mehr kosten) | +0,025 ± 0,024 |
+| `guardWeekFree 1` (Wachen auf dem Weg zu einer Stadt, die fällt, zählen nicht zur Woche) | +0,007 ± 0,025 |
+| `nearFights 0.5` (billige Wachen in der Nähe vor weiten Märschen) | +0,023 ± 0,024 |
+| `smallLongEnd 7` (der letzte Tag des Plans und sein Einkommen zählen mehr) | −0,043 ± 0,017 |
+| `heroShare 1` (jeder Held nimmt zuerst, was am nächsten liegt; Regel des Nutzers vom 02.12.2026) | −0,042 ± 0,017 |
+| `foeHumans 0`, `guardWeek 0.15`, `guardWeek 0.07`, `breakoutPress 5` | −0,018, −0,014, −0,001, +0,011 |
+
+- **Was die weite Vorausschau am Bau ändert** (`planarms.py`, bis Tag 7): Ogre Fort in 82 statt 69 % der Partien, Cyclops Cave 64 statt 54 %, Citadel 43 statt 36 %, dafür City Hall 7 statt 16 % und Mage Guild 18 statt 30 %. An Tag 5 sind es 2 % weniger Truppen, an Tag 11 7 % mehr. Das Endgewicht 7 geht den umgekehrten Weg
+  (City Hall 22 %, Ogre Fort 60 %, 17 % mehr Einkommen, an Tag 11 12 % weniger Truppen) und verliert: Auf S entscheiden die Truppen der zweiten Woche.
+- **`s56b`** (640 Zeilen, 1.280 Partien, 50 Größen auf einmal, Grundfassung K55 plus die drei übernommenen Regeln): acht Fragen an den Bauplan, `nearFights 0.5` und `guardWeekFree 3` ein zweites Mal und 41 Regeln, die nach früheren kleinen Tests ausgeschaltet geblieben und auf S nie gemessen waren.
+
+| Stufe | Wirkung |
+|---|---|
+| `smallLong 21` statt 28 (35) | +0,026 (−0,026) ± 0,017 |
+| `planHigh 1.5` (die Cyclops Cave zählt im Bauplan anderthalb Wochen ihres Wuchses mehr; 0,5: +0,015) | +0,029 ± 0,017 |
+| `nearFights 0.5` (beide Reihen zusammen) | +0,017 ± 0,011 |
+| `fillSlots 1` (Regel des Nutzers vom 27.11.2026: einzelne Kreaturen auf leere Plätze) | +0,008 ± 0,017 |
+| `courierAhead 3` | +0,021 ± 0,012 |
+| `shelterAccess 2` | −0,027 ± 0,012 |
+| `courierCare 1` (Regel 3 des Nutzers vom 05.12.2026) | −0,010 ± 0,012 |
+| `smallLongFade` 14 und 30, `planLeast` 7.500 und 30.000, `planWalls 1000`, `planExtra 600`, `planForeign` 0,1 und 1, `planFindWeeks 2` | zwischen −0,031 und +0,014 |
+
+  Die z-Werte aller 57 Stufen streuen mit 1,03, also wie bei reinem Zufall: Die alten, ausgeschalteten Regeln bringen auf S zusammen nichts. Vor dem Blick auf das Ergebnis war festgelegt, dass sie dann z ≥ 2 brauchen (keine erreicht das), die Fragen an den Bauplan und `nearFights` z ≥ 1 und Regeln des Nutzers z ≥ 0.
+- **21 statt 28 Tage** (`armtrack.py`): an Tag 5 bis 9 2 bis 6 % mehr Truppen bei 2 bis 6 % weniger Einkommen; in Partien, die nach Tag 18 noch offen sind, fehlt das Einkommen (−0,2 ± 0,07 je Logarithmus an Tag 22). `nearFights 0.5`: an Tag 8 0,27 Stufen und 3,6 ± 1,5 % Truppen mehr.
+- **Was die Regeln unterwegs ändern** (`mechscan.py`: 14 Größen an Tag 3 bis 14, alle Faktoren gemeinsam; nur Wirkungen ab drei Fehlern): `nearFights 0.5` gibt 0,5 bis 0,8 Wachkämpfe und an Tag 9 0,22 Stufen mehr, kostet aber an Tag 3 0,07 bis 0,13 Städte und 1,5 % erkundete Karte: Die billigen Kämpfe halten den Weg zur neutralen Stadt auf. `guardWeekIdle 0.1` bringt
+  an Tag 7 0,14 Städte und 0,31 Minen, `smallLongFrom 1` an Tag 3 7 % Einkommen und an Tag 5 0,08 Städte, `smallLongEnd 7` 21 % Einkommen und kostet 10 % der Truppen (Tag 9), `courierAhead 3` 3 % Truppen an Tag 7. In `k56c` hatte K56 an Tag 3 in 26 % der Partien eine zweite Stadt, K55 in 35 %, an Tag 9 60 und 61 %. Eine Ausnahme für
+  Märsche zu einer Stadt (`nearFightMost`) ist gebaut und wird mit der nächsten Reihe geprüft.
+- **Nachgesehen, kein Hebel**: Creature Banks (270 Kämpfe, alle gewonnen, wirklicher Verlust 5 statt 8 % vorhergesagt; je Partie bleiben rund 1.400 Gold liegen), Dwellings auf der Karte (1,1 je S-Karte), neutrale Städte (95 % der bekannten genommen, im Median nach einem Tag), das Town Hall der zweiten Stadt (im Median drei Tage nach der
+  Eroberung), Gold im Vorrat (geht jeden Montag in den Wuchs), Städte, die trotz klarer Übermacht nicht fielen (12 von 480, das Katapult traf lange nicht), die Reihenfolge der Truppen (60 Schlachten in je sechs Reihenfolgen).
+- **Verworfen** (`hold3`, 138 Partien, in denen eine Seite ohne Stadt war, von dort an mit der Regel neu gespielt): nach der Eroberung der letzten bekannten Stadt zwei Nächte dort bleiben, −0,075 ± 0,027. Weiterziehen wie bisher ist richtig.
+- **Der Abend des Hauptheeres** (23.768 Abende, `eveningrisk.py`): Bis zu einer bekannten Bedrohung von 85 % der eigenen Stärke lohnt es sich, draußen zu stehen, darüber kostet es. 43 % der Angriffe auf das Hauptheer kommen von Gegnern, die am Abend nicht bekannt waren.
+- **Bestätigung (`k56c`)** auf 81 frischen Karten (`rsi`, beide Plätze, 28 Tage) direkt gegen K55: alle sieben Werte zusammen 0,560 ± 0,030 der Punkte (87 Partien gewonnen, 66 verloren, 9 offen); nur die drei aus `s56a` (`guardWeekFree`, `guardWeekIdle`, `smallLongFrom` mit weiter 28 Tagen) 0,485 ± 0,030.
+- **Die Karte vom 30.12. ab Tag 1** gegen denselben Gegner, je 50 Durchgänge mit verschiedenen Würfeln (gewonnen : verloren : offen): K56 34 : 15 : 1, K55 31 : 19 : 0, K54 24 : 23 : 3, K52 20 : 28 : 2.
+- **M und L bleiben wie in K55**: Alle neuen Werte stehen im Abschnitt `-71`. Zwei M-Partien über 28 Tage und eine L-Partie über 14 Tage gegen FairAI laufen mit beiden Fassungen Zeile für Zeile gleich (`idpartial.py`, 15.001 Zeilen).
+
+#### Schlussprüfung K56 (`r56_*`, frische Karten, ganze Partien)
+
+Schwellen vorher festgelegt (`tests-vorab.md`): 50 von 54 gegen BattleAI, 25 von 27 gegen MMAI, 23 von 27 gegen FairAI, mindestens die Hälfte gegen K55 und K54 zusammen, gegen R höchstens drei Siege weniger als K55 auf denselben Starts, keine neuen Fehler. M und L spielen wie K55 und wurden nicht noch einmal geprüft.
+
+| Größe | Gegner | Partien | gewonnen | verloren | offen |
+|---|---|---|---|---|---|
+| S | Nullkiller2 + BattleAI | 54 | 53 | 1 | 0 |
+| S | Nullkiller2 + MMAI | 27 | 27 | 0 | 0 |
+| S | FairAI | 27 | 27 | 0 | 0 |
+| S | K55 | 54 | 26 | 28 | 0 |
+| S | K54 | 54 | 31 | 23 | 0 |
+| S | R (steht und schießt, 30 % Aufschlag), K56 | 54 | 46 | 8 | 0 |
+| S | dieselben Starts, K55 | 54 | 43 | 11 | 0 |
+
+- **Die eine Niederlage gegen BattleAI** (rsj 25, Blau, Tag 64): Der Hauptheld saß von Tag 9 bis 29 hinter Wachen fest (15 % erkundet). Das Land hinter der Straße war im Wert einer Minotaurengruppe gutgeschrieben, um die man herumgehen kann, der bezahlbaren Wache auf der Straße (vorhergesagt 10 % des Heeres) deshalb nichts; später sperrte die Wochengrenze
+  dieselbe Wache, auch weil ein wenig nützlicher Kampf die Woche schon verbraucht hatte. Gegen beides gibt es Schalter (`trueBar 1`, auf M und L schon an, und `guardWeekFree 3`); sie laufen auf S in der nächsten Reihe (`s57a`).
+- **Startstadt verloren, Hauptheer am Leben** (`hometaken.py`, 215 Partien aus `k56c` und `r56_k55`): In 41 Partien verlor genau eine Seite in den ersten zwei Wochen ihre Startstadt, während ihr Hauptheer so stark war wie das des Gegners; die Aussicht am Ende lag dann bei 0,16. In 13 der 41 Fälle war der Hauptheld an eine andere, meist frisch
+  genommene Stadt gebunden, weil der Gegner dort zuerst sein konnte (`race` wählte nur nach der Zeit, nicht nach dem Wert der Stadt). Dafür gebaut und in der nächsten Reihe geprüft: `raceWorth`.
 
 ### Offen nach K52
 
