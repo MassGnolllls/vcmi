@@ -72,6 +72,11 @@ kleinere Regeln aus der großen Abstimmung (2.048 Partien Variante gegen Variant
 Partie. Direkt gegen K53 auf 106 frischen S-Karten 0,628 ± 0,024 der Punkte, gegen einen Gegner, der steht und schießt, 0,64 statt 0,58. Ganze Partien auf S: Nullkiller2 + BattleAI 51 : 1 (zwei offen), + MMAI 25 : 1 (eine offen), FairAI 26 : 0 (eine offen), K51 und K52 zusammen 60 : 44
 (vier offen); auf M gegen FairAI 35 : 3 (fünf offen; K52 auf denselben Karten 33 : 5), BattleAI 39 : 2, MMAI 19 : 2, in der Probe des fertigen Pakets FairAI 17 : 4 (1 offen), BattleAI 21 : 1, MMAI 10 : 0 (1 offen). Siehe Abschnitt „Nach K53: Kampfwert, Wachen, Belagerungen, M" und „Schlussprüfung K54".
 
+**Seit 31.12.2026 01:15 UTC** (Gruppe Kampf und Abschnitt `-71` des Profils): das Paket „K55" – besserer Kampf, noch weniger Truppen an Wachen. Die Kampfsuche rechnet gegen einen Gegner, der in jedem zweiten Durchlauf einfach angreift, und gegen seine gemischten Regeln
+(`duelMix 30`, `duelThinkPct 70`, `duelPlain 1`), wertet Übermacht im Quadrat (`duelPower 2`), schaut in der einfachen Suche weiter voraus (`battleNextPct 35`) und bewertet, was übrig ist, mit gelernten Gewichten (`evalSlope` bis `evalLate`): direkt gegen K54 in frischen Heldenschlachten so gut wie mit 4 % mehr Truppen,
+auf S wie auf M, gegen BattleAI und MMAI rund 3 % besser als K54. Auf S dazu höchstens 10 % statt 20 % des Heeres je Woche an Wachen (`guardWeek 0.1`), 28 Tage Vorausschau schon ab Tag 3 (`smallLongFrom 3`), und vor einem Angriff wird auch gegen einen Gegner gerechnet, der stehen bleibt und schießt (`duelStand 1`).
+Direkt gegen K54 auf 107 frischen S-Karten 0,541 ± 0,023 der Punkte. Schlussprüfung auf frischen Karten in ganzen Partien, S: Nullkiller2 mit BattleAI 54 von 54, mit MMAI 27 von 27, FairAI 25 von 27, K54 27:23, K52 32:18 (Siege zu Niederlagen); M: FairAI 10 von 11, BattleAI 11 von 11, MMAI 4 von 6. M und L bekommen nur die Kampfwerte. Siehe Abschnitt „Die Kampfsuche abgestimmt", „K55 auf S" und „Schlussprüfung K55".
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -2053,6 +2058,71 @@ Schwellen vorher festgelegt (`tests-vorab.md`): 50 von 54 gegen BattleAI, 25 von
 - **Vorhersage gegen Helden** (`duelforecast2.py`, 491 Angriffe): Die Vorhersage auf der Karte erklärt 16 % der Streuung der wirklichen Verluste, dieselbe Rechnung mit den wahren Zahlen 30 %, mit wahren Zahlen, Fertigkeiten und Aufstellung 47 %. Die Karte zeigt nur Mengenbereiche;
   eine Annahme über den Wochenwuchs der Kreaturen macht den Fehler nicht kleiner (0,118 statt 0,119 im Logarithmus).
 - **Was ein Angriff wert ist** (`attackvalue.py`, 486 Angriffe des Haupthelden im Feld): Die Siegaussicht steigt im Mittel um 0,215 ± 0,014, bei jeder Vorhersage bis 0,80. Einzige Ausnahme sind Heere, die zu mindestens 45 % aus Schützen bestehen, bei vorhergesagtem Verlust über 0,3 (35 Angriffe, −0,05 ± 0,06).
+
+#### Die Kampfsuche abgestimmt (`b55b`, `b55c`, `b55d`, K55)
+
+- **Werkzeug**: 511 Heldenschlachten aus Testpartien nachgestellt, zwei Varianten der Kampf-KI gegeneinander, beide Seiten. Maß ist, was beide Seiten übrig haben (eigener Anteil minus Anteil des Gegners). 0,01 davon entsprechen
+  rund 0,5 % Kampfkraft (10 % mehr Truppen: 0,17). Die Streuung je Zeile beträgt 0,13 bis 0,16, 600 Zeilen geben ± 0,006 bis 0,009. Eine Schlacht sagt damit über den Kampf rund zehnmal so viel wie eine ganze Partie.
+
+| Runde 1 (600 Zeilen, K54 = 0) | Wirkung |
+|---|---|
+| `duelMix 30` und `duelThinkPct 70` zusammen (Gegner denkt nicht in jedem Durchlauf, seine Regeln gemischt) | +0,048 ± 0,008 |
+| `duelPower 2` (was übrig ist, zählt im Quadrat) | +0,027 ± 0,008 |
+| `battleNextPct 35` (was die einfache Suche von der nächsten Runde hält) | +0,016 ± 0,008 |
+| mehr Runden (`duelRounds` 2, 3), schwerere nächste Runde (`duelNextPct` 100, 200) | −0,023, −0,025, −0,067 |
+| zweiter Durchgang über alle Einheiten (`duelPasses 1`), kein Nachdenken (`duelThink 0`), weniger Würfe (`duelSamples 2`) | −0,031, −0,020, −0,02 |
+| mehr Rechenzeit in jeder Form (mehr Züge, mehr Würfe, tiefer) und vier weitere Zugregeln | nichts |
+
+- **Gelernte Bewertung** (`outcome` in `DuelSearch.h`, Werte `evalX`): Aus 9.893 Zuständen zu Rundenbeginn in 1.076 Schlachten ist gelernt, was beide Seiten am Ende übrig haben. Eine Einheit zählt mit ihrem Listenwert, verändert nach Schaden mal
+  Lebenspunkten in genau dieser Schlacht, ob sie schießt, nach der Größe des Stacks, für die Ballista und nach den Runden, die sie bis zum nächsten Gegner noch läuft. Sie erklärt 0,83 statt 0,67 der Streuung des Ausgangs (zu Beginn der ersten
+  Runde 0,56 statt 0,04).
+- **Runde 2** (400 Zeilen): In der Suche sind die vollen Gewichte schlechter als die einfache Bewertung im Quadrat (−0,023 ± 0,013), mit 0,6 multipliziert sind sie etwas besser (+0,014). Gut vorhersagen, wie eine Schlacht ausgeht, ist nicht dasselbe
+  wie gut zwischen zwei Zügen wählen. Greift der Gegner in jedem zweiten Durchlauf einfach an, statt nachzudenken (`duelPlain 1`), bringt das +0,025 ± 0,011.
+- **Runde 3** (473 Zeilen, jedes Gewicht einzeln auf 0 und auf das Doppelte): Nötig sind die Runden bis zum nächsten Gegner (ohne −0,029 ± 0,009), der freie Schütze (ohne −0,018, doppelt −0,016) und die Ballista (−0,010, −0,009). Keine Änderung
+  ist besser als die Ausgangswerte. Vier Gewichte ohne Wirkung sind gestrichen (Flieger, eingekreister und bedrohter Schütze, wenige Schüsse).
+- **Bestätigung der Kampfwerte** (Schlachten, die bei der Abstimmung nicht dabei waren): direkt gegen K54 auf 323 Heldenschlachten von S +0,068 ± 0,010, auf 200 mit den Heeren von M +0,074 ± 0,012 (beides rund 4 % Kampfkraft); gegen BattleAI +0,051 ± 0,014 und gegen MMAI +0,056 ± 0,016
+  mehr übrig als K54 (je 120); gegen einen Gegner, der um seine Schützen hinter Einzelstacks steht, 956 Schlachten: gewonnen 0,87 statt 0,86, übrig +0,03 bis +0,08 (je ± 0,05). Belagerungen (560) unverändert (+0,009 ± 0,008).
+
+#### K55 auf S: Regeln aus der Partie des Nutzers (`k55a`, `k55r`, `k55c`, `k56a`, `k55h`)
+
+| Regel (`k55a`, 314 Zeilen, Variante gegen Variante, Grundfassung K54) | Wirkung |
+|---|---|
+| `guardWeek 0.1` (höchstens 10 % statt 20 % des Heeres je Woche an Wachen) | +0,021 ± 0,014 |
+| `smallLongFrom 3` (28 Tage Vorausschau des Bauplans schon ab Tag 3) | +0,029 ± 0,014 |
+| `duelStand 1` (vor einem Angriff wird auch gegen einen Gegner gerechnet, der steht und schießt; das teurere Ergebnis zählt) | +0,017 ± 0,020 |
+| der Hauptheld bleibt bis Tag 21 zu Hause, ab Tag 1 oder ab Tag 5 (Schalter entfernt) | −0,092, +0,004 (± 0,03) |
+| alles Gold an Tag 1 in Truppen (`planLeave 100`), Heer nach dem Heer des Gegners wählen (`foeFace`, entfernt) | +0,003, +0,004 |
+
+- **Gegen R** (steht und schießt, 30 % Aufschlag, 160 Starts, `k55r`): Siegaussicht 0,661 statt 0,647 (+0,013 ± 0,038), Truppen im Verhältnis zum Gegner an Tag 7 10 % und an Tag 14 13 % mehr, Verluste an Wachen bis Tag 7 1.662 statt 2.684. Eigene Angriffe im Feld gewinnt sie zu
+  98 statt 89 % mit 22 statt 38 % Verlust. Mit „zu Hause ab Tag 5" dazu verliert dieselbe Fassung 0,148 ± 0,051.
+- **Direkt gegen K54** (`k55c`, 107 frische Karten, beide Plätze, 214 Partien): 0,541 ± 0,023.
+- **Warum nicht mehr**: Mit `guardWeek 0.1` kommt die zweite Stadt später (Tag 10: 1,70 statt 1,88 Städte, 11 % weniger Einkommen). Ist das Wochenmaß voll, ist auch die Wache verboten, die den Ausgang versperrt. Als Preis statt als Verbot (`guardWeekPrice`, ein Kampf über dem Maß zählt
+  je nach Überschreitung das Mehrfache) kommen Stadt und Einkommen zurück, aber auch 700 Truppen Verlust: −0,044 ± 0,028 und −0,004 ± 0,028 (`k56a`, 192 Zeilen). Schalter entfernt.
+- **Geprüft und nicht übernommen** (`k56a`): `guardWeek 0.2` −0,004 ± 0,020, `foeHumans 0` (Vorsicht vor dem Wochenwechsel gegen alle) +0,017 ± 0,020, `safeNights 1.1` 0,000 ± 0,020, `ownerPlan` bis Tag 21 (Regel des Nutzers vom 27.11.2026: nur Kämpfe bis 2 % Verlust, das Nächste zuerst)
+  −0,167 ± 0,020: Sie lässt 0,5 bis 0,7 Städte liegen, weil deren Wachen mehr kosten.
+- **Woran K55 gegen R verliert** (`attacked.py`, 160 Partien): 18-mal wird das Hauptheer im Freien geschlagen, im Median vom 1,4-Fachen, davon 7-mal ohne dass die Gefahr bekannt war, oft am ersten oder zweiten Tag einer Woche. Zwei Gegenmittel geprüft (k55h, dieselben 160 Starts): die Vorsicht vor dem Wochenwechsel und vor einem Gegner außer Sicht gegen jeden Gegner statt nur gegen Menschen (`foeHumans 0`) +0,026 ± 0,024, nachts außer Reichweite des Stärkeren lagern (`safeNights 1.1`) +0,003 ± 0,011 (143 der 160 Partien bleiben gleich). Beide bleiben, wie sie waren: Die Vorsicht gilt nur gegen Menschen, das Nachtlager erst ab M.
+
+#### Schlussprüfung K55 (`r55_*`, frische Karten, ganze Partien)
+
+Schwellen vorher festgelegt (`tests-vorab.md`): 50 von 54 gegen BattleAI, 25 von 27 gegen MMAI, 23 von 27 gegen FairAI, mindestens die Hälfte gegen K54 und K52 zusammen, gegen R höchstens drei Siege weniger als K54 auf denselben Starts, keine neuen Fehler;
+auf M, wo nur der Kampf neu ist, eine kleine Probe: FairAI 7 von 11, BattleAI 9 von 11, MMAI 4 von 6.
+
+| Größe | Gegner | Partien | gewonnen | verloren | offen |
+|---|---|---|---|---|---|
+| S | Nullkiller2 + BattleAI | 54 | 54 | 0 | 0 |
+| S | Nullkiller2 + MMAI | 27 | 27 | 0 | 0 |
+| S | FairAI | 27 | 25 | 2 | 0 |
+| S | K54 | 50 | 27 | 23 | 0 |
+| S | K52 | 50 | 32 | 18 | 0 |
+| S | R (steht und schießt, 30 % Aufschlag), K55 | 54 | 38 | 15 | 1 |
+| S | dieselben Starts, K54 | 54 | 39 | 14 | 1 |
+| M | FairAI | 11 | 10 | 0 | 1 |
+| M | Nullkiller2 + BattleAI | 11 | 11 | 0 | 0 |
+| M | Nullkiller2 + MMAI | 6 | 4 | 1 | 1 |
+
+- **Die beiden Niederlagen gegen FairAI auf S** haben eine gemeinsame Ursache, die Wochengrenze `guardWeek 0.1`. Einmal war der Hauptheld an Tag 10 bis 14 doppelt so stark wie der Gegner (27.424 im Feld gegen 13.555), der Weg zu dessen Stadt aber nur wegen der Woche gesperrt; an Tag 19 hatte der Gegner 38.677 Truppen.
+  Einmal blieb er 21 Tage hinter Wachen eingesperrt, die ihn 6 bis 13 % gekostet hätten. Ab Tag 14 sucht der Hauptheld gegen FairAI an 49 von 249 Tagen eine Stadt und findet jeden Weg hinaus zu teuer (`weekexits.py`), bei K54 waren es 10 von 344. Zwei Ausnahmen (`guardWeekFree`) werden für K56 geprüft.
+- **Bekannt und nicht behoben**: Trifft sie um den Beginn der Woche 2 oder 3 im Freien auf ein Heer mit frischem Wochenwuchs, das sie nicht gesehen hat, verliert sie weiter das Hauptheer.
 
 ### Offen nach K52
 
