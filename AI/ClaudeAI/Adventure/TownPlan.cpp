@@ -51,13 +51,14 @@ void AdventureAI::updateBuildPlan()
 	const bool smallWar = war && small && params.smallWar > 0;
 	planner.days = smallWar ? params.smallAhead : war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
 	planner.ripeDay = war ? 1 : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
-	planner.endWeight = smallWar ? params.smallEnd : war ? 2 : 7;
+	planner.endWeight = smallWar ? params.smallEnd : war ? 2 : params.planEnd;
+	planner.fade = 0;
 	if(smallWar && params.smallLong > 0 && today >= params.smallLongFrom)
 	{
 		planner.days = params.smallLong;
 		planner.endWeight = params.smallLongEnd;
+		planner.fade = params.smallLongFade;
 	}
-	planner.fade = 0;
 	if(war && !smallWar && params.warFade > 0)
 	{
 		// (warFade) the enemy may come tomorrow or stand off for weeks: the farther ahead a day lies, the less it counts; once
@@ -71,7 +72,7 @@ void AdventureAI::updateBuildPlan()
 		else
 		{
 			planner.days = 28;
-			planner.endWeight = 7;
+			planner.endWeight = params.planEnd;
 		}
 	}
 	planner.firstWeight = small && today == 1 ? params.planLeave : 0;
@@ -132,8 +133,9 @@ void AdventureAI::updateBuildPlan()
 		// (planFindWeeks) what lies about near home is taken in the first week, after that the map gives little: both as measured
 		// in logged games, by the size of the map, each corrected by what the days of its own time brought
 		struct Gifts { float gold, wood, rare; };
-		const Gifts first = small ? Gifts{390, 2.7f, 0.38f} : Gifts{620, 4.5f, 0.3f};
-		const Gifts later = small ? Gifts{140, 0.2f, 0.11f} : Gifts{580, 1.2f, 0.33f};
+		const bool again = params.planFindWeeks >= 2;
+		const Gifts first = again ? (small ? Gifts{470, 3.7f, 0.8f} : Gifts{760, 3.9f, 0.8f}) : small ? Gifts{390, 2.7f, 0.38f} : Gifts{620, 4.5f, 0.3f};
+		const Gifts later = again ? (small ? Gifts{210, 0.7f, 0.35f} : Gifts{470, 1.4f, 0.4f}) : small ? Gifts{140, 0.2f, 0.11f} : Gifts{580, 1.2f, 0.33f};
 		auto fill = [](plan::Res & out, const Gifts & gifts)
 		{
 			for(int r = 0; r < plan::RESOURCES; ++r)
@@ -177,7 +179,7 @@ void AdventureAI::updateBuildPlan()
 	}
 
 	// a sawmill and an ore pit are near every start: while we hold none the plan counts on one from the fourth day on
-	state.laterDay = std::max(4, today + 3);
+	state.laterDay = small && params.planFindWeeks >= 2 ? std::max(3, today + 1) : std::max(4, today + 3); // (planFindWeeks 2) on small maps four of five have it on day 3
 	if(today <= 21)
 		for(GameResID res : {GameResID(GameResID::WOOD), GameResID(GameResID::ORE)})
 			if(state.income[res.getNum()] <= 0)
@@ -381,6 +383,8 @@ void AdventureAI::updateBuildPlan()
 				building.extra = static_cast<float>(building.id == BuildingID::TAVERN && !tavern ? params.planTavern : building.id == BuildingID::MAGES_GUILD_1 || building.id == BuildingID::TAVERN ? params.planExtra : 0.1 * params.planExtra);
 			if(params.planWalls > 0 && smallWar && town && building.id == BuildingID::CITADEL && town->getFactionID() == armyFaction())
 				building.extra = static_cast<float>(params.planWalls);
+			if(params.planHigh > 0 && building.level == 5 && building.grade == 0)
+				building.extra = static_cast<float>(params.planHigh) * faction.growth[5] * faction.kinds[5][0].value;
 		}
 	}
 

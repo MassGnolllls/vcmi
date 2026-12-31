@@ -342,8 +342,10 @@ private:
 	std::map<ObjectInstanceID, int> seaGuardWanted; ///< (seaScouts 2) guards before a shipyard a scout cannot beat, and the day it asked
 	int seaGuardLog = -1;
 	ObjectInstanceID homeKeeper() const; ///< (collectorRing 2) the secondary hero that stays near home
+	bool ownerPlanNow() const { return params.ownerPlan == 1 || (params.ownerPlan > 1 && today <= params.ownerPlan); }
 	/// (ownerPlan) the owner's order of things for the main hero
 	void applyOwnerPlan(const CGHeroInstance * hero, std::vector<Target> & targets, const CPathsInfo & paths);
+	void applyNearFights(const CGHeroInstance * hero, std::vector<Target> & targets) const; ///< (nearFights)
 	void applyEarlyLeash(const CGHeroInstance * hero, std::vector<Target> & targets); ///< (earlyLeash) the first weeks belong to the land around our capital
 	ReachMap leashReach;
 	int leashReachDay = -1;
@@ -1131,6 +1133,8 @@ private:
 	int64_t tradableGold() const;
 	int surplusTradeDay = -1;
 	std::map<int, double> guardLosses;                          ///< (breakoutWeek) by week: army value our leader lost to guards
+	std::map<ObjectInstanceID, int> weekFree;                   ///< (guardWeekFree) guards the week's share does not hold back, and the day it is so
+	int weekIdleDay = -1;                                       ///< (guardWeekIdle) the day on which the main hero found nothing else to do
 	std::map<std::pair<int, int>, int3> foeSightings; ///< (foeSigns) day, enemy hero -> where we first saw it on that day
 	std::map<int, int> resourceNeedLast; ///< resourceNeed of the day before (tradeRule: what to trade for, before today's buildings are looked at)
 	std::map<std::pair<int, int>, double> blockedBuildings;     ///< (tradeRule 3) town, building -> its score: our best buildings that lacked resources at today's look
@@ -1354,7 +1358,7 @@ private:
 		const char * verdict = "";
 	};
 	/// pressed: (breakoutPress) the share of the army this fight may cost, whatever the usual limits say; 0: the usual limits
-	MonsterJudgement judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache = true, double pressed = 0) const;
+	MonsterJudgement judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache = true, double pressed = 0, bool weekly = true) const;
 	/// (fightForecast 2) what this hero's fights against guards really cost, as a share of the forecast
 	double forecastCalibration(const CGHeroInstance * hero) const;
 	struct ForecastRecord
@@ -1379,7 +1383,7 @@ private:
 	std::map<int, ForecastRecord> calibHero;
 	PendingFight pendingFight;
 	/// expected loss (gold) of attacking this stack of wandering monsters; -1: leave it alone
-	double monsterLoss(const CGHeroInstance * hero, const ObservedObject & monster, bool simulate = false) const;
+	double monsterLoss(const CGHeroInstance * hero, const ObservedObject & monster, bool simulate = false, bool weekly = true) const;
 	/// How a fight against guards is forecast (parameter forecastPlans): as the combat AI will play it
 	Combat::SimSwitches simSwitches() const;
 	/// (screens) set while formations are compared: the forecasts made meanwhile are the detailed ones (four plans, guards by the model), whatever forecastPlans says

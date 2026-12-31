@@ -445,21 +445,25 @@
 	//         negative width up to it (-71: small maps only).
 	"sizes" :
 	{
-		// small maps only (package K54, 30.12.2026). Found in 2,048 games of variants against each other, confirmed on 106 fresh maps
+		// small maps only (packages K54 to K56). Found in 2,048 games of variants against each other, confirmed on 106 fresh maps
 		// against package K53 (.63 of the points) and on 107 starts against an enemy that stands and shoots (.64 against K53's .58):
 		//       - troops for the main hero on the first day before buildings that pay later (planLeave), bought by what they are worth in
 		//         battle, not by the table (worthPlan)
-		//       - map guards cost the main hero no more than a tenth of its army in a week (guardWeek, a fifth until K54); what is known of
-		//         each kind of guard counts (guardKinds)
+		//       - map guards cost the main hero no more than a tenth of its army in a week (guardWeek, a fifth until K54), a fifth on a day
+		//         without any other target (guardWeekIdle), and guards on the march to a town that will fall do not count (guardWeekFree, both
+		//         K56); what is known of each kind of guard counts (guardKinds)
+		//       - cheap guards within half a day go before a march to something farther away (nearFights, K56), and in a fight single
+		//         creatures of the weakest kind hold the places the main hero's army leaves empty (fillSlots, the owner's rule, K56)
 		//       - an attack on an enemy hero is also judged against an enemy that stands around its shooters (duelStand, K55)
-		//       - the build plan: from day 3 on 28 days ahead (from day 6 until K54), and after day 21 the war fades from it slowly (smallLong, warFade)
+		//       - the build plan: 21 days ahead from day 1 on (28 days from day 3 on in K55), the dwelling of the sixth level counts one and a
+		//         half weeks of its creatures more (planHigh, K56), and after day 21 the war fades from the plan slowly (smallLong, warFade)
 		//       - the rest as on medium maps or small repairs: couriers, artifacts, schools in towns, dwellings, what a hero remembers of a battle
 		"-71" :
 		{
 			"artKeep" : 1, "battleMemory" : 2, "dwellingEarly" : 1, "dwellingTownGrowth" : 1, "fetchByShare" : 1, "foreignAll" : 1,
-			"duelStand" : 1, "guardKinds" : 1, "guardWeek" : 0.1, "planLeave" : 40.0, "seekTowns" : 1, "simAfterHit" : 1, "smallLong" : 28,
-			"smallLongEnd" : 0, "smallLongFrom" : 3, "together" : 15, "towerView" : 1.0, "townLearning" : 1, "warFade" : 14,
-			"worthPlan" : 1
+			"duelStand" : 1, "fillSlots" : 1, "guardKinds" : 1, "guardWeek" : 0.1, "guardWeekFree" : 1, "guardWeekIdle" : 0.1, "nearFights" : 0.5,
+			"planHigh" : 1.5, "planLeave" : 40.0, "seekTowns" : 1, "simAfterHit" : 1, "smallLong" : 21, "smallLongEnd" : 0, "smallLongFrom" : 1,
+			"together" : 15, "towerView" : 1.0, "townLearning" : 1, "warFade" : 14, "worthPlan" : 1
 		},
 		// Medium maps. The enemy's home lies four to six days away there (3.5 was the limit for a march on it), and the main hero does not
 		// spend a night on its way where an enemy hero 1.1 times as strong can reach it: 5 main armies lost in 43 games, before

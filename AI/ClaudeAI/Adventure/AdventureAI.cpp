@@ -650,6 +650,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("worthShoot", worthShoot);
 	read("worthLevel", worthLevel);
 	read("worthHealth", worthHealth);
+	read("planHigh", planHigh);
 	read("planWalls", planWalls);
 	read("foeGarrison", foeGarrison);
 	read("uniteWeek", uniteWeek);
@@ -661,6 +662,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("buildPlanner", buildPlanner);
 	read("planDays", planDays);
 	read("planRipe", planRipe);
+	read("planEnd", planEnd);
 	read("planFindWeeks", planFindWeeks);
 	read("smallDays", smallDays);
 	read("smallRipe", smallRipe);
@@ -689,6 +691,9 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("lossModel", lossModel);
 	read("fitLimit", fitLimit);
 	read("guardWeek", guardWeek);
+	read("guardWeekPrice", guardWeekPrice);
+	read("guardWeekFree", guardWeekFree);
+	read("guardWeekIdle", guardWeekIdle);
 	read("guardKinds", guardKinds);
 	read("breakoutLoss", breakoutLoss);
 	read("breakoutTowns", breakoutTowns);
@@ -948,6 +953,10 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("heroShare", heroShare);
 	read("nearDays", nearDays);
 	read("nearDaysSecondary", nearDaysSecondary);
+	read("nearFights", nearFights);
+	read("nearFightLoss", nearFightLoss);
+	read("nearFightRate", nearFightRate);
+	read("bankWorth", bankWorth);
 	read("lessonDetour", lessonDetour);
 	read("cheapClearShare", cheapClearShare);
 	read("raceBindDays", raceBindDays);
@@ -1032,6 +1041,7 @@ void Params::loadOverrides(int playerIndex, const std::string & faction, int map
 	read("smallLong", smallLong);
 	read("smallLongFrom", smallLongFrom);
 	read("smallLongEnd", smallLongEnd);
+	read("smallLongFade", smallLongFade);
 	read("baseHuntDay", baseHuntDay);
 	read("foePrior", foePrior);
 	read("foePriorTable", foePriorTable);
@@ -2994,6 +3004,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 		applyOwnerPlan(hero, targets, *paths);
 		applyEarlyLeash(hero, targets);
 		applyHeroShare(hero, targets);
+		applyNearFights(hero, targets);
 		focusSearch(hero, targets);
 		// (islandRule) the home island explored: the main hero leaves it alone but for what calls it back
 		const bool voyage = params.islandRule && isMain(hero) && expeditionFilter(hero, *paths, targets);
@@ -4808,7 +4819,7 @@ void AdventureAI::playHero(ObjectInstanceID heroId)
 			noteTaken(best.object, aimedType, heroId == mainHero);
 		guardedTarget = -1;
 		monsterTarget = -1;
-		if(params.ownerPlan && sent && best.object.hasValue() && leads(hero))
+		if(ownerPlanNow() && sent && best.object.hasValue() && leads(hero))
 		{
 			// (ownerPlan) once is enough: what the main hero has been at is no target of its own again - but
 			// only when the visit really happened: the object is gone (picked up) or counts us as visitors, or
@@ -6689,7 +6700,7 @@ double AdventureAI::pressedShare() const
 	return std::min(params.breakoutPressMost, params.breakoutPressLoss + 0.01 * (barredDays - params.breakoutPress));
 }
 
-AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache, double pressed) const
+AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * hero, const ObservedStack & seen, bool belowWorstCase, bool useCache, double pressed, bool weekly) const
 {
 	// (fightForecast 2) The map shows a range ("a pack": 20 to 49). In 554 logged fights the real number
 	// lay evenly over it (mean position 0.45). The expected loss over an even spread is taken from two
@@ -6783,18 +6794,22 @@ AdventureAI::MonsterJudgement AdventureAI::judgeMonster(const CGHeroInstance * h
 		result.verdict = "costs too much";
 		return result;
 	}
-	if(params.guardWeek > 0 && isMain(hero) && pressed <= 0 && result.share > 0.02)
+	double dear = 1;
+	if(params.guardWeek > 0 && weekly && isMain(hero) && pressed <= 0 && result.share > 0.02)
 	{
 		const auto week = guardLosses.find((today - 1) / 7);
 		const double army = static_cast<double>(hero->getArmyStrength());
 		const double lost = week == guardLosses.end() ? 0.0 : week->second;
-		if(lost + result.share * army > params.guardWeek * (army + lost))
+		const double allowed = params.guardWeek + (weekIdleDay == today ? params.guardWeekIdle : 0.0);
+		const double over = (lost + result.share * army) / (allowed * (army + lost)) - 1.0;
+		if(over > 0 && params.guardWeekPrice <= 0)
 		{
 			result.verdict = "too much for this week";
 			return result;
 		}
+		dear += params.guardWeekPrice * std::max(0.0, over);
 	}
-	result.cost = (result.share + mana) * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue * lossWeight() * std::sqrt(economy.armyPremium);
+	result.cost = dear * (result.share + mana) * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue * lossWeight() * std::sqrt(economy.armyPremium);
 	result.verdict = "taken";
 	return result;
 }
@@ -6829,7 +6844,7 @@ Combat::ForecastOptions AdventureAI::guardForecastOptions(bool detailed) const
 	return options;
 }
 
-double AdventureAI::monsterLoss(const CGHeroInstance * hero, const ObservedObject & monster, bool simulate) const
+double AdventureAI::monsterLoss(const CGHeroInstance * hero, const ObservedObject & monster, bool simulate, bool weekly) const
 {
 	if(!monster.army)
 		return 0;
@@ -6841,7 +6856,11 @@ double AdventureAI::monsterLoss(const CGHeroInstance * hero, const ObservedObjec
 	const bool belowWorstCase = params.worstCaseRatio > 0 && static_cast<double>(hero->getArmyStrength()) < params.worstCaseRatio * static_cast<double>(monster.army->maxStrength());
 	// (fightForecast 2) the simulator decides, scaled by what our fights have really cost
 	if(params.fightForecast >= 2 && monster.army->units.size() == 1 && monster.army->units.front().creature.hasValue())
-		return judgeMonster(hero, monster.army->units.front(), belowWorstCase, true, isMain(hero) && pressedExits.count(monster.id) ? pressedShare() : 0).cost;
+	{
+		const auto free = weekFree.find(monster.id);
+		return judgeMonster(hero, monster.army->units.front(), belowWorstCase, true, isMain(hero) && pressedExits.count(monster.id) ? pressedShare() : 0,
+			weekly && !(free != weekFree.end() && free->second == today)).cost;
+	}
 	if(belowWorstCase)
 		return -1;
 	if((!params.fightForecast && !simulate) || monster.army->units.size() != 1 || !monster.army->units.front().creature.hasValue())
@@ -8109,7 +8128,7 @@ AdventureAI::GuardedPlan AdventureAI::guardedPlan(const CGHeroInstance * hero, c
 
 	for(const auto & state : possible)
 	{
-		double worth = tableValue(hero, table, state.samples, object.visitablePos);
+		double worth = tableValue(hero, table, state.samples, object.visitablePos) * (isMain(hero) ? params.bankWorth : 1.0);
 		if(state.guards.empty())
 		{
 			if(worth > 0)
@@ -13366,7 +13385,7 @@ bool AdventureAI::strikeHome(const CGHeroInstance * hero, const CPathsInfo & pat
 	{
 		if(object.type != Obj::MONSTER)
 			continue;
-		const double loss = observedDanger(object) > own ? -1.0 : monsterLoss(hero, object, true);
+		const double loss = observedDanger(object) > own ? -1.0 : monsterLoss(hero, object, true, !(params.guardWeekFree & 1));
 		const double share = loss < 0 ? 1.0 : loss / std::max(1.0, army * params.goldPerArmyValue * lossWeight() * std::sqrt(economy.armyPremium));
 		shares[id] = share;
 		tolls[id] = loss < 0 || share > allowance ? -1.0 : 15.0 * share * dayTiles;
@@ -13520,7 +13539,11 @@ bool AdventureAI::strikeHome(const CGHeroInstance * hero, const CPathsInfo & pat
 		const auto & guard = known.at(guards.front());
 		const CGPathNode * node = paths.getPathInfo(guard.visitablePos);
 		if(node && node->reachable() && threatAt(node->coord, ObjectInstanceID(), true) <= own && !failedToday.count({hero->id.getNum(), node->coord}))
+		{
+			if(params.guardWeekFree & 1)
+				weekFree[guards.front()] = today;
 			return go(node->coord, guards.front(), node->cost, shares[guards.front()] * army * params.goldPerArmyValue, "monster");
+		}
 	}
 	// as far along the way as the land is known and open
 	for(auto tile = tiles.rbegin(); tile != tiles.rend(); ++tile)
@@ -18800,7 +18823,7 @@ bool AdventureAI::gateSearched(const CGHeroInstance * hero, ObjectInstanceID gat
 double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObject & object, const CGObjectInstance * instance) const
 {
 	// (ownerPlan) the main hero visits everything it can deal with once - also what FairAI counts for nothing
-	if(params.ownerPlan && hero && leads(hero) && instance && !instance->wasVisited(hero) && !instance->wasVisited(me))
+	if(ownerPlanNow() && hero && leads(hero) && instance && !instance->wasVisited(hero) && !instance->wasVisited(me))
 	{
 		switch(object.type.toEnum())
 		{
@@ -18855,7 +18878,7 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 	case Obj::SHIPWRECK_SURVIVOR:
 		return 1500;
 	case Obj::TREASURE_CHEST:
-		return main ? 1500 : 1300;
+		return main ? std::max(1500.0, 1000.0 * params.expValueMain) : 1300.0; // (the main hero takes the experience)
 	case Obj::SCHOLAR:
 		return main ? 1000 : 400;
 	case Obj::PRISON: // the hero inside only comes out while fewer than the most allowed walk the map
@@ -19086,7 +19109,7 @@ double AdventureAI::objectValue(const CGHeroInstance * hero, const ObservedObjec
 			// gold is not what the towns wait for
 			// (ownerPlan) owner's word of 27.11.2026: the 1,000 gold for a point always pay - the main hero
 			// pays them whenever it has them, whatever the towns would build
-			if(params.ownerPlan && main && !visitedByHero() && cb->getResourceAmount(GameResID::GOLD) >= 1000)
+			if(ownerPlanNow() && main && !visitedByHero() && cb->getResourceAmount(GameResID::GOLD) >= 1000)
 				return std::max(1.0, object.type == Obj::SCHOOL_OF_WAR
 					? std::max(primaryPointValue(hero, 0, main), primaryPointValue(hero, 1, main))
 					: std::max(primaryPointValue(hero, 2, main), primaryPointValue(hero, 3, main)));
@@ -19600,7 +19623,7 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 	};
 	const bool cautious = !leads(hero);
 	const bool scout = scoutsToday.count(hero->id) > 0;
-	const bool seenGround = params.collectorRing >= 2 && cautious && (params.ownerPlan || hero->id != homeKeeper());
+	const bool seenGround = params.collectorRing >= 2 && cautious && (ownerPlanNow() || hero->id != homeKeeper());
 	struct ReachView
 	{
 		const AdventureAI & ai;
@@ -19872,7 +19895,11 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 			// Not at twice: behind our walls it counts half as much again and buys what the town
 			// sells; a main hero of 946,000 stood before its own town held by 290,000 and found it
 			// too strong.)
-			if(race.plan == 2 && fieldStrength(hero) >= (oneTownLeft ? std::max(params.raceLast, params.raceFree) : params.raceFree) * race.threat)
+			// (foeHomeless 2: not while the enemy has no town and this one was its last. However strong the main
+			// hero, an army that walks past it into the town has a home again.)
+			const auto taken = takenDay.find(race.town);
+			const bool itsLast = params.foeHomeless >= 2 && foeHomeless && taken != takenDay.end() && today - taken->second <= 7;
+			if(race.plan == 2 && !itsLast && fieldStrength(hero) >= (oneTownLeft ? std::max(params.raceLast, params.raceFree) : params.raceFree) * race.threat)
 				continue;
 			const auto * town = ownTownById(race.town);
 			if(!town || town->tempOwner != me)
@@ -22127,6 +22154,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					part = std::min(1.0, params.wayChance * chance->second / oneLeadsOn) * (earlySearch ? 1.0 / params.searchEarlyWorth : 1.0);
 				else if(roadsTell)
 					part *= !onRoad ? params.roadless : earlySearch ? 1.0 / params.searchEarlyWorth : 1.0;
+				if((params.guardWeekFree & 2) && isMain(hero) && !earlySearch)
+					weekFree[guard] = today;
 				if(params.breakout >= 3)
 				{
 					// (breakout 3) not at any price: a way out that would cost more than a fifth of the
@@ -22189,6 +22218,8 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 					if(!feasible)
 					{
 						pressedExits.erase(guard);
+						if((params.guardWeekFree & 2) && isMain(hero))
+							weekFree.erase(guard);
 						++dear;
 						continue;
 					}
@@ -22564,6 +22595,11 @@ std::vector<Target> AdventureAI::collectTargets(const CGHeroInstance * hero, con
 	{
 		logAi->debug("FairAI %s day %d: %s (army %d) forecasts:%s", me.toString(), today, hero->getNameTranslated(), static_cast<int>(hero->getArmyStrength()), forecastLines);
 		forecastLogDay = today * 100 + heroNum % 100;
+	}
+	if(out.empty() && params.guardWeek > 0 && params.guardWeekIdle > 0 && isMain(hero) && weekIdleDay != today)
+	{
+		weekIdleDay = today;
+		return collectTargets(hero, paths, freePaths, tripFromTown);
 	}
 	if(out.empty())
 	{
@@ -24953,6 +24989,36 @@ void AdventureAI::applyHeroShare(const CGHeroInstance * hero, std::vector<Target
 	}
 }
 
+void AdventureAI::applyNearFights(const CGHeroInstance * hero, std::vector<Target> & targets) const
+{
+	// (nearFights) What lies far away stays there, and what is near now is days away afterwards: a cheap fight
+	// beside the main hero goes before a long march or a look at the land when it pays for the time it takes.
+	if(params.nearFights <= 0 || !hero || !isMain(hero) || targets.empty())
+		return;
+	const Target first = *std::max_element(targets.begin(), targets.end(), [](const Target & a, const Target & b) { return a.score < b.score; });
+	const std::string & goal = first.description;
+	const bool march = goal == "monster" || goal == "door" || goal == "base" || goal.starts_with("bank ") || (goal.starts_with("object ") && !goal.ends_with(" own") && !goal.ends_with(" enemy"));
+	if(goal != "explore" && (!march || first.travel <= 0.5))
+		return;
+	const auto known = perception.knownObjects();
+	if(const auto it = known.find(first.object); it != known.end() && it->second.type == Obj::TOWN && isEnemy(it->second.owner))
+		return; // (the army that would defend it may come back)
+	const int3 here = hero->visitablePos();
+	const auto tiles = [](const int3 & a, const int3 & b) { return static_cast<double>(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y))); };
+	const double direct = here.z == first.tile.z ? tiles(here, first.tile) : 0.0;
+	const double most = params.nearFightLoss * static_cast<double>(hero->getArmyStrength()) * params.goldPerArmyValue;
+	for(Target & t : targets)
+	{
+		if((t.description != "monster" && !t.description.starts_with("bank ")) || t.travel > params.nearFights || t.loss > most || t.tile == first.tile)
+			continue;
+		double detour = t.travel;
+		if(march)
+			detour = direct > 0 && t.tile.z == here.z ? std::clamp(t.travel + first.travel * (tiles(t.tile, first.tile) / direct - 1.0), 0.0, 2.0 * t.travel) : 2.0 * t.travel;
+		if(t.value - t.loss >= params.nearFightRate * (detour + 0.1))
+			t.score += first.score;
+	}
+}
+
 void AdventureAI::applyEarlyLeash(const CGHeroInstance * hero, std::vector<Target> & targets)
 {
 	if(params.earlyLeash <= 0 || today > params.earlyLeashDay || !hero || !isMain(hero))
@@ -24992,7 +25058,7 @@ void AdventureAI::applyOwnerPlan(const CGHeroInstance * hero, std::vector<Target
 	// that it can deal with (buildings, treasures, artifacts, resources, a town of ours that teaches it
 	// spells or a point); nearest to our main castle first, by the march from there. A fight that costs
 	// more waits until it does not. Retreats, flight and enemy heroes go as before.
-	if(!params.ownerPlan || !hero || !leads(hero))
+	if(!ownerPlanNow() || !hero || !leads(hero))
 		return;
 	if(const auto * here = hero->getVisitedTown(); here && here->tempOwner == me)
 		townLearnSeen[{hero->id, here->id}] = townSignature(here); // (what it can take there it has taken)
@@ -28415,6 +28481,20 @@ void AdventureAI::planRace()
 			}
 			race.arrival = std::min(race.arrival, days);
 		}
+		// (foeHomeless 2) Its last town, just taken: it has to be back in one within seven days. Tonight and tomorrow
+		// night its main army counts as one that can stand here, unless it was seen farther off today or yesterday.
+		if(const auto taken = takenDay.find(town->id); race.threat <= 0 && params.foeHomeless >= 2 && foeHomeless
+			&& taken != takenDay.end() && today - taken->second <= 1)
+		{
+			const double usual = usualFoeArmy(false);
+			const double comes = std::max(raceMainStrength, usual);
+			if(comes > local && std::none_of(runners.begin(), runners.end(), [&](const Runner & r) { return r.age <= 1 && r.army >= 0.5 * usual; }))
+			{
+				race.threat = comes;
+				race.arrival = 1.0;
+				race.mainArmy = true;
+			}
+		}
 		if(race.threat <= 0)
 			continue;
 		if(foeHomeless)
@@ -28438,7 +28518,7 @@ void AdventureAI::planRace()
 			static const char * plans[] = {"-", "the town's own means", "the main hero meets it", "the main hero behind the walls", "cannot be held"};
 			const HeroTypeID type(race.enemyType);
 			logAi->info("FairAI %s day %d: race for %s: %s (%.0f, %s%s) can be there in %.1f days; the town puts up %.0f, the main hero %.0f - %s%s",
-				me.toString(), today, town->getNameTranslated(), type.toHeroType() ? type.toHeroType()->getNameTranslated() : std::string("?"),
+				me.toString(), today, town->getNameTranslated(), race.enemyType >= 0 && type.toHeroType() ? type.toHeroType()->getNameTranslated() : std::string("?"),
 				race.threat, race.mainArmy ? "main army" : "raider", race.age > 0 ? boost::str(boost::format(", out of sight for %d day(s)") % race.age) : std::string(),
 				race.arrival, local, own, plans[race.plan], race.guarded ? " (a guard of ours in the town)" : "");
 		}
@@ -28512,7 +28592,7 @@ void AdventureAI::planRace()
 					const HeroTypeID type(holding->enemyType);
 					logAi->info("FairAI %s day %d: the race for %s has held %s at home for %d days and %s (%.0f against our %.0f) has not come - it goes out until day %d",
 						me.toString(), today, town ? town->getNameTranslated() : std::string("?"), leader->getNameTranslated(), held,
-						type.toHeroType() ? type.toHeroType()->getNameTranslated() : std::string("the enemy's army"), holding->threat, own, bindFreeUntil);
+						holding->enemyType >= 0 && type.toHeroType() ? type.toHeroType()->getNameTranslated() : std::string("the enemy's army"), holding->threat, own, bindFreeUntil);
 				}
 			}
 		}
@@ -29616,7 +29696,7 @@ void AdventureAI::hireHeroes()
 		if(heroes >= 2 && !busy)
 			wanted = std::min(wanted, heroes);
 	}
-	if(params.ownerPlan)
+	if(params.ownerPlan == 1)
 		wanted = 3; // (ownerPlan) the main hero, a scout and a supporting hero
 	// (relayChain) the links of the chain come on top of the main hero and the scouts
 	if(params.relayChain && chainActive && today > 14)
