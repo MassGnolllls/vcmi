@@ -267,9 +267,10 @@ def play_match(args, match_id: int, map_name: str, ai_red, ai_blue: str, seed: i
     if getattr(args, "allow_cheats", False):
         cmd.append("--arena-allow-cheats")
     handicap = getattr(args, "opponent_handicap", 100)
-    if handicap != 100 and not battle_mode:
+    experience = getattr(args, "opponent_experience", 100)
+    if (handicap != 100 or experience != 100) and not battle_mode:
         for i in range(last + 1):
-            cmd += ["--arena-handicap", "100,100" if COLORS[i] in mine else f"{handicap},{handicap}"]
+            cmd += ["--arena-handicap", "100,100,100" if COLORS[i] in mine else f"{handicap},{handicap},{experience}"]
     # FairAI parameters per seat: jobs come in pairs, odd match ids have the AI under test as blue
     ai_params = getattr(args, "ai_params", "") or ""
     opp_params = getattr(args, "opponent_params", "") or ""
@@ -780,6 +781,7 @@ def main() -> int:
     p.add_argument("--stop-model", default="", help="JSON file with weights per day: end a match on the day its winner is clear (see clearlyDecided in client/ArenaHarness.cpp)")
     p.add_argument("--difficulty", type=int, default=4, help="0-4; both AIs get the same 'ai' start resources")
     p.add_argument("--opponent-handicap", type=int, default=100, help="income and creature growth of the opponent in per cent: 150 makes it half as rich again, for tests an equal opponent no longer decides")
+    p.add_argument("--opponent-experience", type=int, default=100, help="experience the opponent's heroes get in per cent")
     p.add_argument("--allow-cheats", action="store_true", help="let the opponent use cheat codes (map reveal)")
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--timeout", type=int, default=3600, help="wall-clock limit per match in seconds")

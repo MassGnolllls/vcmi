@@ -348,6 +348,17 @@ void CGameHandler::giveStackExperience(const CArmedInstance * army, TExpType val
 
 void CGameHandler::giveExperience(const CGHeroInstance * hero, TExpType amountToGain)
 {
+	// arena: a third number in a player's handicap is the experience its heroes get, in per cent
+	const auto & handicaps = settings["session"]["arena"]["handicap"].Vector();
+	if(const int owner = hero->tempOwner.getNum(); owner >= 0 && owner < static_cast<int>(handicaps.size()))
+	{
+		int income = 0;
+		int growth = 0;
+		int experience = 0;
+		if(std::sscanf(handicaps[owner].String().c_str(), "%d,%d,%d", &income, &growth, &experience) == 3)
+			amountToGain = amountToGain * experience / 100;
+	}
+
 	TExpType maxExp = LIBRARY->heroh->reqExp(LIBRARY->heroh->maxSupportedLevel());
 	TExpType currHeroExp = hero->exp;
 
