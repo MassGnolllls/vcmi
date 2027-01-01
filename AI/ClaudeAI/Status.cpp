@@ -93,12 +93,6 @@ void Status::receivedAnswerConfirmation(int answerRequestID, bool success)
 		logAi->error("FairAI: server rejected answer to query %d (%s)", query.getNum(), remainingQueries[query]);
 }
 
-int Status::getQueriesCount() const
-{
-	std::unique_lock lock(mx);
-	return static_cast<int>(remainingQueries.size());
-}
-
 void Status::heroVisit(const CGObjectInstance * obj, bool started)
 {
 	std::unique_lock lock(mx);

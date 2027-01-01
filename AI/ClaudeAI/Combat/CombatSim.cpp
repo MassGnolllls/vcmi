@@ -86,17 +86,6 @@ constexpr double SKILL_POINT = 0.035;
 
 namespace
 {
-/// a kind of bonus that the game's files define (not one of the built-in ones), by its name
-BonusType bonusNamed(const std::string & name)
-{
-	for(BonusType type : LIBRARY->bth->getAllObjets())
-	{
-		if(LIBRARY->bth->bonusToString(type) == name)
-			return type;
-	}
-	return BonusType::NONE;
-}
-
 /// the lasting bonuses a spell gives, by the few kinds the simulator knows
 std::string effectKind(BonusType type)
 {
@@ -131,8 +120,6 @@ bool canHitOwn(const IBonusBearer & unit, bool multiHex)
 void DamageTable::build(const CBattleInfoCallback & cb, const std::vector<const battle::Unit *> & units, bool abilities)
 {
 	n = units.size();
-	defending.clear();
-	stanceRatios.clear();
 	chargeDmg.clear();
 	meleeDmg.assign(n * n, 0.0);
 	rangedNear.assign(n * n, 0.0);
@@ -307,71 +294,6 @@ double DamageTable::formula(const ACreature & attacker, const CCreature * attack
 	return damage;
 }
 
-void DamageTable::shiftMelee(const std::vector<SimUnit> & units, BattleSide favored)
-{
-	// VCMI averages up to ten uniform damage rolls per hit. Stress only
-	// the follow-up melee damage by about one standard deviation. Keep
-	// the public ranges used for choosing targets and the opening hit.
-	if(units.size() != n || meleeLowDmg.empty() || meleeHighDmg.empty())
-		return;
-	for(size_t a = 0; a < n; ++a)
-	{
-		const double direction = units[a].side == favored ? 1.0 : -1.0;
-		const double scale = direction / std::sqrt(12.0 * std::clamp(units[a].count, 1, 10));
-		for(size_t d = 0; d < n; ++d)
-		{
-			const size_t i = a * n + d;
-			const double width = meleeHighDmg[i] - meleeLowDmg[i];
-			if(width > 0 && units[a].side != units[d].side)
-				meleeDmg[i] = std::clamp(meleeDmg[i] + scale * width, meleeLowDmg[i], meleeHighDmg[i]);
-		}
-	}
-}
-
-void DamageTable::buildDefence(const std::vector<const battle::Unit *> & units)
-{
-	// Live damage estimates include any *current* stance. Compute the ratio
-	// to the opposite stance once per pair, so that both taking a stance
-	// and losing an existing one are represented in the rollout.
-	defending.assign(n, 0);
-	stanceRatios.assign(n * n, {1.0, 1.0});
-	for(size_t d = 0; d < n; ++d)
-	{
-		const auto * victim = units[d];
-		defending[d] = victim->hasBonusOfType(BonusType::UNIT_DEFENDING);
-		BonusList defence = *victim->getBonuses(Selector::typeSubtype(BonusType::PRIMARY_SKILL, BonusSubtypeID(PrimarySkill::DEFENSE)));
-		const int before = defence.totalValue();
-		if(defending[d])
-			defence.remove_if([](const Bonus * b) { return b->source == BonusSource::OTHER && (b->duration & BonusDuration::STACK_GETS_TURN) != 0; });
-		else
-		{
-			// Match BattleActionProcessor::doDefendAction, including weak stacks.
-			const auto skill = BonusSubtypeID(PrimarySkill::DEFENSE);
-			defence.push_back(std::make_shared<Bonus>(BonusDuration::STACK_GETS_TURN, BonusType::PRIMARY_SKILL,
-				BonusSource::OTHER, 20, BonusSourceID(), skill, BonusValueType::PERCENT_TO_ALL));
-			defence.push_back(std::make_shared<Bonus>(BonusDuration::STACK_GETS_TURN, BonusType::PRIMARY_SKILL,
-				BonusSource::OTHER, victim->valOfBonuses(BonusType::DEFENSIVE_STANCE), BonusSourceID(), skill, BonusValueType::ADDITIVE_VALUE));
-		}
-		const int change = defending[d] ? defence.totalValue() - before : std::max(1, defence.totalValue() - before);
-		if(!change)
-			continue;
-		for(size_t a = 0; a < n; ++a)
-		{
-			if(a == d)
-				continue;
-			const auto * attacker = units[a];
-			const auto * from = attacker->creatureId().toCreature();
-			const auto * to = victim->creatureId().toCreature();
-			for(int shot = 0; shot <= (attacker->isShooter() ? 1 : 0); ++shot)
-			{
-				const double live = formula(*attacker, from, *victim, to, shot != 0);
-				if(live > 0)
-					stanceRatios[a * n + d][shot] = formula(*attacker, from, *victim, to, shot != 0, 0, 0, change) / live;
-			}
-		}
-	}
-}
-
 std::pair<int, double> artilleryEffect(int mastery)
 {
 	int shots = 0;
@@ -407,8 +329,6 @@ StackSpec ballistaSpec(BattleSide side, int attack, int defence, int artillery)
 void DamageTable::build(const std::vector<StackSpec> & stacks)
 {
 	n = stacks.size();
-	defending.clear();
-	stanceRatios.clear();
 	chargeDmg.clear();
 	meleeLowDmg.clear();
 	meleeHighDmg.clear();
@@ -551,7 +471,6 @@ void SimState::init(const CBattleInfoCallback & cb, const std::vector<const batt
 		// defending stack another turn in every subsequent search this round.
 		s.acted = !u->willMove() || (!s.canMove && !s.shooter);
 		s.waited = u->waited();
-		s.defendingNow = table.wasDefending(units.size());
 		s.hadMorale = state->hadMorale;
 		units.push_back(s);
 	}
@@ -1014,52 +933,6 @@ double SimState::evaluate(BattleSide perspective) const
 	return sideValue(perspective) - sideValue(other);
 }
 
-double SimState::exposure(BattleSide perspective) const
-{
-	double ours = 0;
-	double theirs = 0;
-	std::array<int8_t, FIELD_SIZE> dist;
-	for(int i = 0; i < static_cast<int>(units.size()); ++i)
-	{
-		const auto & u = units[i];
-		if(!u.alive())
-			continue;
-		double best = 0;
-		if(canShoot(i))
-		{
-			for(int e = 0; e < static_cast<int>(units.size()); ++e)
-				if(units[e].alive() && units[e].side != u.side)
-					best = std::max(best, shotValue(i, e));
-		}
-		else if(u.canMove)
-		{
-			reachable(i, dist);
-			for(int e = 0; e < static_cast<int>(units.size()); ++e)
-			{
-				const auto & target = units[e];
-				if(!target.alive() || target.side == u.side)
-					continue;
-				bool inReach = false;
-				for(const auto & around : battle::Unit::getSurroundingHexes(target.pos, target.doubleWide, target.side))
-				{
-					if(around.isValid() && dist[around.toInt()] >= 0 && adjacent(i, around, e))
-					{
-						inReach = true;
-						break;
-					}
-				}
-				if(inReach)
-					best = std::max(best, meleeTradeValue(i, e));
-			}
-		}
-		if(u.side == perspective)
-			ours += best;
-		else
-			theirs += best;
-	}
-	return ours - theirs;
-}
-
 // ------------------------------------------------------------------ turn order
 
 int SimState::nextActiveUnit()
@@ -1108,7 +981,6 @@ int SimState::nextActiveUnit()
 			if(best >= 0)
 			{
 				auto & chosen = units[best];
-				chosen.defendingNow = false;
 				if(!waitPhase && chosen.regeneration > 0)
 					chosen.firstHP = std::min(chosen.maxHP, chosen.firstHP + chosen.regeneration);
 				return best;
@@ -1324,6 +1196,22 @@ void SimState::onFoot(int unit, int prey, std::array<int16_t, FIELD_SIZE> & away
 	}
 }
 
+/// where the walls can be breached (the engine's wallPartToBattleHex), then the gate
+static constexpr std::array<int, 4> WALL_HOLES = {29, 78, 130, 182};
+static constexpr std::array<int, 2> GATE_HEXES = {95, 96};
+
+bool SimState::wallsShut() const
+{
+	return wallHex[0] >= 0 && occupant[GATE_HEXES[1]] <= -2 && std::all_of(WALL_HOLES.begin(), WALL_HOLES.end(), [this](int h) { return occupant[h] == -2; });
+}
+
+void SimState::openWalls()
+{
+	for(int h : {WALL_HOLES[0], WALL_HOLES[1], WALL_HOLES[2], WALL_HOLES[3], GATE_HEXES[0], GATE_HEXES[1]})
+		if(occupant[h] <= -2)
+			occupant[h] = -1;
+}
+
 void SimState::reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZE> & dist) const
 {
 	dist.fill(-1);
@@ -1409,7 +1297,7 @@ SimState::KiteStep SimState::kiteAction(int unit, SimAction & out) const
 		const auto & own = units[i];
 		if(!own.alive() || own.side != u.side)
 			continue;
-		means = ((kiteWith & 1) && own.shooter && own.shots > 0) || ((kiteWith & 2) && kiteStriker(i));
+		means = kiteStriker(i);
 	}
 	if(!means)
 		return KiteStep::OVER;
@@ -1498,7 +1386,7 @@ SimState::KiteStep SimState::kiteAction(int unit, SimAction & out) const
 		// it in the next round: how much room is there to be had from this hex? Struck from the wrong
 		// side, a flyer of speed 9 gets no further than 9 hexes from a walker in the middle of the
 		// field - one short of waiting out its next move, and the flight never ends.
-		const bool foresight = (kiteWith & 2) && kiteStriker(unit) && !u.returnsAfterStrike;
+		const bool foresight = kiteStriker(unit) && !u.returnsAfterStrike;
 		const auto escapeFrom = [&](const BattleHex & from)
 		{
 			int most = std::numeric_limits<int>::min();
@@ -1558,7 +1446,7 @@ SimState::KiteStep SimState::kiteAction(int unit, SimAction & out) const
 		// Troops nothing strikes back at, with nothing in reach to strike: close in - to where the enemy
 		// cannot reach them with its next move either. There they wait again in the next round, and
 		// strike when it has moved. (Running further would keep the two apart for good.)
-		if((kiteWith & 2) && kiteStriker(unit) && !canShoot(unit))
+		if(kiteStriker(unit) && !canShoot(unit))
 		{
 			std::bitset<FIELD_SIZE> next;
 			std::array<int8_t, FIELD_SIZE> theirs;
@@ -1683,7 +1571,7 @@ SimState::KiteStep SimState::kiteAction(int unit, SimAction & out) const
 	// otherwise, and a walker that takes the roomiest hex each time ends in a corner. (For troops
 	// that strike and are gone, and for the decision itself with kiteDeep; the second move is taken
 	// as the crow flies.)
-	if((kiteDeep || ((kiteWith & 2) && kiteStriker(unit))) && best.isValid() && !chasers.empty())
+	if((kiteDeep || kiteStriker(unit)) && best.isValid() && !chasers.empty())
 	{
 		int need = 0;
 		for(const auto & [e, range] : chasers)
@@ -1925,7 +1813,7 @@ void SimState::strike(int attacker, int target, bool ranged, int chargeHexes, bo
 		// current stack count and defence. Roll no dice in the search.
 		if(victim == target && firstHit >= 0)
 			return removeHealth(victim, static_cast<double>(firstHit));
-		return dealDamage(victim, amount * damage->stanceFactor(attacker, victim, ranged, units[victim].defendingNow));
+		return dealDamage(victim, amount);
 	};
 	if(ranged)
 	{
@@ -1972,7 +1860,7 @@ void SimState::strike(int attacker, int target, bool ranged, int chargeHexes, bo
 		// breath and further heads: whoever stands on the hexes they reach
 		std::array<int, 8> further{};
 		int furtherCount = 0;
-		extraVictims(attacker, target, further, furtherCount);
+		extraVictims(attacker, target, a.pos, further, furtherCount);
 		for(int i = 0; i < furtherCount; ++i)
 		{
 			units[further[i]].active = true;
@@ -2028,18 +1916,18 @@ void SimState::afterHit(int attacker, int target, bool ranged, double share, boo
 	t.defenceLost = std::min(15.0, t.defenceLost + share * a.sapDefence[kind]);
 }
 
-void SimState::extraVictims(int attacker, int target, std::array<int, 8> & out, int & count) const
+void SimState::extraVictims(int attacker, int target, BattleHex from, std::array<int, 8> & out, int & count) const
 {
 	// The same geometry as the game's (CBattleInfoCallback::getPotentiallyAttackableHexes).
 	count = 0;
 	const SimUnit & a = units[attacker];
 	const SimUnit & d = units[target];
-	if(a.extraCount == 0 || !a.pos.isValid() || !d.pos.isValid())
+	if(a.extraCount == 0 || !from.isValid() || !d.pos.isValid())
 		return;
-	BattleHex origin = a.pos;
+	BattleHex origin = from;
 	// a wide attacker whose head does not touch the enemy strikes from its other hex
 	if(a.doubleWide && !battle::Unit::getSurroundingHexes(d.pos, d.doubleWide, d.side).contains(origin))
-		origin = battle::Unit::occupiedHex(a.pos, true, a.side);
+		origin = battle::Unit::occupiedHex(from, true, a.side);
 	if(!origin.isValid())
 		return;
 	auto direction = BattleHex::mutualPosition(origin, d.pos);
@@ -2052,7 +1940,7 @@ void SimState::extraVictims(int attacker, int target, std::array<int, 8> & out, 
 	}
 	if(direction == BattleHex::NONE)
 		return;
-	const auto & own = battle::Unit::getHexes(a.pos, a.doubleWide, a.side);
+	const auto & own = battle::Unit::getHexes(from, a.doubleWide, a.side);
 	for(int i = 0; i < a.extraCount; ++i)
 	{
 		std::array<BattleHex::EDir, 5> path{};
@@ -2132,12 +2020,6 @@ void SimState::apply(int unit, const SimAction & action, int64_t firstHit)
 {
 	lastAction = action;
 	auto & u = units[unit];
-	if(watchWait == unit)
-	{
-		if(u.waited)
-			afterWait = action.type;
-		watchWait = -1;
-	}
 	switch(action.type)
 	{
 	case SimActionType::MOVE:
@@ -2180,16 +2062,6 @@ void SimState::apply(int unit, const SimAction & action, int64_t firstHit)
 			place(unit, action.hex);
 		}
 		int target = action.target;
-		if(counterWatch && counterWatch->target == target && counterWatch->attacker < 0
-			&& units[target].retaliationsLeft && !u.blocksRetaliation)
-		{
-			// Include a lethal first blow. Lower damage could leave a reply.
-			counterWatch->attacker = unit;
-			counterWatch->charge = chargeHexes;
-			counterWatch->health = units[target].totalHP();
-			counterWatch->attackerHealth = u.totalHP();
-			counterWatch->from = u.pos;
-		}
 		for(int strikeNo = 0; strikeNo < units[unit].meleeAttacks; ++strikeNo)
 		{
 			if(!units[unit].alive() || !units[target].alive())
@@ -2228,7 +2100,6 @@ void SimState::apply(int unit, const SimAction & action, int64_t firstHit)
 		break;
 
 	case SimActionType::DEFEND:
-		u.defendingNow = true;
 		finishTurn(unit, false);
 		if(standsInMoat(unit))
 			removeHealth(unit, switches.moatDamage);
@@ -2777,8 +2648,6 @@ void SimState::playDefault(int unit)
 			if(!units[i].alive() || units[i].side == u.side)
 				continue;
 			double v = guardValues[static_cast<int>(u.side)] ? guardShotValue(unit, i) : shotValue(unit, i);
-			if(earlyBonus > 0 && !units[i].acted && units[i].active)
-				v += earlyBonus * std::max(0.0, v);
 			if(v > bestValue)
 			{
 				bestValue = v;
@@ -2827,11 +2696,24 @@ void SimState::playDefault(int unit)
 		BattleHex attackFrom;
 		int attackDist = 1000;
 		double guardBest = -1e18;
+		const bool reaches = u.extraCount > 0 || (switches.multiHex && u.attacksAllAdjacent);
+		double furtherBest = reaches ? -1e18 : 0;
 		for(const int head : placesToStrike(unit, i))
 		{
 			if(dist[head] < 0)
 				continue;
-			if(asGuard)
+			if(!asGuard && reaches)
+			{
+				// breath and further heads: from the hex where they do the most
+				const double value = furtherValue(unit, i, BattleHex(head));
+				if(value > furtherBest + 1e-9 || (value > furtherBest - 1e-9 && dist[head] < attackDist))
+				{
+					furtherBest = value;
+					attackDist = dist[head];
+					attackFrom = BattleHex(head);
+				}
+			}
+			else if(asGuard)
 			{
 				// a guard picks the hex as well: the one from which the attack counts most to it
 				const double value = guardMeleeValue(unit, i, BattleHex(head));
@@ -2851,9 +2733,7 @@ void SimState::playDefault(int unit)
 		if(!attackFrom.isValid())
 			continue;
 
-		double v = asGuard ? guardBest : meleeTradeValue(unit, i);
-		if(earlyBonus > 0 && !asGuard && !e.acted && e.active)
-			v += earlyBonus * std::min<double>(e.totalHP(), damage->melee(unit, i) * u.count * u.meleeAttacks) / e.maxHP * e.value;
+		double v = asGuard ? guardBest : meleeTradeValue(unit, i) + furtherBest;
 		if(v > bestValue || (v == bestValue && attackDist < bestDist))
 		{
 			bestValue = v;
@@ -2865,22 +2745,6 @@ void SimState::playDefault(int unit)
 
 	if(bestTarget >= 0 && ((own != Stance::HOLD && own != Stance::AMBUSH && own != Stance::GUARD) || bestValue > 0))
 	{
-		// In the counter-order probe the first unit in reach need not
-		// attack. A fragile ally may leave the retaliation until after
-		// our shooters and a harder first blow. This affects forecasts only.
-		if(counterWatch && counterWatch->round == round && counterWatch->target == bestTarget
-			&& counterWatch->attacker < 0 && counterWatch->exposedShare > 0 && !u.blocksRetaliation
-			&& units[bestTarget].retaliationsLeft > 0 && bestValue < 0)
-		{
-			const auto & t = units[bestTarget];
-			const double survivors = std::ceil((t.totalHP() - u.count * damage->melee(unit, bestTarget)) / t.maxHP);
-			if(survivors > 0 && damage->melee(bestTarget, unit) * survivors >= u.totalHP() * counterWatch->exposedShare)
-			{
-				++counterWatch->passed;
-				apply(unit, {SimActionType::DEFEND, -1, BattleHex()});
-				return;
-			}
-		}
 		apply(unit, {SimActionType::ATTACK, bestTarget, bestHex});
 		return;
 	}
@@ -2988,23 +2852,6 @@ void SimState::playout(int lastRound)
 		// (casterForecast) a creature that casts by itself: the spell instead of its blow, when worth more
 		if(casterSpells && units[unit].casts > 0 && creatureCast(unit))
 			continue;
-		if(oracle && units[unit].side == oracleSide && round <= oracleLastRound)
-		{
-			// BattleAI with nothing to attack in this turn waits - always, so nobody needs to be asked
-			// (BattleEvaluator::selectStackAction: no possible attack and not waited yet)
-			if(!units[unit].waited && units[unit].active && !hasAttack(unit))
-			{
-				apply(unit, {SimActionType::WAIT, -1, BattleHex()});
-				continue;
-			}
-			SimAction told;
-			++oracleCalls;
-			if(oracle->choose(*this, unit, told))
-			{
-				apply(unit, told);
-				continue;
-			}
-		}
 		playDefault(unit);
 		if(stopAtKiteEnd && (kiteOver[0] || kiteOver[1]))
 			return;
@@ -3493,21 +3340,6 @@ Forecast forecastBattle(const std::vector<StackSpec> & stacks, BattleSide ownSid
 		result.rounds[plan] = sim.round;
 		result.manaSpent[plan] = sim.heroes[ownIndex].spent;
 	}
-	if(options.kiteTurns > 0 && options.guardTurns > 0 && !enemyHero && result.plans < static_cast<int>(result.ownAfter.size()))
-	{
-		// (without our hero's spells; the guards by the model throughout - their pursuit is the point)
-		SimState sim = base;
-		sim.stance[1 - ownIndex] = Stance::STALK;
-		sim.guardModel[1 - ownIndex] = static_cast<uint8_t>(std::min(options.guardTurns, 10));
-		const std::vector<Stance> after(ownPlans.begin(), ownPlans.begin() + stances);
-		const SimState end = playKite(sim, ownSide, after, options.kiteTurns, base.round + std::max(maxRounds, 40));
-		const int plan = result.plans++;
-		result.kitePlan = plan;
-		result.ownAfter[plan] = end.sideValue(ownSide);
-		result.enemyAfter[plan] = end.sideValue(other);
-		result.rounds[plan] = end.round;
-		result.manaSpent[plan] = 0;
-	}
 	return result;
 }
 
@@ -3528,6 +3360,28 @@ double manaUrgency(int hero)
 	std::lock_guard lock(urgencyMutex);
 	auto known = urgencyByHero.find(hero);
 	return known != urgencyByHero.end() ? known->second : 1.0;
+}
+
+double SimState::furtherValue(int attacker, int target, BattleHex from) const
+{
+	const auto & a = units[attacker];
+	double value = 0;
+	const auto count = [&](int victim)
+	{
+		const auto & v = units[victim];
+		const double dealt = std::min<double>(v.totalHP(), damage->melee(attacker, victim) * a.count * a.meleeAttacks) / v.maxHP * v.value;
+		value += v.side == a.side ? -dealt : dealt;
+	};
+	if(a.attacksAllAdjacent)
+		for(int i = 0; i < static_cast<int>(units.size()); ++i)
+			if(i != target && units[i].alive() && units[i].side != a.side && adjacent(attacker, from, i))
+				count(i);
+	std::array<int, 8> further{};
+	int found = 0;
+	extraVictims(attacker, target, from, further, found);
+	for(int i = 0; i < found; ++i)
+		count(further[i]);
+	return value;
 }
 
 }

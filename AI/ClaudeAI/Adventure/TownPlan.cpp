@@ -50,7 +50,7 @@ void AdventureAI::updateBuildPlan()
 	const bool small = smallMapNow();
 	const bool smallWar = war && small && params.smallWar > 0;
 	planner.days = smallWar ? params.smallAhead : war ? params.warAhead : small && params.smallDays > 0 ? params.smallDays : params.planDays;
-	planner.ripeDay = war ? 1 : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
+	planner.ripeDay = war ? params.warRipe : small && params.smallRipe > 0 ? params.smallRipe : params.planRipe;
 	planner.endWeight = smallWar ? params.smallEnd : war ? 2 : params.planEnd;
 	planner.fade = 0;
 	if(smallWar && params.smallLong > 0 && today >= params.smallLongFrom)
@@ -77,6 +77,10 @@ void AdventureAI::updateBuildPlan()
 	planner.firstWeight = small && today == 1 ? params.planLeave : 0;
 	planner.mayWait = war || params.planWait > 0;
 	planner.maySell = params.planSell >= 2 || (params.planSell > 0 && small);
+	planner.keepNeed = params.planKeepNeed;
+	planner.barter = params.planBarter;
+	planner.cool = params.planCool > 0;
+	planner.rests = params.planCool > 1;
 	planner.least = params.planLeast;
 	plan::State state;
 	state.day = today;
@@ -110,7 +114,7 @@ void AdventureAI::updateBuildPlan()
 		struct Gifts { float gold, wood, rare; };
 		const bool again = params.planFindWeeks >= 2;
 		const Gifts first = again ? (small ? Gifts{470, 3.7f, 0.8f} : Gifts{760, 3.9f, 0.8f}) : small ? Gifts{390, 2.7f, 0.38f} : Gifts{620, 4.5f, 0.3f};
-		const Gifts later = again ? (small ? Gifts{210, 0.7f, 0.35f} : Gifts{470, 1.4f, 0.4f}) : small ? Gifts{140, 0.2f, 0.11f} : Gifts{580, 1.2f, 0.33f};
+		const Gifts later = again ? (small ? Gifts{200, 0.75f, 0.35f} : Gifts{550, 1.4f, 0.5f}) : small ? Gifts{140, 0.2f, 0.11f} : Gifts{580, 1.2f, 0.33f};
 		auto fill = [](plan::Res & out, const Gifts & gifts)
 		{
 			for(int r = 0; r < plan::RESOURCES; ++r)
@@ -132,6 +136,15 @@ void AdventureAI::updateBuildPlan()
 		{
 			fill(state.findsLater, later);
 			state.findsDay = 8;
+		}
+		if(params.planFindWeeks >= 3)
+		{
+			// (planFindWeeks 3) the first week day by day, as counted in 320 logged games: half of its wood and ore comes on the
+			// first day, and a rich start says nothing about the days after it
+			static constexpr std::array<Gifts, 7> smallWeek{{{655, 12.3f, 0.6f}, {525, 4.1f, 1.4f}, {460, 2.3f, 1.3f}, {340, 1.8f, 0.5f}, {335, 1.3f, 0.6f}, {220, 0.9f, 0.5f}, {215, 0.9f, 0.4f}}};
+			static constexpr std::array<Gifts, 7> largeWeek{{{1200, 7.3f, 0.5f}, {790, 3.7f, 0.4f}, {770, 3.5f, 0.5f}, {700, 3.2f, 0.5f}, {750, 2.3f, 0.5f}, {600, 2.2f, 0.6f}, {550, 1.6f, 0.6f}}};
+			for(int day = today; day <= 7; ++day)
+				fill(state.findsNext.emplace_back(), (small ? smallWeek : largeWeek)[day - 1]);
 		}
 		state.fadeDay = 1000;
 	}
@@ -353,6 +366,11 @@ void AdventureAI::updateBuildPlan()
 				building.extra = static_cast<float>(building.id == BuildingID::MAGES_GUILD_1 || building.id == BuildingID::TAVERN ? params.planExtra : 0.1 * params.planExtra);
 			if(params.planHigh > 0 && building.level == 5 && building.grade == 0)
 				building.extra = static_cast<float>(params.planHigh) * faction.growth[5] * faction.kinds[5][0].value;
+			if(params.planCitadel > 0 && building.walls == 2 && today <= 7)
+			{
+				building.extra = static_cast<float>(params.planCitadel);
+				building.extraBy = 7;
+			}
 		}
 	}
 
@@ -458,8 +476,11 @@ void AdventureAI::updateBuildPlan()
 	if(!planItems.empty())
 	{
 		plan::Order order = orderOf([&](size_t t) { return t == first; });
+		order.wait.assign(towns.size(), 0);
 		for(size_t t = 0; t < towns.size(); ++t)
 		{
+			if(auto rests = planRests.find(towns[t]); planner.rests && planner.mayWait && rests != planRests.end() && today - planKeepDay < 28)
+				order.wait[t] = rests->second >> (today - planKeepDay);
 			auto known = planItems.find(towns[t]);
 			if(known == planItems.end())
 			{
@@ -500,7 +521,7 @@ void AdventureAI::updateBuildPlan()
 		for(const uint8_t days : {uint8_t(2), uint8_t(6)})
 		{
 			starts.push_back(orderOf([](size_t) { return false; }));
-			starts.back().wait.assign(towns.size(), days);
+			starts.back().wait.assign(towns.size(), (1ull << days) - 1);
 		}
 
 	if(planner.maySell)
@@ -550,6 +571,7 @@ void AdventureAI::updateBuildPlan()
 	// ---- what it says for today, and what we go on from tomorrow
 	planItems.clear();
 	planTowns.clear();
+	planRests.clear();
 	for(uint8_t t : best.towns)
 		planTowns.push_back(towns[t]);
 	for(size_t t = 0; t < towns.size(); ++t)
@@ -557,6 +579,7 @@ void AdventureAI::updateBuildPlan()
 		const plan::Faction & faction = planner.factions[state.towns[t].faction];
 		for(uint8_t b : best.items[t])
 			planItems[towns[t]].emplace_back(faction.buildings[b].id, static_cast<int>(((best.hold[t] >> b) & 1) | (((best.buy[t] >> b) & 1) << 1) | (faction.buildings[b].counts() ? 4 : 0)));
+		planRests[towns[t]] = best.wait[t];
 		const int now = outcome.today.build[t];
 		planToday[towns[t]] = now >= 0 ? BuildingID(faction.buildings[now].id) : BuildingID(BuildingID::NONE);
 	}
@@ -572,7 +595,8 @@ void AdventureAI::updateBuildPlan()
 	for(int r = 0; r < plan::GOLD; ++r)
 		if(const int amount = static_cast<int>(std::floor(outcome.today.sold[r] + 0.01f)); amount > 0)
 			planSold[GameResID(r)] = amount;
-	// ---- wood, ore and the like that today's buildings lack and the plan pays for in gold
+	// ---- wood, ore and the like that today's buildings lack and the plan pays for in gold - or with other resources
+	planDeals = outcome.today.deals;
 	planBought.clear();
 	for(int r = 0; r < plan::GOLD; ++r)
 		if(const int amount = static_cast<int>(std::ceil(outcome.today.bought[r])); amount > 0)
@@ -684,6 +708,7 @@ bool AdventureAI::buildByPlan(const CGTownInstance * town)
 	if(id == BuildingID::NONE)
 		return true;
 	entry->second = BuildingID::NONE;
+	barterByPlan();
 	if(!planBought.empty())
 	{
 		if(const IMarket * market = resourceMarket())
@@ -721,6 +746,30 @@ bool AdventureAI::buildByPlan(const CGTownInstance * town)
 		logAi->warn("FairAI %s: building %s was rejected (not asked again for a week)", me.toString(), info->buildings.at(id)->getNameTranslated());
 	}
 	return true;
+}
+
+/// (planBarter) today's exchanges of the plan: what is left over of one resource for what its buildings lack of another
+void AdventureAI::barterByPlan()
+{
+	const IMarket * market = planDeals.empty() ? nullptr : resourceMarket();
+	if(!market)
+		return;
+	for(const auto & [from, to, units] : std::exchange(planDeals, {}))
+	{
+		const GameResID given(from);
+		const GameResID taken(to);
+		int give = 0;
+		int get = 0;
+		if(!market->getOffer(given, taken, give, get, EMarketMode::RESOURCE_RESOURCE) || give <= 0 || get <= 0)
+			continue;
+		const int lots = std::min((units + get - 1) / get, static_cast<int>(cb->getResourceAmount()[given]) / give);
+		if(lots <= 0)
+			continue;
+		logAi->info("FairAI %s day %d: trading %d %s for %d %s (the plan builds with it today)", me.toString(), today, lots * give, given.toResource()->getJsonKey(),
+			lots * get, taken.toResource()->getJsonKey());
+		cb->trade(market->getObjInstanceID(), EMarketMode::RESOURCE_RESOURCE, given, taken, lots * give);
+		gateway.waitTillFree();
+	}
 }
 
 }

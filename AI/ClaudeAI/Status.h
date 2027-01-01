@@ -69,7 +69,6 @@ public:
 	void addQuery(QueryID id, const std::string & description);
 	void attemptedAnsweringQuery(QueryID id, int answerRequestID);
 	void receivedAnswerConfirmation(int answerRequestID, bool success);
-	int getQueriesCount() const;
 
 	void heroVisit(const CGObjectInstance * obj, bool started);
 	void setMove(bool ongoing);

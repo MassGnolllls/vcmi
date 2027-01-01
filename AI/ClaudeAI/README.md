@@ -19,10 +19,10 @@ purpose. The log lines keep the prefixes `FairAI ...` and `FairBattleAI: ...` so
 - **Play profile as a readable file:** `config/ai/claudeai/profile.json` (a copy is built into the
   library). Layers: profile -> `CAI_PARAMS` (environment) -> the arena's per-player parameters.
   `"useProfile": 0` leaves the profile out. Unknown parameter names are errors in the log.
-  The profile's section `"sizes"` holds what counts on larger maps only (`"72"`: from 72 tiles width on),
+  The profile's section `"sizes"` holds what counts on larger maps only (`"72"`: from 72 tiles width on, `"72-107"`: up to 107),
   its section `"factions"` what a town plays differently, as data.
 - **Fixes (on):** a battle in a town without a fort is played by our own search (`fieldTowns`);
-  Bloodlust goes to units that fight hand to hand, Precision to shooters (`casterTargets`); the
+  Bloodlust goes to units that fight hand to hand, Precision to shooters; the
   draw for random blessings is repeatable; what the simulator knows beyond plain damage belongs to
   the player (`SimSwitches`), not to the process.
 - **Single creatures in front for any army** (`screens`): before a guard fight the main hero puts
@@ -37,8 +37,6 @@ purpose. The log lines keep the prefixes `FairAI ...` and `FairBattleAI: ...` so
 - **The build rule for maps of the size S is out of the profile** (`smallMap 0`), and a foreign town
   counts what it yields to every hero (`townWorth`): with these and the siege switches ClaudeAI won
   40 : 20 against FairAI V170 on 24.12.2026 (sequential test 4, `STATUS.md`).
-- **Search over our next decisions** against map guards (`deepSearch`, `Combat/DeepSearch.h`) with
-  rolled damage (`rollDamage`): off - the guard benchmark has not carried it so far.
 - **Town buildings that raise hero stats** (Hall of Valhalla and the like) valued by what they give
   (`heroBuildings`), **hero specialties** in the choice of heroes (`heroSpecialty`): off until whole
   games carried them.

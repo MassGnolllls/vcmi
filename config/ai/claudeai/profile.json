@@ -70,7 +70,6 @@
 	"artSwap" : 1,
 	"enemyMobility" : 1,
 	"raiseNeutral" : 1,
-	"blowFirst" : 1,
 	"leaderChoice" : 1,
 	"scrollValue" : 1,
 	"calibLeaders" : 1,
@@ -82,7 +81,6 @@
 	//        mode, the hundreds digit (1) an extra switch, the leading 640 a set of flag bits.
 	"heroDuel" : 2,
 	"routePickup" : 3,
-	"tacticalTempo" : 6,
 	"itinerary" : 64000132,
 	"screenPolicy" : 3,
 	"campRecruit" : 100,
@@ -93,7 +91,7 @@
 	//        sequential test 4, which won 40 : 20 against FairAI V170.
 	"siegeShots" : 1,
 	"siegeSingles" : 2,
-	"siegeSearch" : 7, // (3 until 26.12.2026, see group 5)
+	"siegeSearch" : 15, // (3 until 26.12.2026, see group 5; 7 until package K57, see group 9c)
 	"screens" : 1,
 	"townWorth" : 1,
 
@@ -436,8 +434,26 @@
 	"uniteStay" : 1.0,
 	"uniteStayNear" : 1,
 
+	// --- 9c. Package K58: the owner's game of 31.12.2026 (small map, Rampart with Green Dragons against this AI's Stronghold, lost on
+	//         day 45), and battles in which other AIs led the same armies. Figures: STATUS.md.
+	//        - battles: the look-ahead knows attacks that reach several hexes - breath, further heads, bursting shots - and an enemy
+	//          that strikes from the hex that reaches most
+	"simMultiHex" : 1,
+	//        - sieges: what the towers shoot away, how far our walkers still are from a way in and that there is none yet count for the
+	//          state of a siege (weights from 1,200 staged battles); walkers search their moves before there is a way in (siegeSearch 15)
+	"siegeEval" : 0.5,
+	"evalSiege" : -0.02,
+	"evalFire" : -13.9,
+	"evalWay" : -0.1,
+	"evalShut" : -0.04,
+	//        - a main hero that gives way to an enemy too strong for it goes to meet the hero of ours whose troops make its army larger by
+	//          15 per cent or more, if both are together before the enemy moves
+	"joinForces" : 0.15,
+	//        - a hero of ours that would make 8 per cent more of the army than its leader by its own skills goes to the leader and takes over
+	"ownHeir" : 1.08,
+
 	// --- 10. What the size of the map changes: every section holds from that width on (72: medium maps and larger), one with a
-	//         negative width up to it (-71: small maps only).
+	//         negative width up to it (-71: small maps only), "72-107" from 72 up to 107.
 	"sizes" :
 	{
 		// small maps only (packages K54 to K56). Found in 2,048 games of variants against each other, confirmed on 106 fresh maps
@@ -459,17 +475,62 @@
 		//         bars a way (trueBar). With these four on 160 fresh maps 0.551 of the points against package K56
 		"-71" :
 		{
-			"grailWorth" : 30000, "grailLook" : 1, "courierAhead" : 3, "trueBar" : 1,
+			"grailWorth" : 30000, "grailLook" : 1, "trueBar" : 1,
 			"artKeep" : 1, "battleMemory" : 2, "dwellingEarly" : 1, "dwellingTownGrowth" : 1, "fetchByShare" : 1, "foreignAll" : 1,
-			"duelStand" : 1, "fillSlots" : 1, "guardKinds" : 1, "guardWeek" : 0.1, "guardWeekFree" : 1, "guardWeekIdle" : 0.1, "nearFights" : 0.5,
-			"planHigh" : 1.5, "planLeave" : 40.0, "seekTowns" : 1, "simAfterHit" : 1, "smallLong" : 21, "smallLongEnd" : 0, "smallLongFrom" : 1,
-			"together" : 15, "towerView" : 1.0, "townLearning" : 1, "warFade" : 14, "worthPlan" : 1
+			"duelStand" : 1, "fillSlots" : 1, "guardKinds" : 1, "guardWeek" : 0.1, "guardWeekIdle" : 0.1,
+			"seekTowns" : 1, "simAfterHit" : 1, "smallLongEnd" : 0, "smallLongFrom" : 1,
+			"together" : 15, "townLearning" : 1, "warFade" : 14, "worthPlan" : 1,
+			//        - package K58: the build plan is searched for longer and less hot, and may leave single days without a building to spare
+			//          the gold for Monday's troops (planCool 2); main heroes take the gold of a chest, not the experience
+			"planCool" : 2, "planTries" : 24000, "chestGold" : 1,
+			//        - package K58: the joint step of 249 values that 2,048 games measured at once (days 9 to 28): each went a little way towards
+			//          its better end, only those with |z| >= 0.7 moved. "name@8" is the value up to day 8
+			"artRun" : 2320, "artRun@8" : 3000, "awaitTroops" : 4.13, "awaitTroops@8" : 3, "bankEarly" : 0.156, "bankEarly@8" : 0.2, "baseHunt" : 1.36, "baseHunt@8" : 1.2, "baseHuntPull" : 0.338,
+			"baseHuntPull@8" : 0.5, "baseHuntShare" : 0.0285, "baseHuntShare@8" : 0.035, "baseHuntSigns" : 5.29, "baseHuntSigns@8" : 4, "breakoutLoss" : 0.154, "breakoutLoss@8" : 0.2,
+			"breakoutLossLate" : 0.0583, "breakoutLossLate@8" : 0.08, "breakoutSlack" : 0.073, "breakoutSlack@8" : 0.1, "collectorRadius" : 9.46, "collectorRadius@8" : 12, "courierAhead" : 4,
+			"courierAhead@8" : 3, "courierDone" : 0, "courierDone@8" : 1, "courierHolds" : 0, "courierHolds@8" : 1, "courierSwapGold" : 10316, "courierSwapGold@8" : 8000, "defenceWallsCitadel" : 1.13,
+			"defenceWallsCitadel@8" : 1.25, "defenceWallsFort" : 1.43, "defenceWallsFort@8" : 1.3, "desperateDay" : 3, "desperateDay@8" : 4, "duelCap" : 1.02, "duelCap@8" : 0.95, "duelPower" : 2.33,
+			"duelPower@8" : 2, "duelThinkPct" : 62, "duelThinkPct@8" : 70, "duelUpper" : 0.435, "duelUpper@8" : 0.6, "dwellingRounds" : 0, "dwellingRounds@8" : 1, "enemyTownValue" : 24100,
+			"enemyTownValue@8" : 20000, "evalMachine" : 0.637, "evalMachine@8" : 0.57, "evalShooter" : 0.332, "evalShooter@8" : 0.25, "evalSize" : 0.328, "evalSize@8" : 0.28, "expValueMain" : 0.452,
+			"expValueMain@8" : 0.6, "exploreMaxTurns" : 3, "exploreMaxTurns@8" : 4, "ferryFactor" : 0.419, "ferryFactor@8" : 0.5, "fetchShare" : 0.365, "fetchShare@8" : 0.5, "fieldDoubt" : 78,
+			"fieldDoubt@8" : 60, "fleeGain" : 4.58, "fleeGain@8" : 4, "foeSigns" : 1.61, "foeSigns@8" : 2, "foeWeek" : 0.97, "foeWeek@8" : 0.8, "forecastCalibMemory" : 0.901,
+			"forecastCalibMemory@8" : 0.85, "forecastSafeShare" : 0.354, "forecastSafeShare@8" : 0.5, "goldPerArmyValue" : 0.683, "goldPerArmyValue@8" : 0.6, "guardWeekFree" : 5, "guardWeekFree@8" : 1,
+			"guessFits" : 0, "guessFits@8" : 1, "guessPrior" : 0.392, "guessPrior@8" : 0.5, "handOver" : 0.0861, "handOver@8" : 0.05, "heavyPartShare" : 0.0326, "heavyPartShare@8" : 0.05,
+			"heroGoldReserve" : 735, "heroGoldReserve@8" : 1000, "heroTolerance" : 1.06, "heroTolerance@8" : 1, "heroesWeek3" : 2, "heroesWeek3@8" : 3, "homeRingDays" : 3.93, "homeRingDays@8" : 3,
+			"homeRingLoss" : 0.2, "homeRingLoss@8" : 0.25, "hopeDays" : 0.686, "hopeDays@8" : 0, "huntFactor" : 1.64, "huntFactor@8" : 2, "incomeHorizonDays" : 23.9, "incomeHorizonDays@8" : 28,
+			"keepHome" : 2.62, "keepHome@8" : 3, "lateGuard" : 0.0453, "lateGuard@8" : 0.03, "leadClassHeirMargin" : 0.741, "leadClassHeirMargin@8" : 1, "leadClassMargin" : 1.99,
+			"leadClassMargin@8" : 2.5, "leadSwitchEdge" : 1.68, "leadSwitchEdge@8" : 1.5, "leaderMargin" : 1.64, "leaderMargin@8" : 3, "leaveTown" : 1.16, "leaveTown@8" : 1.25, "lossFit" : 0.42,
+			"lossFit@8" : 0.5, "machineWorth" : 128, "machineWorth@8" : 250, "mageGuildValue" : 938, "mageGuildValue@8" : 700, "manaValueMain" : 5.22, "manaValueMain@8" : 4, "massLead" : 1.35,
+			"massLead@8" : 1.5, "massLeadDays" : 1.82, "massLeadDays@8" : 1.5, "maxLossShareIdle" : 0.0383, "maxLossShareIdle@8" : 0.03, "meetDays" : 1.69, "meetDays@8" : 2, "meetEnough" : 1.71,
+			"meetEnough@8" : 2, "meetRest" : 8, "meetRest@8" : 7, "moveValueMain" : 0.648, "moveValueMain@8" : 0.4, "musterBoost" : 3.8, "musterBoost@8" : 3, "nearFights" : 0.385, "nearFights@8" : 0.5,
+			"neutralTownValue" : 54000, "neutralTownValue@8" : 45000, "noPingPong" : 0, "noPingPong@8" : 2, "openRoad" : 0.0814, "openRoad@8" : 0.06, "pathPickupFree" : 0.0488,
+			"pathPickupFree@8" : 0.07, "patienceStep" : 0.0519, "patienceStep@8" : 0.03, "planCitadel" : 1500, "planCitadel@8" : 0, "planExtra" : 50, "planExtra@8" : 100, "planFindWood" : 1.73,
+			"planFindWood@8" : 2.5, "planForeign" : 0.222, "planForeign@8" : 0.35, "planHall" : 0, "planHall@8" : 1, "planHigh" : 1.26, "planHigh@8" : 1.5, "planLeave" : 31.1, "planLeave@8" : 40,
+			"raceDuel" : 0, "raceDuel@8" : 1, "raceFree" : 1.24, "raceFree@8" : 1.15, "raceJoint" : 0.652, "raceJoint@8" : 0.8, "raceUntil" : 24, "raceUntil@8" : 21, "raiderGuard" : 0,
+			"raiderGuard@8" : 1, "reinforceFactor" : 0.707, "reinforceFactor@8" : 0.8, "resourceValueFactor" : 0.452, "resourceValueFactor@8" : 0.6, "restSupply" : 4.5, "restSupply@8" : 3,
+			"retreatValue" : 0.438, "retreatValue@8" : 0.6, "reunite" : 0.293, "reunite@8" : 0.25, "richGateLoss" : 0.153, "richGateLoss@8" : 0.1, "roadScout" : 0.168, "roadScout@8" : 0.25,
+			"roadWeek" : 0.589, "roadWeek@8" : 0.5, "roadless" : 0.282, "roadless@8" : 0.35, "roomFactor" : 1.71, "roomFactor@8" : 2, "safetyRatioHero" : 1.08, "safetyRatioHero@8" : 1.05,
+			"safetyRatioSecondary" : 2.93, "safetyRatioSecondary@8" : 2.5, "searchEarlyWorth" : 0.51, "searchEarlyWorth@8" : 0.4, "searchFactor" : 2.02, "searchFactor@8" : 2.5, "siegeBill" : 0.602,
+			"siegeBill@8" : 0.8, "siegeCastle" : 1.16, "siegeCastle@8" : 1.3, "siegeCitadel" : 1.09, "siegeCitadel@8" : 1.2, "siegeHoldCitadel" : 0.896, "siegeHoldCitadel@8" : 1,
+			"siegeLongCastle" : 0.791, "siegeLongCastle@8" : 0.5, "siegeLongCitadel" : 0.489, "siegeLongCitadel@8" : 0.4, "siegeOverrun" : 0.104, "siegeOverrun@8" : 0.2, "siegeTollCastle" : 1490,
+			"siegeTollCastle@8" : 1000, "siegeTowersCastle" : 2400, "siegeTowersCastle@8" : 1400, "siegeTowersCitadel" : 654, "siegeTowersCitadel@8" : 500, "smallEnd" : 3.54, "smallEnd@8" : 5,
+			"smallLong" : 20, "smallLong@8" : 21, "smallWarUntil" : 23, "smallWarUntil@8" : 21, "staleTileWeight" : 0.45, "staleTileWeight@8" : 0.3, "statPlaceOther" : 1950, "statPlaceOther@8" : 1200,
+			"stickiness" : 1.31, "stickiness@8" : 1.2, "strike" : 1.02, "strike@8" : 1.15, "supplyDays" : 7, "supplyDays@8" : 8, "surrenderMinArmy" : 15600, "surrenderMinArmy@8" : 20000,
+			"threatRadius" : 13.6, "threatRadius@8" : 16, "towerView" : 0.622, "towerView@8" : 1, "townFirst" : 2.17, "townFirst@8" : 2.5, "townSpellValue" : 600, "townSpellValue@8" : 300,
+			"tradeGrowthWeeks" : 0.622, "tradeGrowthWeeks@8" : 1, "tradeRare" : 37.5, "tradeRare@8" : 30, "tradeWoodOre" : 19.7, "tradeWoodOre@8" : 25, "travelOffset" : 0.29, "travelOffset@8" : 0.15,
+			"uniteCourier" : 1.88, "uniteCourier@8" : 1.5, "uniteEnough" : 2.83, "uniteEnough@8" : 2, "uniteFar" : 1.54, "uniteFar@8" : 1.3, "uniteNear" : 0.0413, "uniteNear@8" : 0.08,
+			"uniteShare" : 0.766, "uniteShare@8" : 1, "uniteWar" : 0.276, "uniteWar@8" : 0.35, "unlockFactor" : 0.589, "unlockFactor@8" : 0.7, "worstCaseRatio" : 1.16, "worstCaseRatio@8" : 1.1
 		},
 		// Medium maps. The enemy's home lies four to six days away there (3.5 was the limit for a march on it), and the main hero does not
 		// spend a night on its way where an enemy hero 1.1 times as strong can reach it: 5 main armies lost in 43 games, before
 		// it was 35 in 66
 		"72" :
 		{
+			//        - package K58: in our last town the main hero no longer waits for weeks until it is three times as strong as the nearest
+			//          army: after every third day bound in a row a little less is asked (raceTire); a trade of resources for a building
+			//          prices what the plan needs of them itself (planBarter). The cooler search of small maps (planCool) was no gain here
+			"raceTire" : 3,
+			"planBarter" : 1,
 			"strikeDays" : 7,
 			"safeNights" : 1.1,
 			//        - ways out: by what chance a guard leads on; only a guard that cannot be walked round bars a way; a gate that was
@@ -543,6 +604,26 @@
 			"pocketWorth" : 1
 		},
 		// Large maps
+		// Medium maps up to 107 only, days 1 to 11 (package K58): the joint step of the values that 1,024 games measured at once
+		"72-107" :
+		{
+			"artRun@11" : 2300, "awaitTroops@11" : 2.59, "bankEarly@11" : 0.128, "baseHuntSigns@11" : 4.72, "bookValue@11" : 1500, "courierSwapGold@11" : 9403, "dangerUpperWeight@11" : 0.0961,
+			"defenceWallsCitadel@11" : 1.34, "defenceWallsFort@11" : 1.21, "duelCap@11" : 0.973, "duelMin@11" : 0.0345, "dwellingRounds@11" : 0, "enemyHeroFactor@11" : 1.08, "expPlaces@11" : 0,
+			"expValueMain@11" : 6.74, "ferryFactor@11" : 0.354, "fitLimit@11" : 0.308, "foeLevel@11" : 0.293, "foePrior@11" : 1.38, "foeShare@11" : 0.285, "foeWeek@11" : 0.953, "grailWorth@11" : 63400,
+			"guessFits@11" : 0, "guessGate@11" : 8.56, "heroEdge@11" : 1.12, "heroGoldReserve@11" : 1779, "homePrior@11" : 0, "huntEarly@11" : 0.651, "huntFirst@11" : 0, "huntTolls@11" : 0,
+			"idleRho@11" : 1.57, "incomeHorizonDays@11" : 18, "interceptEdge@11" : 1.16, "leadClassHeirLevel@11" : 0.349, "leadSwitchEdge@11" : 1.06, "leaderMargin@11" : 4.59, "leaveTown@11" : 1.41,
+			"lossFactor@11" : 0.876, "mageGuildValue@11" : 984, "mainExplore@11" : 0.633, "massLead@11" : 1.09, "maxLossShareIdle@11" : 0.0452, "maxLossShareSecondary@11" : 0.12,
+			"meetEnough@11" : 2.28, "meetReach@11" : 1.89, "moveValueMain@11" : 0.228, "musterBoost@11" : 2.52, "nearFightLoss@11" : 0.0574, "nearFightRate@11" : 3650, "nearFights@11" : 0.798,
+			"neutralTownValue@11" : 35300, "pathPickupFree@11" : 0.096, "patienceStep@11" : 0.0174, "planBarter@11" : 1, "planFindGold@11" : 2250, "planFindRare@11" : 0.303, "planForeign@11" : 0.426,
+			"planHall@11" : 0, "planRipe@11" : 39, "primarySkillValueMain@11" : 998, "primarySkillValueOther@11" : 191, "raceFree@11" : 1.05, "raceHorizon@11" : 1.81, "raiderGuard@11" : 0,
+			"rally@11" : 0, "reinforceFactor@11" : 0.913, "resourceValueFactor@11" : 0.435, "restSupply@11" : 2.55, "richGateLoss@11" : 0.168, "riskSafeShare@11" : 0.245, "roadSigns@11" : 0.714,
+			"roadWeek@11" : 0.328, "safetyRatio@11" : 1.35, "safetyRatioHero@11" : 1.03, "saveMinScore@11" : 0.559, "scoutSearchShare@11" : 0.387, "scoutSpread@11" : 0.435, "screenShare@11" : 0.0401,
+			"searchDay@11" : 11, "siegeBill@11" : 0.689, "siegeCitadel@11" : 1.27, "siegeFort@11" : 1.35, "siegeMost@11" : 0.64, "statHorizonArmy@11" : 250000, "statPlaceOther@11" : 1520,
+			"statPlaces@11" : 0, "stickiness@11" : 1.1, "strikeAway@11" : 0.924, "strikeDays@11" : 9.54, "supplyLeast@11" : 3830, "supplyWeek@11" : 0, "threatGrowth@11" : 0.283,
+			"threatTolerance@11" : 1.52, "townFirst@11" : 1.89, "townReach@11" : 0, "townSpellValue@11" : 206, "trade@11" : 0, "tradeGoldWeeks@11" : 2.54, "tradeRare@11" : 19.1,
+			"tradeWoodOre@11" : 31.7, "uniteBase@11" : 0.148, "uniteCourier@11" : 1.01, "uniteDetour@11" : 0.226, "uniteEnough@11" : 1.73, "uniteShare@11" : 1.22, "uniteStay@11" : 2.79,
+			"unlockFactor@11" : 0.795, "warFocus@11" : 0.4, "warPlan@11" : 0.656, "worstCaseRatio@11" : 1.04
+		},
 		"108" :
 		{
 			//        - tested on medium maps only (the twelve values at the end of the section above): as in package K52 here

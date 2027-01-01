@@ -48,17 +48,14 @@ struct DuelOptions
 	int sweeps = 1;                         ///< how often the rules of a side are gone through, unit by unit, while something still changes
 	bool seed = false;                      ///< our rules start from the best single rule for all our units
 	bool forethought = false;               ///< the enemy starts from rules of its own, made against troops of ours that strike or advance (it does not know our plan)
-	bool endOnly = false;                   ///< what counts is the state after the last round alone
 	int think = 0;                          ///< the best thinkTop actions are played once more against an enemy whose units search for themselves (1), with our later units doing so as well (2); + 4: our rules are improved once more in that play-out
 	int thinkTop = 5;
 	int thinkRounds = 1;                    ///< ... in this many rounds, the current one first; after that the rules decide
 	double thinkNext = 0.15;                ///< weight of the round after in what such a unit looks at (the plain search's battleNextPct)
 	int samples = 0;                        ///< play-outs with rolled damage per action in that second look, the same dice for every action (0: one with the expected damage)
 	uint64_t diceSeed = 0x9E3779B97F4A7C15ULL;
-	double early = 0;                       ///< what a blow takes from a unit that has not had its turn yet counts this share more when the rules pick a target
 	double thinkShare = 1.0;                ///< share of that play-out in the value of the action, the rest is what the rules made of it
-	uint8_t guardTurns = 0;                 ///< > 0: the enemy is played by GuardModel, looking this many turns ahead (map guards)
-	Stance enemyStance = Stance::CHARGE;    ///< ... and by this rule where the model has no say
+	Stance enemyStance = Stance::CHARGE;    ///< the rule the enemy's units start from
 	std::vector<Stance> rules;              ///< the set the rules are taken from (CHARGE, the start, is always in it)
 };
 
@@ -85,7 +82,7 @@ public:
 		for(size_t u = 0; u < start.size(); ++u)
 			if(after.front().units[u].side == enemy)
 				start[u] = static_cast<uint8_t>(o.enemyStance);
-		if(o.forethought && !o.guardTurns)
+		if(o.forethought)
 		{
 			// (the state before our action is the same for all of them; what the enemy plans, it plans from there)
 			const SimState & now = before ? *before : after.front();
@@ -166,44 +163,6 @@ public:
 			values[order[k]] = std::min(values[order[k]], lowest - 1.0);
 	}
 
-	/// Against map guards (guardSearch). The battle plan has judged every action by the best plan for all our units at
-	/// once (\p seeds); here every unit gets a rule of its own for the best actions, starting from that plan. What
-	/// counts is the state at the end of the plan (endOnly), the guards played by their model (guardTurns).
-	void judgePlans(const std::vector<SimState> & after, const std::vector<uint8_t> & seeds, std::vector<double> & values)
-	{
-		const int n = static_cast<int>(after.size());
-		std::vector<int> order(n);
-		for(int i = 0; i < n; ++i)
-			order[i] = i;
-		std::stable_sort(order.begin(), order.end(), [&values](int a, int b) { return values[a] > values[b]; });
-		const int top = std::min(std::max(1, o.top), n);
-		double lowest = std::numeric_limits<double>::max();
-		for(int k = 0; k < top; ++k)
-		{
-			const int i = order[k];
-			Rules rules(after[i].units.size(), static_cast<uint8_t>(o.enemyStance));
-			for(size_t u = 0; u < rules.size(); ++u)
-				if(after[i].units[u].side == o.side)
-					rules[u] = seeds[i];
-			double value = improve(after[i], rules, play(after[i], rules), o.side);
-			if(o.samples > 0)
-			{
-				double sum = 0;
-				for(int r = 0; r < o.samples; ++r)
-				{
-					dice = diceOf(r);
-					sum += run(after[i], rules.data());
-				}
-				dice = 0;
-				value = sum / o.samples;
-			}
-			values[i] = value;
-			lowest = std::min(lowest, value);
-		}
-		for(int k = top; k < n; ++k)
-			values[order[k]] = std::min(values[order[k]], lowest - 1.0);
-	}
-
 	int playouts = 0;
 	int thoughts = 0; ///< play-outs of units that search for themselves
 	int changes = 0; ///< rules changed on the way
@@ -213,11 +172,13 @@ private:
 	DuelOptions o;
 	BattleSide enemy = BattleSide::DEFENDER;
 	bool thinking = false; ///< the rules are being improved against units that search for themselves
-	uint64_t dice = 0;     ///< (judgePlans) the dice of a play-out with rolled damage
 	double scale = 1.0;    ///< (DuelOptions::power) brings the powers back to the size of an army
 
 	std::vector<double> listed;  ///< (outcome) value of one creature by the creature list
 	std::vector<double> weights; ///< ... and the part of its weight that stays the same during the search
+	static constexpr int MOST_TURNS = 6;
+	std::vector<std::array<int16_t, FIELD_SIZE>> onFoot; ///< (siegeEval) per unit: steps on foot from every hex to the nearest enemy
+	bool shut = false; ///< (siegeEval) no way in
 
 	void prepareOutcome(const SimState & s)
 	{
@@ -273,6 +234,43 @@ private:
 		mean /= std::max(1.0, sum);
 		for(size_t i = 0; i < n; ++i)
 			weights[i] = std::exp((match[i] ? w.match * (*match[i] - mean) : 0.0) + (s.units[i].machine ? w.machine : 0.0));
+		if(!w.walls || s.wallHex[0] < 0)
+			return;
+		// a siege: how far the besieger's walkers have to go on foot - through the parts of the wall that can fall, as long as none has
+		shut = s.wallsShut();
+		SimState open = s;
+		if(shut)
+			open.openWalls();
+		onFoot.resize(n);
+		for(size_t i = 0; i < n; ++i)
+			open.onFoot(static_cast<int>(i), -1, onFoot[i]);
+	}
+
+	/// (siegeEval) what towers, walls and the way still to go are worth to the besieger, on the scale of the logarithm of both strengths
+	double siegeEdge(const SimState & sim) const
+	{
+		const auto & w = o.outcome;
+		double health = 0;
+		double value = 0;
+		double way = 0;
+		for(size_t i = 0; i < sim.units.size(); ++i)
+		{
+			const auto & u = sim.units[i];
+			if(!u.alive() || u.machine || u.side != BattleSide::ATTACKER)
+				continue;
+			health += static_cast<double>(u.totalHP());
+			value += u.remainingValue();
+			if(u.flying || (u.shooter && u.shots > 0) || !u.pos.isValid())
+				continue;
+			const int steps = onFoot[i][u.pos.toInt()];
+			const int speed = std::max(1, u.speed);
+			way += u.remainingValue() * (steps < 0 ? MOST_TURNS : std::clamp((steps - 2 + speed) / speed, 0, MOST_TURNS));
+		}
+		if(health <= 0 || value <= 0)
+			return 0;
+		way /= value;
+		const double fire = std::min(1.0, (sim.switches.towerKeep + sim.switches.towerSide[0] + sim.switches.towerSide[1]) / health);
+		return w.siege + fire * (w.fire + w.fireWay * way + (shut ? w.fireShut : 0.0)) + (shut ? w.shut : 0.0) + w.way * way;
 	}
 
 	/// turns unit \p i still has to walk before it can strike an enemy, four at most
@@ -315,7 +313,9 @@ private:
 			}
 			strength[k] += value * weight;
 		}
-		const double edge = std::log(strength[0] / strength[1]);
+		double edge = std::log(strength[0] / strength[1]);
+		if(!onFoot.empty())
+			edge += side == BattleSide::ATTACKER ? siegeEdge(sim) : -siegeEdge(sim);
 		const auto kept = [&w](double x) { return w.most / (1.0 + std::exp(-(w.base + w.slope * x))); };
 		return left[0] * kept(edge) - left[1] * kept(-edge);
 	}
@@ -356,15 +356,6 @@ private:
 		SimState sim = start;
 		sim.rules = rules;
 		sim.rulesRound = o.lastRound;
-		sim.earlyBonus = o.early;
-		if(dice)
-			sim.noiseState = dice;
-		sim.guardModel[enemy == BattleSide::ATTACKER ? 0 : 1] = o.guardTurns;
-		if(o.endOnly)
-		{
-			sim.playout(o.lastRound + o.rounds);
-			return sim.evaluate(o.side);
-		}
 		double total = 0;
 		double sum = 0;
 		double weight = 1;
@@ -514,7 +505,6 @@ private:
 		sim.noiseState = dice;
 		sim.rules = rules.data();
 		sim.rulesRound = o.lastRound;
-		sim.earlyBonus = o.early;
 		double total = 0;
 		double sum = 0;
 		double weight = 1;

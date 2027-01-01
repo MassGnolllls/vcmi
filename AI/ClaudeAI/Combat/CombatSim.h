@@ -55,6 +55,13 @@ struct OutcomeWeights
 	double late = 0;    ///< each turn it still has to walk to the next enemy
 	double size = 0;    ///< size of the stack
 	double machine = 0; ///< a war machine
+	double siege = 0;    ///< (siegeEval) the besieger's edge: in a siege at all ...
+	double fire = 0;     ///< ... for each share of its health that the towers shoot away in a round
+	double fireWay = 0;  ///< ... the same times the turns its walkers still need on foot
+	double fireShut = 0; ///< ... the same while there is no way in
+	double shut = 0;     ///< ... there is no way in
+	double way = 0;      ///< ... the turns its walkers still need on foot
+	bool walls = false;  ///< any of these is set
 };
 
 struct SimUnit
@@ -151,7 +158,6 @@ struct SimUnit
 
 	bool acted = false;
 	bool waited = false;
-	bool defendingNow = false; ///< Until the next activation, including the intervening round boundary
 	bool hadMorale = false; ///< got an extra turn from good morale in this round (the game queues such a unit ahead of the others that waited)
 
 	bool alive() const { return count > 0; }
@@ -275,16 +281,6 @@ public:
 	static double formula(const ACreature & attacker, const CCreature * attackerType, const ACreature & defender, const CCreature * defenderType, bool shooting, int chargeDistance = 0, int attackBonus = 0, int defenceBonus = 0);
 	/// abilities = false: plain damage only (to measure what the knowledge of special abilities is worth)
 	void build(const CBattleInfoCallback & cb, const std::vector<const battle::Unit *> & units, bool abilities = true);
-	void buildDefence(const std::vector<const battle::Unit *> & units);
-	void shiftMelee(const std::vector<SimUnit> & units, BattleSide favored);
-	bool wasDefending(size_t unit) const { return !defending.empty() && defending[unit]; }
-	double stanceFactor(size_t attacker, size_t defender, bool shooting, bool now) const
-	{
-		if(defending.empty() || (defending[defender] != 0) == now)
-			return 1.0;
-		return stanceRatios[attacker * n + defender][shooting ? 1 : 0];
-	}
-
 	/// also filled for units of the same side where the attacker can hit its own (breath, bursting shots)
 	double melee(size_t attacker, size_t defender) const { return meleeDmg[attacker * n + defender]; }
 	/// extra melee damage per creature for every hex walked before the attack (jousting; 0 for everybody else)
@@ -312,8 +308,6 @@ private:
 	std::vector<double> ownSideDmg;
 	std::vector<double> chargeLowDmg;
 	std::vector<double> chargeHighDmg;
-	std::vector<uint8_t> defending;
-	std::vector<std::array<double, 2>> stanceRatios;
 };
 
 /// How a side behaves in play-outs. Evaluating against several behaviours keeps the search from
@@ -361,15 +355,6 @@ struct SimAction
 
 class SimState;
 
-/// Something that knows what an enemy unit will really do (FairBattleAI: VCMI's BattleAI run on a
-/// mirror of the state). Slow and exact, where the default policy is fast and a guess.
-class EnemyOracle
-{
-public:
-	virtual ~EnemyOracle() = default;
-	virtual bool choose(const SimState & state, int unit, SimAction & out) const = 0;
-};
-
 class SimState
 {
 public:
@@ -396,12 +381,10 @@ public:
 	SimSwitches switches; ///< taken over from the damage table by init() and initForecast()
 	BattleSide lastMoved = BattleSide::NONE;
 	const DamageTable * damage = nullptr;
-	bool guardDefence = false; ///< Include temporary defence changes in the guard's target selection
 	std::array<Stance, 2> stance = {Stance::CHARGE, Stance::CHARGE}; ///< indexed by side
 	/// (duelSearch) a rule for every unit by itself (a Stance per unit index, owned by the caller) instead of one for its side
 	const uint8_t * rules = nullptr;
 	int rulesRound = 0; ///< ... the round in which they were made
-	double earlyBonus = 0; ///< (duelSearch) in the default policy's choice of a target what is taken from a unit that has not had its turn yet counts this share more: it strikes with fewer
 	std::array<SimHero, 2> heroes; ///< attacker, defender (forecasts; a battle's own search does not play the heroes yet)
 	/// (casterForecast) per unit: the spells it casts by itself (forecasts only; owned by the caller)
 	const std::vector<std::vector<CasterSpell>> * casterSpells = nullptr;
@@ -419,9 +402,6 @@ public:
 	double sideValue(BattleSide side) const;
 	/// our remaining value minus enemy remaining value
 	double evaluate(BattleSide perspective) const;
-	/// Next-round potential: for every unit the best trade it could make from where it stands
-	/// (shot or reachable melee), ours minus theirs. Damps the horizon at the end of the round.
-	double exposure(BattleSide perspective) const;
 
 	/// Pick the next unit to act (engine turn order rules), starting a new round when needed. -1 if battle over.
 	int nextActiveUnit();
@@ -437,6 +417,10 @@ public:
 	/// (siegePath) how far it is on foot from every hex to the nearest enemy of `unit` (or to `prey`), in steps: walls and rocks
 	/// in the way count, other units do not; a hex that ends the walk (a moat) costs half a turn more; -1: no way
 	void onFoot(int unit, int prey, std::array<int16_t, FIELD_SIZE> & away) const;
+	/// A siege without a breach, the gate still standing
+	bool wallsShut() const;
+	/// ... as if every part of the wall that can fall had fallen, and the gate
+	void openWalls();
 	/// ... within \p range hexes instead of its speed (several moves in a row, taken as one)
 	void reachableWithin(int unit, int range, std::array<int8_t, FIELD_SIZE> & dist) const;
 	bool adjacent(int a, BattleHex aPos, int b) const;
@@ -448,26 +432,6 @@ public:
 	// --- actions
 	void apply(int unit, const SimAction & action, int64_t firstHit = -1);
 	SimAction lastAction;  ///< the action applied last (what the default policy chose, for the policy check)
-	struct CounterWatch
-	{
-		int target;
-		int attacker = -1;
-		int charge = 0;
-		int64_t health = 0;
-		int64_t attackerHealth = 0;
-		BattleHex from;
-		int round = -1;
-		double exposedShare = 0;
-		int passed = 0;
-	};
-	CounterWatch * counterWatch = nullptr; ///< observer used only in a single-round, single-guard forecast
-	int watchWait = -1; ///< follow this waiting unit through copied continuations of a plan
-	SimActionType afterWait = SimActionType::WAIT; ///< no second action recorded yet
-	/// Play-outs: the units of oracleSide are played by the oracle up to round oracleLastRound
-	const EnemyOracle * oracle = nullptr;
-	BattleSide oracleSide = BattleSide::NONE;
-	int oracleLastRound = -1;
-	int oracleCalls = 0;
 	/// apply an attack whose result was computed by the engine-based evaluator
 	void applyOutcome(int unit, const AttackOutcome & outcome);
 	/// let the default (greedy) policy act for this unit
@@ -483,10 +447,6 @@ public:
 	bool kiteStriker(int unit) const;
 	std::array<Stance, 2> stanceAfterKite = {Stance::CHARGE, Stance::CHARGE};
 	std::array<bool, 2> kiteOver = {false, false};
-	/// what staying out of reach is kept up with: 1 - shots, 2 - troops nothing strikes back at
-	/// (vampire lords against walkers slower than they: wait, strike at the end of the round, be
-	/// gone at the start of the next - 300 of 300 staged battles without a loss, 24.11.)
-	int kiteWith = 3;
 	/// the flight of a unit that cannot wait out the enemy's next move anywhere is chosen two moves
 	/// ahead (the decision itself only: too slow for play-outs)
 	bool kiteDeep = false;
@@ -553,8 +513,10 @@ private:
 	/// What a spell does if it is aimed at unit `aim` or hex `hex`: the units it hits and the health each
 	/// loses (resisting counted in as an expected value). Returns the caster's gain in value.
 	double spellHits(const SimSpell & spell, BattleSide caster, int aim, BattleHex hex, std::vector<std::pair<int, double>> & hits) const;
-	/// units on the further hexes a melee attack of `attacker` on `target` reaches (not the target itself)
-	void extraVictims(int attacker, int target, std::array<int, 8> & out, int & count) const;
+	/// units on the further hexes a melee attack of `attacker`, made from the hex `from`, on `target` reaches (not the target itself)
+	void extraVictims(int attacker, int target, BattleHex from, std::array<int, 8> & out, int & count) const;
+	/// what such an attack does to them in value: the enemy's loss less our own
+	double furtherValue(int attacker, int target, BattleHex from) const;
 	/// units next to the target that a bursting shot of `attacker` also hits
 	void burstVictims(int attacker, int target, std::array<int, 8> & out, int & count) const;
 	void finishTurn(int unit, bool waited);
@@ -585,7 +547,6 @@ struct Forecast
 	std::array<double, 12> enemyAfter{};
 	std::array<int, 12> rounds{};
 	std::array<int, 12> manaSpent{}; ///< spell points our hero uses in the plan
-	int kitePlan = -1; ///< the plan "shoot and stay out of reach", if it was played (ForecastOptions::kiteTurns)
 
 	/// The plan we would pick. manaPrice: what a spell point is worth, in the value of our army - a
 	/// plan with spells must save more army than its spell points are worth.
@@ -601,7 +562,6 @@ struct ForecastOptions
 	int ownStances = 2;   ///< plans for our side: 2 = hold, advance; 3 = and lie in wait; 4 = and close ranks (the plans of the combat AI's battle plan). With spells every plan is played twice, the second time with the hero casting.
 	int guardTurns = 0;   ///< > 0: the enemy is played by GuardModel - the copy of VCMI's BattleAI, which plays map guards -, looking this many turns of an exchange ahead (as that AI: 10 on the highest difficulty, 2 below)
 	int guardRounds = 6;  ///< ... for this many rounds, by its stance afterwards (the opening decides; the model costs time)
-	int kiteTurns = 0;    ///< > 0 (with guardTurns): one more plan, "shoot and stay out of reach" (playKite), turning to fight tried after each of this many rounds; the guards by the model to the end
 	bool drain = false;   ///< (drainPlan) one more plan where we have troops that drain life: they alone go for the enemy, the others hold back
 	bool casters = false; ///< (casterForecast) creatures that cast damage spells by themselves (faerie dragons) cast them
 	SimSwitches switches; ///< what the simulator knows beyond plain damage, as the player has set it

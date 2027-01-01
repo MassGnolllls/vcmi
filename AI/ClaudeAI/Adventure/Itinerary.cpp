@@ -406,6 +406,8 @@ std::optional<Target> AdventureAI::planJourney(const CGHeroInstance * hero, cons
 			from = to;
 		}
 		p.value[i] = v.goal->value - v.goal->loss;
+		if(params.hopeDays > 0)
+			p.value[i] -= v.goal->hoped * params.hopeDays / (1 + v.goal->travel + params.hopeDays);
 		if(daily && !v.terminal)
 		{
 			const auto * item = perception.visibleObject(v.goal->object);

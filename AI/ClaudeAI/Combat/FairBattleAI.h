@@ -14,8 +14,6 @@
  *     drain, kite) for eight rounds, the guards by GuardModel; the best plan counts.
  *     Against heroes: to the end of this round, with battleNextPct per cent weight for one more
  *     (the header said "this round and two more" until 24.12.2026, which the code does not do).
- *  3. (deepSearch, off by default) against guards the best candidates of step 2 are searched
- *     further: our next decisions are tried too, the plans only finish the fight (DeepSearch.h).
  *
  * License: GNU General Public License v2.0 or later
  * Full text of license available in license.txt file, in main folder
@@ -82,13 +80,10 @@ private:
 	/// \p unit in the simulator's state \p sim. The state is mirrored into a hypothetical battle of
 	/// the engine and BattleAI's own evaluation is run on it. Slow (about a millisecond), exact.
 	/// \p baseRound: the simulator's round in which the real battle stands. False: no answer.
-	long oracleCallsMade = 0; ///< oracle calls of this battle AI (statistics)
 	std::array<double, 6> oracleProfile{}; ///< calls, and milliseconds spent on: the mirror, the damage cache, the targets, the move target, the best target
 	bool oracleAction(const std::shared_ptr<CBattleInfoCallback> & real, const SimState & sim, int unit, int baseRound, SimAction & out, std::string * trace = nullptr);
 	std::map<uint32_t, int64_t> lastHealth; ///< unit -> health after the previous action (changes in between: regeneration, poison...)
 	bool lastActionWasSpell = false;
-	int actionsSeen = 0; ///< actions of this battle so far, whoever made them (numbers them for the test bench's listener)
-	std::map<uint32_t, EActionType> enemyOpenings; ///< first visible action of each opposing stack in round one
 	int quietDecisions = 0; ///< our decisions since anybody was hurt (the attacker must not let a battle stand still)
 	/// A battle that stands still. Troops that regenerate or drain life can trade blows for ever
 	/// without anybody getting weaker, and the game knows no draw: the battle - and with it the whole
@@ -113,14 +108,11 @@ private:
 	double foeStays() const; ///< the share of the second in the first
 	bool standingCosts(SimState stand); ///< (fieldSearch) is it on us to go for an enemy that lets us come?
 	void watchFoe(const BattleID & battleID, const BattleAction & action);
-	int firstFireRound = -1;     ///< start of the current run of rounds taking unanswered ranged hits
-	int lastFireRound = -1;
 	int deadlockSince = -1;       ///< the round in which the battle was found to stand still (-1: it moves)
 	bool deadlockStaged = false;  ///< (test, FAI_TEST_DEADLOCK) the battle counts as standing still for good
 	void watchDeadlock(const BattleID & battleID);
 	bool deadlockLost(const BattleID & battleID) const; ///< standing still, and attacking has not helped: give the battle up
 	bool forecastLogged = false;
-	bool closeInLogged = false; ///< (closeIn) written down once per battle
 	bool spellCheckDone = false; ///< FAI_SPELLCHECK: the spell rules were compared with the game's in this battle
 	/// (test) FairAI's own rules of what a spell does to a unit - used by forecasts outside a battle - against the game's
 	void spellCheck(const BattleID & battleID);
@@ -137,19 +129,13 @@ private:
 	bool spellForecast = false; ///< the forecast logged at the start of a battle plays our hero's damage spells (as the adventure AI's does)
 	bool simAbilities = true; ///< from the player's FairAI parameters: the look-ahead knows special abilities
 	bool battlePlan = false;  ///< from the player's FairAI parameters: candidates are judged by playing several rounds ahead, holding or advancing
-	int tacticAdvance = 0;
 	bool useTactics = false;  ///< (useTactics) shooters to the corners in the tactics phase, singles beside them
 	bool areaAim = false;     ///< (areaAim) area shots aimed at the best hex, an empty one too where the rules allow
-	int guardOracle = 0;      ///< from the player's FairAI parameters: rounds the guards are played by the oracle (0 = off)
 	bool ambushPlan = false;  ///< battlePlan 2: lying in wait is a third plan besides holding and advancing
 	bool guardPlan = false;   ///< battlePlan 3: closing ranks around our shooter is a fourth
 	bool cornerMove = false;  ///< battlePlan 4: a move into the nearer corner of our side is among the candidates
-	int guardOracleUntil = 3; ///< ... in the first rounds of a battle only
 	int guardModel = 0;       ///< from the player's FairAI parameters: the play-outs of the battle plan play guards by GuardModel
 	bool ownCasters = false;  ///< from the player's FairAI parameters: our units that can cast are played by our own search
-	bool modelSearch = false; ///< from the player's FairAI parameters: the plain search plays the enemy by GuardModel too
-	int latePlan = 0;         ///< from the player's FairAI parameters: "wait, then advance" is one more plan (1: against troops that shoot, 2: always)
-	int kitePlan = 0;         ///< from the player's FairAI parameters: "shoot and stay out of reach" is a fifth plan against guards
 	int freeKite = 1;         ///< ... and so is "strike and stay out of reach" with troops nothing strikes back at
 	static constexpr int KITE_ROUNDS = 40; ///< ... played this many rounds ahead (to the end of the battle, as a rule)
 	static constexpr int KITE_TURNS = 6;   ///< ... and turning to fight is tried after each of this many rounds
@@ -162,28 +148,11 @@ private:
 	bool ourNecromancer = false; ///< our hero of this battle raises the dead afterwards (Necromancy)
 	int raiseHold = 0;            ///< (raiseHold) owner's rule 4 of 5.12.2026: no last blow while the hero can still raise our dead
 	int raiseNeutral = 0;         ///< (raiseNeutral) owner's word of 7.12.2026 19:10: against neutral troops bringing the dead back comes first
-	int blowFirst = 0;            ///< (blowFirst) owner's word of 7.12.2026 19:10: a blow that is there is taken unless a step, wait or defence is clearly better
 	bool holdLogged = false;      ///< (raiseHold) said once per battle
-	int tacticalTempo = 0;
-	int spellLead = 0;
-	int wolfTactics = 0;
-	int breathCare = 0;
-	bool alliedBreath = false;
-	int shotCare = 0;
-	int replySearch = 0;
-	bool replySpent = false;
 	int chanceWeight = 0;
 	int chanceKinds = 3;
 	int battleNextPct = -1;
-	int kiteReview = 0;
 	// --- Claude AI
-	int deepSearch = 0;       ///< from the player's parameters: our next decisions are searched (DeepSearch.h)
-	int deepBeam = 3;
-	int deepTop = 4;
-	int deepBudget = 1500;
-	int deepMargin = 0;
-	int rollDamage = 0;       ///< ... play-outs with rolled damage per judged line
-	int casterTargets = 1;    ///< a creature's blessing goes to a unit it helps
 	int fieldTowns = 1;       ///< a battle in a town without walls is played by our own search
 	int siegeShots = 0;       ///< a siege we lead: our cyclops shoot at the gate until it is down
 	double siegeWalkers = 0.2;
@@ -205,10 +174,6 @@ private:
 	bool walled(const CBattleInfoEssentials & battle) const;
 	Combat::SimSwitches simSwitches; ///< what this player's simulator knows beyond plain damage (simMultiHex, simAfterHit, wholeCreatures) - its own, not the process's
 	int planSamples = 0;      ///< against map guards: play-outs with rolled damage per action and plan
-	int guardSearch = 0;      ///< against map guards: every unit of ours gets a rule of its own after the best actions (Params.h)
-	int guardSearchTop = 5;
-	int guardSamples = 0;
-	int guardSearchBudget = 800;
 	int duelSearch = 0;       ///< against the army of a hero: the rules of all units are searched (DuelSearch.h)
 	int duelRules = 0;
 	int duelRounds = 1;
@@ -216,13 +181,13 @@ private:
 	double duelPower = 1.0;
 	int duelPlain = 0;
 	Combat::OutcomeWeights outcome; ///< (Params.h, evalSlope)
+	Combat::OutcomeWeights siegeOutcome; ///< (Params.h, siegeEval) ... in a siege
 	int duelPasses = 1;
 	int duelTop = 5;
 	int duelMix = 0;
 	int duelBudget = 2000;
 	int duelSweeps = 1;
 	int duelSpells = 8;
-	int spellForce = 0;
 	int duelFoe = 0;
 	int playRule = 0;
 	bool ruleBesieges = false; ///< (playRule 16)
@@ -234,15 +199,11 @@ private:
 	int fieldRules = 79;
 	int fieldLeast = 15;
 	int fieldShooters = 45;
-	int duelEarly = 0;
 	int duelThink = 0;
 	int duelSamples = 0;
 	int duelThinkTop = 5;
 	int duelThinkRounds = 1;
 	int duelThinkPct = 100;
-	int duelStrike = 0;
-	int duelConfirm = 0;
-	int counterOrder = 0;
 	const CGHeroInstance * ourHero = nullptr; ///< our hero in this battle (the game's object: its mana is current)
 	struct RaiseChance
 	{
@@ -259,8 +220,6 @@ private:
 	/// (raiseHold) cast the raising spell where it brings back most
 	bool castRaiseFirst(const BattleID & battleID);
 	void careForSkeletons(SimState & state, const CBattleInfoCallback & battle) const;
-	bool closeIn = false;      ///< from the player's FairAI parameters: troops that cannot shoot close in when the enemy outshoots us
-	bool planVsPlayers = false; ///< from the player's FairAI parameters: the battle plan is also used against the army of a player
 
 	bool needsFallback(const CStack * stack) const;
 	bool tryHeroSpell(const BattleID & battleID, const CStack * stack);
@@ -274,18 +233,12 @@ private:
 	/// (siegeShots) a cyclops' shot at the gate, where that is the thing to do
 	std::optional<BattleAction> siegeWallShot(const BattleID & battleID, const CStack * stack) const;
 	std::optional<BattleAction> considerRetreat(const BattleID & battleID);
-	/// The enemy shoots and we have nothing that reaches it from afar - no shot, no caster, no hero with
-	/// spell points: standing back only costs troops. (Not where the battle plan weighs holding against
-	/// advancing by playing both out.)
-	bool outranged(const BattleID & battleID) const;
-	/// (closeIn) the enemy's troops that shoot outshoot ours: what they shoot in a round against what ours shoot
-	bool shotDuelLost(const BattleID & battleID) const;
+	/// the enemy's troops that shoot outshoot ours: what they shoot in a round against what ours shoot
 	void logForecast(const BattleID & battleID);
 	/// urgency: 0 = free choice, 1 = waiting and defending are no option, 2 = the unit must strike (or, with nobody in reach, advance)
-	BattleAction searchUnitAction(const BattleID & battleID, const CStack * stack, int urgency = 0, bool breakPass = false);
+	BattleAction searchUnitAction(const BattleID & battleID, const CStack * stack, int urgency = 0);
 	/// The engine has the last word on where a unit gets to: an order it would turn down is replaced.
 	BattleAction withinReach(const BattleID & battleID, const CStack * stack, const BattleAction & order) const;
-	BattleAction keepApart(const BattleID & battleID, const CStack * stack, const BattleAction & order) const;
 
 	struct UnitChoice
 	{
@@ -297,13 +250,13 @@ private:
 	/// roundsAhead < 0: the search setting; spells look further ahead (their effect lasts for rounds)
 	/// urgency 1: waiting and defending are not an option (we attack and nothing has happened for rounds);
 	/// 2: the battle stands still - only blows are, and where none is in reach the way to the enemy
-	UnitChoice bestUnitAction(const std::shared_ptr<HypotheticBattle> & state, const CStack * stack, int roundsAhead = -1, int urgency = 0, bool breakPass = false);
+	UnitChoice bestUnitAction(const std::shared_ptr<HypotheticBattle> & state, const CStack * stack, int roundsAhead = -1, int urgency = 0);
 	/// Hero spells judged by the same look-ahead: every castable spell and target is applied to a
 	/// hypothetical copy of the battle (the game's own spell mechanics) and the active unit's best
 	/// continuation is compared with not casting; mana is priced by how scarce it is
 	bool trySpellSearch(const BattleID & battleID, const CStack * stack);
 	bool trySpellByOutcome(const BattleID & battleID, const CStack * stack);
-	double outcomeScore(const std::shared_ptr<HypotheticBattle> & battle, uint32_t current, int & reordered, double manaLeft) const;
+	double outcomeScore(const std::shared_ptr<HypotheticBattle> & battle, double manaLeft) const;
 	bool spellSearchEnabled() const;
 	/// A unit of ours that can cast: the cast it makes instead of what the search chose, if any
 	std::optional<BattleAction> creatureSpell(const BattleID & battleID, const CStack * stack, const BattleAction & chosen);

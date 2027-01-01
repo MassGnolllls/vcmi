@@ -503,11 +503,6 @@ bool Perception::isOwn(const CGObjectInstance * obj) const
 	return obj && obj->getOwner() == me;
 }
 
-bool Perception::isVisibleNow(const int3 & tile) const
-{
-	return cb->isVisible(tile);
-}
-
 ObservedArmy Perception::observeArmy(const CArmedInstance * army) const
 {
 	if(!army)

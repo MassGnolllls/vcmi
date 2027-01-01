@@ -6,7 +6,6 @@ set(claudeAI_SRCS
 		Combat/GuardModel.cpp
 		Combat/SpellSim.cpp
 		Combat/FairBattleAI.cpp
-		Combat/Puppet.cpp
 		Adventure/AdventureAI.cpp
 		Adventure/Itinerary.cpp
 		Adventure/TownPlan.cpp
@@ -39,7 +38,6 @@ set(claudeAI_HEADERS
 		Combat/HexTables.h
 		Combat/SpellSim.h
 		Combat/FairBattleAI.h
-		Combat/Puppet.h
 		Adventure/AdventureAI.h
 		Adventure/BuildPlan.h
 		Adventure/Itinerary.h
@@ -71,10 +69,6 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DI
 target_include_directories(ClaudeAI PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(ClaudeAI PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(ClaudeAI PRIVATE vcmi TBB::tbb)
-if(WIN32)
-	# the test bench's remote control of battles (Combat/Puppet.cpp) talks over a socket of this machine
-	target_link_libraries(ClaudeAI PRIVATE ws2_32 mswsock)
-endif()
 
 vcmi_set_output_dir(ClaudeAI "AI")
 enable_pch(ClaudeAI)

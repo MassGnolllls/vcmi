@@ -209,7 +209,6 @@ public:
 
 	/// Tiles that we saw once but are hidden from us now
 	std::set<int3> staleTiles() const;
-	bool isVisibleNow(const int3 & tile) const;
 
 	/// Perceive an army the way the UI would show it to us
 	ObservedArmy observeArmy(const CArmedInstance * army) const;
