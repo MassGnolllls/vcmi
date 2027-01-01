@@ -87,6 +87,12 @@ Kuriere vor dem Wochenwechsel in der Stadt (`courierAhead 3`), Wachen auf der St
 176 Einstellungen und rund 7.700 Zeilen, die nichts brachten, sind entfernt. Direkt gegen K56 auf frischen Karten: S 0,551 ± 0,021 der Punkte, M 0,553 ± 0,031. Schlussprüfung auf S in ganzen Partien (Siege zu Niederlagen): Nullkiller2 mit BattleAI 51:1, mit MMAI 25:1, FairAI 25:1, K56 34:20, K55 31:23, gegen einen Gegner, der steht und schießt und 30 % mehr bekommt, 39:14 (1 offen) (K56 auf denselben Starts 41:12 (1 offen));
 auf M FairAI 9:1 (1 offen), BattleAI 10:0, MMAI 5:0. Siehe Abschnitt „K57" und „Schlussprüfung K57".
 
+**Seit 01.01.2027 01:06 UTC**: das Paket „K58" – Fehler statt Zahlen. Anlass ist die Partie des Nutzers vom 31.12. abends (K57 verliert an Tag 45). Die Kampf-KI rechnet jetzt mit Atem, weiteren Köpfen und Flächenschüssen und mit dem Feld, von dem der Gegner die meisten Einheiten trifft (`simMultiHex 1`); sie bewertet in Belagerungen das Turmfeuer und den Weg durch die Bresche (`siegeEval 0.5`, `siegeSearch 15`) und muss ohne eigene Schützen nicht mehr sofort vorlaufen. Auf der Karte geht der Hauptheld vor einem zu starken Heer dem eigenen Helden entgegen, der ihn stark genug macht (`joinForces 0.15`). Nach dem Verlust des Haupthelden übernimmt ein klar besserer eigener Held das Heer (`ownHeir 1.08`).
+Der Bauplaner sucht ruhiger und kann einzelne Tage ohne Bau planen, um Gold für die Truppen am Montag zu sparen (`planCool`, auf S 2 und 24.000 Versuche; im Labor 2,5 % mehr Truppen an Tag 7 und 4,7 % an Tag 28). Auf S nehmen Haupthelden aus Truhen Gold (`chestGold 1`), und ab Tag 9 sind 137 Zahlen gemeinsam ein kleines Stück in ihre bessere Richtung gerückt. Alles zusammen gewinnt auf 160 frischen Karten 54,7 ± 2,1 % gegen K57 (`js59`). Auf M gelten für die ersten elf Tage 110 eigene Zahlen, die in einer großen Reihe (1.024 Partien) gemeinsam gefunden wurden: 55,7 ± 1,0 % Siegaussicht an Tag 12 gegen K57 (`ems1`, 320 Partien) und 59,0 ± 2,4 % nach vier Wochen auf 43 frischen Karten (`cm58b`). Dazu lässt die Vorsicht in der letzten Stadt mit der Zeit nach (`raceTire 3`). L spielt mit den neuen Regeln der Kampf-KI und nachlassender Vorsicht in der letzten Stadt (`raceTire 3`).
+Rund 4.000 Zeilen, die nichts brachten, sind entfernt. Schlussprüfung auf S in ganzen Partien (Siege zu Niederlagen): Nullkiller2 mit BattleAI 54:0, mit MMAI 27:0, FairAI 27:0, K57 28:26, K56 33:21, gegen einen Gegner, der steht und schießt und 30 % mehr bekommt, 41:12 (K57 auf denselben Starts 36:17);
+auf M FairAI 9:2, BattleAI 10:0, MMAI 5:0, auf L FairAI 4:0, BattleAI 3:0 (1 offen), MMAI 1:0 (1 offen). Siehe Abschnitt „K58" und „Schlussprüfung K58".
+Seit der Auslieferung ruht die Entwicklung auf Wunsch des Nutzers. Was als Nächstes ansteht, steht unter „Offen bei der Pause vom 01.01.2027".
+
 Legende: **fertig** = eingebaut und geprüft · **gebaut** = eingebaut, Schalter aus, Messung fehlt oder trägt
 noch nicht · **teilweise** · **offen**.
 
@@ -107,8 +113,8 @@ Kämpfe gegen Wachen mit HotA, Schwierigkeit 4, Startwert 9000; gepaart, Kampf f
 | ein einzelner Ogre Mage als Zauberer | 231 | +0,0019 ± 0,0117 | keine Regel gebaut |
 | `deepSearch 1`, `deepMargin` 0 / 10 / 30 / 60 / 100 | je 558 | −0,0033 / −0,0030 / −0,0052 / −0,0046 / −0,0010 | – |
 | `deepSearch 1`, `deepMargin 30`, frische Kämpfe | 558 | −0,0005 ± 0,0043; beide Sätze −0,0029 ± 0,0032 | **trägt nicht**, bleibt aus |
-| `simAfterHit` + `simMultiHex`, allgemein | 558 | −0,0011 ± 0,0060 | bleibt aus |
-| `simAfterHit` + `simMultiHex`, Stronghold-Armeen | 1.116 | +0,0006 ± 0,0022 | bleibt aus |
+| `simAfterHit` + `simMultiHex`, allgemein | 558 | −0,0011 ± 0,0060 | bleibt aus (Sätze fast ohne solche Kreaturen; `simMultiHex` seit K58 an) |
+| `simAfterHit` + `simMultiHex`, Stronghold-Armeen | 1.116 | +0,0006 ± 0,0022 | bleibt aus (Sätze fast ohne solche Kreaturen; `simMultiHex` seit K58 an) |
 | Unit-Lab, 14 Stronghold-Kreaturen | 84 Duelle | alle innerhalb 15 %; Thunderbird real/vorhergesagt 1,02 ohne, 0,92 mit `simAfterHit` | – |
 
 Befunde am Rand:
@@ -2271,6 +2277,96 @@ Schwellen vorher festgelegt (`tests-vorab.md`): 48 von 52 gegen BattleAI, 24 von
 | M | Nullkiller2 + BattleAI | 10 | 10 | 0 | 0 |
 | M | Nullkiller2 + MMAI | 5 | 5 | 0 | 0 |
 
+#### K58: alle Zahlen auf einmal, Belagerungen, Fehler im Bauplaner und in der Schlacht (`e58`, `f58`, `em58`, `b59` bis `b63`, `dr1`)
+
+- **Anlass**: Nach K57 streuen die z-Werte einzelner Stufen auf S wie auf M wie bei reinem Zufall. Einzelne Zahlen zu prüfen kostet je Zahl hunderte Partien und bringt nichts mehr. K58 misst deshalb alle Zahlen zugleich, sucht Fehler im Ablauf statt in den Werten und räumt weiter auf.
+- **Verfahren**: Jede Partie spielen zwei Fassungen gegeneinander. Die eine setzt jede Zahl zufällig auf ihren oberen oder unteren Wert, die andere jede genau umgekehrt (Hadamard-Spalten, eine Zeile = zwei Partien mit getauschten Seiten). So misst jede Zeile alle Spalten zugleich, der Fehler einer Zahl ist die Streuung einer Zeile durch die Wurzel aus der Zahl der Zeilen. Danach bewegen sich alle Zahlen gemeinsam ein Stück in ihre bessere Richtung, und nur dieser gemeinsame Schritt wird auf frischen Karten gegen K57 geprüft.
+- Gelesen wird die Siegaussicht aus dem Stand eines Tages (Gewichte je Tag, aus früheren Partien gelernt); sie sagt an Tag 9 mit r = 0,68, an Tag 15 mit 0,86 den Ausgang voraus.
+
+##### Partie des Nutzers vom 31.12. abends (K57 verliert an Tag 45)
+
+- **Zwei Einheiten auf einmal**: In den beiden großen Schlachten trafen vier von acht Angriffen der Green Dragons zwei Einheiten. Die Vorausberechnung kannte Atem, weitere Köpfe und Flächenschüsse nur in den Vorhersagen für die Karte (`forecastReach`), nicht in der Schlacht selbst (`simMultiHex 0`). Der Schalter war im November auf Sätzen gemessen worden, in denen solche Kreaturen fast nicht vorkommen (5 von rund 2.000 Seiten). Jetzt ist er an, und die gerechnete Einheit wählt das Feld, von dem sie am meisten trifft (`furtherValue`). `dr1` (720 nachgestellte Schlachten, 120 Felder und 60 Belagerungen gegen Drachen, Firebirds, Phoenixe, Cerberi, Hydras, Liches, Magogs): +0,019 ± 0,012 vom übrigen Heer, ab einem Viertel solcher Kreaturen +0,040 ± 0,017. `dg1` (Wachkämpfe gegen Magogs und Cerberi, 120 Paare): +0,165 ± 0,029. Rechenzeit je Schlacht 7,8 statt 5,8 Sekunden.
+- **Wenige Truppen trotz Gral**: An Tag 23 besaß die KI 101.930 an Truppen gegen 61.700, beim Haupthelden standen aber nur 47.876 (47 %, in Testpartien 74 bis 82 %). Ein Kurier mit 33.543 war 0,8 Tage entfernt. Der Hauptheld wich dem stärkeren Heer in die nächste schwache Stadt aus und wurde dort geschlagen. Neu ist `joinForces 0.15`: Wer einem zu starken Heer ausweicht, geht dem eigenen Helden entgegen, der sein Heer um mindestens 15 % vergrößert, wenn beide sich vor dem nächsten Zug des Gegners treffen.
+- **Wer das Heer führt**: Nach dem Verlust des Haupthelden an Tag 24 führte 17 Tage lang ein Heretic der Stufe 3 (Eagle Eye, Fire Magic) das Hauptheer, weil er als Kurier gerade die Truppen trug. Ein Barbarian mit Attack 7 und Advanced Offense sammelte währenddessen Rohstoffe; unter ihm wäre dasselbe Heer 16 % stärker gewesen. In 108 Partien von K57 führt an 20 bis 25 % aller Tage ein Magie-Held. Neu ist `ownHeir 1.08`: Ein eigener Held ohne Aufgabe, der aus jedem Heer mindestens 8 % mehr macht als der Hauptheld (ohne Artefakte gerechnet) und nach der Skill-Liste des Nutzers der bessere Führer ist, geht zum Haupthelden und übernimmt Heer, Artefakte und Führung. Eine erste Fassung war falsch: Sie maß die Magie eines Helden an seinem eigenen kleinen Heer, ein Held der Stufe 1 mit einem Schadenszauber galt so als besserer Anführer und nahm einem stärkeren das Heer ab. Aufgefallen ist das beim Lesen der Protokolle, nicht an der Siegquote. Jetzt zählt die Magie am Heer des Haupthelden, und die Klasse des Neuen darf nicht schlechter sein. `oh3` (S, 152 Partien über 28 Tage, K57 mit gegen K57 ohne die Regel): sechs Helden wurden berufen, alle sechs trafen den Haupthelden binnen zwei Tagen und behielten die Führung. Die Regel greift also selten (eine von 25 Partien) und verändert die Siegaussicht über alle Partien nicht messbar (0,500 ± 0,002 an jedem Tag). Ab Tag 35 der Partie des Nutzers nachgespielt: Das Hauptheer hat an Tag 37 101.600 statt 85.000 an Truppen, nach der Schlacht 84.900 statt 61.700 und an Tag 45 80.200 statt 60.600.
+- **Ein Plan mit Ruhetagen**: Die Citadel stand für Tag 13 im Bauplan, war bezahlbar und blieb liegen; an Tag 14 belegte der Gral den Bauplatz. Ursache war die Darstellung des Plans: Er konnte nur „ab heute k Tage nichts bauen" ausdrücken, nicht „heute bauen und danach für die Truppen am Montag sparen". In 80 Partien von K57 blieben so 5,4 % der Bautage leer, obwohl das nächste Gebäude bezahlbar war. Die Ruhetage sind jetzt ein Muster (Bit je Tag, `wait`), die Suche probiert Blöcke innerhalb der nächsten elf Tage. Im Labor (S, 72 Läufe über 28 Tage, Bauplan jeden Tag neu) bringt das an Tag 14 +4,1 ± 0,8 %, an Tag 28 +4,7 ± 0,7 % Truppen und lässt weniger Gold liegen (1.805 statt 3.127), in der ersten Woche (156 Läufe) ist kein Tag schwächer (Tag 7 +2,5 ± 0,6 %). In 24 Partien mit Protokoll blieb ein bezahlbares Gebäude an 8,8 statt 14,6 % der Tage liegen, das Castle stand in 8 statt 5 Partien, Mess Hall in 17 statt 12. Muster über den ganzen Horizont und eine Regel „bei Gleichstand heute bauen" brachten nichts. Auf M bringt es nichts (Tag 28 −1,8 ± 1,5 %) und bleibt dort aus.
+
+- **Die drei großen Schlachten nachgestellt** (`lx31b`, `lx31r`, `lx31p`, 204 Schlachten, das gegnerische Heer in drei Größen): Gegen einen Gegner, der steht und schießt, gewinnt die KI ab dem 1,1-Fachen (Tag 24 und 37), an Tag 41 schon ab dem 0,75-Fachen ihrer eigenen Rechnung. Ihre Einschätzung auf der Karte stimmt also. Führt unsere eigene Kampf-KI das Heer mit 50 bis 58 Grand Elves aus der Ecke heraus, verliert die Stronghold-Seite noch mit 1,7-facher Stärke, auch unter BattleAI und MMAI. Wie man eine solche Ecke aufbricht, ist offen.
+
+##### S (`e58`, `f58`, `sf`)
+
+- `e58` (Tag 1 bis 8, 248 Spalten, 640 Zeilen): Streuung der z-Werte 0,99, keine Zahl hebt sich ab. K57 ist in Woche 1 gut abgestimmt.
+- `f58` (Tag 9 bis 28, 303 Spalten, 1.024 Zeilen, 2.048 Partien): Streuung 1,02 ± 0,04. Am stärksten `duelRounds 3` (−0,021), `townSpellValue 600` (+0,020), `planCitadel 1500` (+0,017), höhere Angriffsschwellen `strike` und `duelUpper` (−0,017, −0,016).
+- **Gemeinsamer Schritt** (`sf`, `sg`): Alle Zahlen von `f58` ein kleines Stück in ihre bessere Richtung (`w1`, ab Tag 9): 0,548 ± 0,023 auf 79 gesehenen und 0,508 ± 0,017 auf 160 frischen Karten, zusammen +0,021 ± 0,014. Doppelte Weite verliert (0,486 ± 0,020). **Alles zusammen** (`js59`, 160 frische Karten, beide Seiten, 28 Tage, 640 Partien): Kampfregeln, Ruhetage im Bauplan, `chestGold 1` und `joinForces` gewinnen 0,534 ± 0,019 gegen K57, mit dem gemeinsamen Schritt `w1` dazu 0,547 ± 0,021. Der Schritt allein bringt auf denselben Karten +0,012 ± 0,019, mit den beiden früheren Reihen zusammen +0,018 ± 0,011 (z 1,6; festgelegt waren vorher 1,5). Er ist übernommen: 137 Zahlen mit |z| ab 0,7, gültig ab Tag 9.
+- **Einzelne Ideen** (`s58a`, 960 Partien; `w58a`, `w58b`, 626 Partien): Den ersten Tag im Bauplan nicht bevorzugen (`planLeave 0`) −0,037 ± 0,018, obwohl das Labor 3 % mehr Truppen in Woche 2 versprach. Früher Angriff 0,489, drei früh gekaufte Helden 0,395, Städte und Minen nach gemessenem Wert 0,524 und auf mehr Karten 0,480: alle verworfen. `chestGold 1` (Haupthelden nehmen aus Truhen Gold) +0,017 ± 0,008 über zwei Reihen.
+- **Was Gebäude wert sind** (2.700 Partien auf gleichen Starts): Cyclops Cave bis Tag 7 +0,17, Citadel bis Tag 7 +0,09, Town Hall +0,04, Marketplace und Mess Hall nichts.
+- **Wann sich ein Angriff lohnt** (2.629 Schlachten): im offenen Feld ab 0,9-facher Stärke, auf eine Stadt ab 1,1-facher, mit mehr eigenen Städten ab 1,3-facher. Hat der Gegner mehr Städte, gewinnt, wer bei etwa gleicher Stärke angreift, 61 bis 70 %, wer wartet, 31 bis 40 %.
+- **Wie der Hauptheld geschlagen wird** (1.120 Partien, 748 Angriffe): Mehr als die Hälfte trifft ihn an Abenden, an denen er sich für sicher hielt; bei gleich starken Heeren gewinnt der Angreifer rund 80 %.
+
+##### Der Bauplaner
+
+- **Befund**: Sein Plan lag im Mittel 5,8 % (M) und 4,6 % (S) unter dem besten bekannten. Eine kühlere Suche (`planCool`: Anfangshitze 0,5 statt 3,0, ein langer Durchlauf statt mehrerer kurzer) halbiert den Abstand bei gleicher Rechenzeit; vier Wochen Tag für Tag geplant bringt das im Labor 2,5 bis 3,7 % mehr Truppen. Auf S dazu `planTries 24000` (+1,4 ± 0,6 %, 0,2 Sekunden je Zug).
+- Er rechnet 1,3- bis 1,4-mal so schnell (Liste der fehlenden Gebäude, frühes Überspringen unbezahlbarer Tage), Plan für Plan gleich.
+- Neu kennt er den Tausch Rohstoff gegen Rohstoff (`planBarter`). Auf M +0,009 (z 1,3, `em58`), dort eingeschaltet (`planBarter 1`). Auf S ohne Wirkung (−0,005 ± 0,011, `f58`), dort aus.
+
+##### Belagerungen und Schlachten (`b58` bis `b62`)
+
+- **Bewertung einer Belagerung** (`siegeEval 0.5`): Turmfeuer der nächsten Runden, Läufer weit weg vom Weg durch die Bresche und zugesperrte Läufer zählen in der Stellung mit (`evalSiege`, `evalFire`, `evalWay`, `evalShut`; Gewichte aus 1.200 nachgestellten Schlachten). Gegenprobe auf 189 frischen Belagerungen, beide Seiten gespielt: +0,050 ± 0,010 vom übrigen Heer bei 6,3 statt 7,4 Sekunden Rechenzeit.
+- **Alle Zahlen der Kampf-KI auf einmal** (`b62`, 37 Spalten, 512 Zeilen, 1.024 nachgestellte Schlachten): Hier streuen die z-Werte mit 1,56 ± 0,12, es gibt also echte Wirkungen: `duelPlain 1` ist nötig (z 4,3), `duelPasses 1` schadet (z −2,3), `siegeSearch 15` bringt in Belagerungen +0,026 (z 2,9). Der gemeinsame Schritt in Richtung der übrigen Befunde (`duelPower 1.5`, `duelSpells 11`, `duelSamples 6`, `battleNextPct 20`) verlor auf 240 frischen Schlachten (`b63`: −0,024 ± 0,011, doppelte Weite −0,003 ± 0,011). Die Werte bleiben, nur `siegeSearch 15` kommt dazu.
+- **Schwächen suchen statt Zahlen drehen** (`pil1` bis `pil3`): Dieselbe Seite derselben Schlacht führen nacheinander unsere Kampf-KI, MMAI und BattleAI, der Gegner bleibt gleich. Unsere behält im Mittel 0,26 mehr vom Heer als BattleAI und 0,19 mehr als MMAI (260 Heere, Feld und Belagerung). Wo eine andere klar besser ist, steckt ein Fehler; am Ende war das nur noch in zwei Schlachten so:
+- **Abwarten verboten ohne eigene Schützen** (`outranged()`, eine alte Regel): Hatte unser Heer weder Schützen noch Zauber, musste jede Einheit sofort vorlaufen, auch wenn der Gegner ohnehin kommt. Ohne die Regel bleiben auf frischen Sätzen im Feld +0,149 ± 0,039 vom Heer mehr übrig gegen BattleAI und +0,031 ± 0,022 gegen die eigene KI, bei 105 Belagerungen +0,131 ± 0,029 und +0,043 ± 0,022. Abwarten kostet nirgends etwas (`wo3`, 680 Schlachten). Regel entfernt.
+- **Zaubern statt vorzulaufen**: Ogre Magi blieben vor schießenden Wachen stehen und zauberten Bloodlust, jede Runde für eine Salve. Gegen neutrale Schützen gibt es keinen Kreaturenzauber mehr anstelle eines Schritts nach vorn: +0,048 ± 0,017 (219 Wachkämpfe). Gegen Helden schadet dieselbe Regel (−0,025 ± 0,013), dort gilt sie nicht.
+- **Atem und Flächenangriffe**: siehe oben, Partie des Nutzers.
+
+##### M (`em58`, `ems1`, `cm58b`)
+
+- `em58` (Tag 1 bis 11, 277 Spalten, 512 Zeilen, 1.024 Partien): Streuung der z-Werte 1,10 ± 0,04. Anders als auf S gibt es hier echte Wirkungen. Am stärksten ist, welcher Held das Heer führt (`leadClass 3` gegen 0: +0,036, z 5,6). Dann folgen `chestGold 1` (−0,024, z −3,8: Gold statt Erfahrung aus Truhen nimmt der Hauptheld nur auf S), `guardWeekFree 5` und `planHall 1` (je −0,018, z −2,9), `warFocus 0.4` und `planSell 2` (je +0,014). Die ruhigere Suche im Bauplan (`planCool`) bringt auf M in Partien nichts (−0,008, z −1,2) und bleibt dort aus.
+- **Gemeinsamer Schritt** (`ems1`, 160 Karten, beide Seiten, 320 Partien): 110 Zahlen mit |z| ab 0,7 ein Stück in ihre bessere Richtung, gültig bis Tag 11 (Abschnitt `"72-107"` im Profil): Siegaussicht an Tag 12 0,557 ± 0,010 gegen K57 (z 5,7), der größte Gewinn auf M bisher. Gegenprobe über vier Wochen auf 43 frischen Karten (`cm58b`, 86 Partien, ganzes M-Profil von K58 gegen K57): 57,6 ± 1,6 % an Tag 12, 58,5 ± 2,1 % an Tag 22 und 59,0 ± 2,4 % am Ende.
+- **Befunde** (gleiche Starts, 640 bis 850 Partien): Sägewerk oder Erzmine in Woche 1 +0,05 bis 0,07, eine Stufe mehr beim Haupthelden +0,04, Capitol bis Tag 17 +0,08, Castle bis Tag 14 +0,06; Truppen, die in Woche 2 in Städten warten, −0,009 je 1.000, beim Haupthelden +0,005. Jeder Tag, den der Hauptheld sein Gebiet früher verlässt, +0,016.
+- Die KI verkaufte Holz, Erz und Kristall, die ihr binnen einer Woche für das nächste Gebäude fehlten (`planKeepNeed`, `tradeForeign`). In Partien brachten beide Schalter nichts: `planKeepNeed` −0,007 auf M und −0,016 auf S (z −2,0), `tradeForeign` −0,001. Beide bleiben aus.
+- Ein vierter bis sechster Held in Woche 1 bringt bis Tag 15 nichts (90 Partien, 0,50 ± 0,02). Vorsicht: Die Tabelle der Siegaussicht belohnt die Zahl der Helden, solche Reihen nur mit der Tabelle ohne Heldenzahl lesen.
+
+##### L (`l58`, Kontrolle)
+
+- Gewonnen gegen Nullkiller2+BattleAI (Tag 80) und FairAI (Tag 84); eine Partie gegen FairAI blieb nach 200 Tagen offen. Der einzige gangbare Weg zum Gegner führte an Red Dragons vorbei (28 am Anfang, 250 am Ende). An 44 Tagen hätten sie nach der Rechnung der KI 5 bis 16 % ihres Heeres gekostet. Ein Ziel waren sie einmal (Tag 162) und wurden wieder aufgegeben, weil kleine Ziele in der Nähe je Tag mehr einbringen; so pendelte der Hauptheld 100 Tage zwischen denselben Gegenden. Dazu verbot `strikeDays 7` Märsche von sieben bis zehn Tagen mit zwei- bis sechsfacher Übermacht, und 2,3 Millionen an Truppen lagen in den Städten, weil alle acht Helden mehr als drei Tage weg waren. Das ist die nächste Aufgabe.
+- In der letzten Stadt lässt die Vorsicht jetzt mit der Zeit nach (`raceTire 3`, M und L): Vorher blieb der Hauptheld dort wochenlang, solange er nicht dreimal so stark war wie das nächste Heer (`rt58` auf M: +0,012 ± 0,040).
+
+##### Gegen Menschen
+
+- **Zwei Vorsichtsregeln verworfen** (`r58`, 49 gleiche Starts gegen R, das wie ein Mensch früh angreift): Wer die Reichweite eines gesehenen Heeres samt Straßen und Stiefeln rechnet (`foeReach`) oder ein starkes Heer meidet, solange es nah ist (`foeCare`), wird auf offenem Feld ein Fünftel seltener überfallen (0,76 auf 0,61 und 0,59 je Partie), gewinnt aber weniger: −0,060 ± 0,034 und −0,041 ± 0,028. Die Vorsicht kostet mehr Zeit, als sie an Heeren rettet.
+
+##### Aufgeräumt und beschleunigt
+
+- Sechs verworfene Regeln der Abenteuer-KI, 29 Schalter der Kampf-KI und alle nicht mehr benutzten Funktionen sind entfernt (`DeepSearch.h`, `Puppet.*`, zusammen rund 4.200 Zeilen); die Vergleichspartien auf S und M (16 und 11) verlaufen Zug für Zug gleich.
+- Eine Zahl im Profil darf als `"name@N"` stehen und gilt dann nur bis Tag N; der allgemeine Wert gilt danach.
+
+##### Offen bei der Pause vom 01.01.2027 (Wort des Nutzers)
+
+- **Ein stärkerer Gegner nach Menschenart**: Der Prüfgegner R ist schwächer als der Nutzer (Heldfaktor 1,19 gegen 1,37 an Tag 23). Vorbereitet ist einer mit den Werten von K58, der steht und schießt, 30 % mehr Einkommen und doppelte Erfahrung bekommt. Zuerst verlorene Partien lesen, dann Zahlen gegen ihn messen.
+- **M ab Tag 12**: Die große Reihe für Tag 12 bis 28 (`fm59`, 326 Zahlen) ist vorbereitet, danach eine zweite Runde für Tag 1 bis 11 von den neuen Werten aus.
+- **L**: Drei Partien blieben nach 200 Tagen offen (`l58` Partie 18, `z58l` Partien 26 und 28). Der Hauptheld saß in seinem Gebiet fest, die Stadt des Gegners lag hinter Wachen, die 10 % je Woche wachsen. Die Partien 26 und 28 liefen auf den Vorlagen ExtremeIIXL und ExtremeXL: Auf allen sechs Karten dieser beiden Vorlagen steht auf dem schwächsten Weg zum Gegner eine Wache mit 282.000 bis 457.000 Stärke an Tag 1, und keine der fünf Partien darauf (seit K52) wurde je entschieden. In Partie 26 hätte ein Ausgang aus dem eigenen Gebiet von Tag 74 bis 112 nach der Rechnung der KI 15 bis 21 % des Hauptheeres gekostet. Nur an einem Tag (103) war er ein Ziel, an allen anderen galt er als „nicht lohnend": Eine Wache zählt nur an Tagen als Ausweg, an denen die Regel sie für bezahlbar hält. Danach wuchs sie schneller als das Heer. Nächste Schritte: den billigsten Ausweg früh nehmen und dabei bleiben, Helden auch von weiter weg zu wartenden Truppen rufen, alle Werte von M auf L probieren (`l59a`).
+- **Ohne Sägewerk und Erzmine** rechnet der Bauplan bis Tag 21 an jedem Tag mit beiden „in drei Tagen". In einer Partie der Schlussprüfung baute die KI deshalb von Tag 6 bis 18 nichts. Betroffen sind 1 bis 3 % der Seiten auf S und rund ein Zehntel auf M; im Labor brachte eine kürzere Frist an Tag 14 rund 6 % mehr Truppen, an Tag 21 und 28 nichts Sicheres.
+- **Wenige Helden in langen M-Partien**: Nach jedem verlorenen Helden stellt die KI sieben Tage lang höchstens den zweiten ein. In einer verlorenen Partie hielt sie so 50 Tage lang null bis zwei Minen gegen fünf bis sieben.
+
+#### Schlussprüfung K58 (`z58_*`, frische Karten, ganze Partien)
+
+Schwellen vorher festgelegt (`tests-vorab.md`): 50 von 54 gegen BattleAI, 25 von 27 gegen MMAI, 23 von 27 gegen FairAI, mindestens die Hälfte gegen K57 und K56 zusammen, gegen R höchstens drei Siege weniger als K57 auf denselben Starts (auf beiden Seiten des Vergleichs `foeHumans 0`: Die Vorsichtsregeln, die sonst nur gegen Menschen gelten, wirken dann auch gegen R).
+
+| Größe | Gegner | Partien | gewonnen | verloren | offen |
+|---|---|---|---|---|---|
+| S | Nullkiller2 + BattleAI | 54 | 54 | 0 | 0 |
+| S | Nullkiller2 + MMAI | 27 | 27 | 0 | 0 |
+| S | FairAI | 27 | 27 | 0 | 0 |
+| S | K57 | 54 | 28 | 26 | 0 |
+| S | K56 | 54 | 33 | 21 | 0 |
+| S | R (steht und schießt, 30 % Aufschlag), K58 | 53 | 41 | 12 | 0 |
+| S | dieselben Starts, K57 | 53 | 36 | 17 | 0 |
+| M | FairAI | 11 | 9 | 2 | 0 |
+| M | Nullkiller2 + BattleAI | 10 | 10 | 0 | 0 |
+| M | Nullkiller2 + MMAI | 5 | 5 | 0 | 0 |
+| L | FairAI | 4 | 4 | 0 | 0 |
+| L | Nullkiller2 + BattleAI | 4 | 3 | 0 | 1 |
+| L | Nullkiller2 + MMAI | 2 | 1 | 0 | 1 |
+
 ### Offen nach K52
 
 - **Hauptheld ohne Aufgabe** (`idlemain.py`, `idlekind.py`, 156 S-Partien gegen K51, Tag 3 bis 21): Hatte er mit 10.000 und mehr Truppen acht Tage und länger kein Ziel, gewann er 1 von 10 Partien, sonst 65 %. Drei Sitze von
@@ -2604,15 +2700,15 @@ die Truppen stehen verteilt. Von 851 Angriffen auf Städte mit 20.000 oder mehr 
 
 | Vorschlag | Stand | Was getan wurde |
 |---|---|---|
-| K1 Simulator-Treue | teilweise | Unit-Lab läuft für Claude AI (`unit_lab.py --ai ClaudeAI`); Kennzahlen für die 14 Stronghold-Kreaturen gemessen. `simAfterHit`/`simMultiHex` gemessen, kein Gewinn → bleiben aus. Bloodlust im Simulator fehlt. Keine Prüfung bei jedem Build. |
-| K2 Würfeln statt Mittelwert | gebaut | `rollDamage` (aus): gewürfelter Schaden im Simulator, gleiche Würfel für alle verglichenen Züge. Bisher nur innerhalb von `deepSearch` genutzt; nicht einzeln gemessen. Moral, Glück, Blitz werden nicht gewürfelt. |
+| K1 Simulator-Treue | teilweise | Unit-Lab läuft für Claude AI (`unit_lab.py --ai ClaudeAI`); Kennzahlen für die 14 Stronghold-Kreaturen gemessen. `simAfterHit` ist seit K54 auf S an, `simMultiHex` (Atem, weitere Köpfe, Flächenschüsse) seit K58 überall. Bloodlust im Simulator fehlt. Keine Prüfung bei jedem Build. |
+| K2 Würfeln statt Mittelwert | gebaut | `rollDamage`: gewürfelter Schaden im Simulator, gleiche Würfel für alle verglichenen Züge. Genutzt von `planSamples` (Wachen) und `duelSamples` (Heldenarmeen), die jeden Zug über mehrere gewürfelte Verläufe beurteilen. Moral, Glück, Blitz werden nicht gewürfelt. |
 | K3 Rundenplan je Stack | gebaut, gemessen | `duelSearch`: gegen eine Heldenarmee bekommt jede Einheit ihre eigene Regel, die besten Züge werden mit selbst suchenden Einheiten nachgespielt. Duelle bei gleicher Armee +0,300 ± 0,032 (T4), die volle Fassung (T4S) dazu +0,122 ± 0,056. In Paket C. |
-| K4 Wachen-Löser | gebaut | `deepSearch` (aus), `DeepSearch.h`: Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. `deepBeam`, `deepTop`, `deepBudget`, `deepMargin`. Die Messung trägt nicht (siehe oben). Seit 26.12. trägt ein anderer Weg: `planSamples 4` (−0,0136 ± 0,0057 Verlust), `guardSearch 5` (−0,0104 ± 0,0051). |
+| K4 Wachen-Löser | verworfen | `deepSearch` (`DeepSearch.h`): Suche über die nächsten eigenen Entscheidungen, die Wache nach `GuardModel`, Pläne nur als Abschluss. Die Messung trug nicht (siehe oben), mit K58 aus dem Code entfernt. Seit 26.12. trägt ein anderer Weg: `planSamples 4` (−0,0136 ± 0,0057 Verlust), `guardSearch 5` (−0,0104 ± 0,0051). |
 | K5 Aufstellungs-Optimierer | teilweise | `screens` (im Profil seit 24.12.2026): 1er-Stacks aus der billigsten Truppe für jede Armee, Anzahl nach der genauen Prognose dieses Kampfes (vier Pläne, Wache nach Modell). Welcher Stack geteilt wird, die Reihenfolge der Plätze und die Tactics-Phase werden nicht gewählt. |
 | K6 Zauber in der Suche | gebaut | In `duelSearch` werden Zauber wie Züge durchgespielt. Massenzauber und Magieschulen: Prüfstand steht aus. |
 | K7 Belagerungsmodul, Cyclops auf Mauern | gebaut, gemessen | Prüfstand `arena/siege_bench.py` (Städte in `--arena-genbattle`). `siegeShots` (Cyclops aufs Tor), `siegeSingles` (einzelne Cyclops vor der Belagerung abteilen, Abenteuer-KI), `siegeSearch 3` (eigene Suche führt Schützen und Flieger; der Simulator kennt den Mauer-Malus): alle drei tragen auf frischen Belagerungen und stehen seit 24.12.2026 im Profil. `siegeDefence` ohne Wirkung. Offen: Läufer und der Weg durch die Bresche, Türme, Verteidigung, Helden mit Ballistics. |
 | K8 Gelernte Stellungsbewertung | offen | |
-| K9 Rechenzeit nach Bedeutung | offen | `deepBudget` ist eine feste Zahl von Durchläufen. |
+| K9 Rechenzeit nach Bedeutung | offen | |
 | K10 Regeln als Vorschläge | offen | |
 | K11 Kleine Kämpfe exakt | offen | |
 | K12 Rückzug als Zug | offen | |
